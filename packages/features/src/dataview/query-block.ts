@@ -2,6 +2,7 @@ import { $prose } from '@milkdown/kit/utils'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view'
 import { apiJson } from '@loamium/ui/src/api'
+import { drafts } from '@loamium/ui/src/drafts'
 import { attachActions } from '@loamium/ui/src/editor/block-actions'
 import { copyText } from '@loamium/ui/src/editor/clipboard'
 import { rangeToDelete } from '@loamium/ui/src/editor/hidden-range'
@@ -47,6 +48,55 @@ function isEditing(state: EditorState, found: Found): boolean {
 /** クエリ文字列 → 結果。同じ文字列は使い回す (打つたびに投げない) */
 const cache = new Map<string, QueryResponse>()
 const pending = new Set<string>()
+/** 結果の中身が変わった回数。widget の key に入れて描き直させる */
+const versions = new Map<string, number>()
+
+const runQuery = (query: string): Promise<QueryResponse> => apiJson<QueryResponse>(dataviewApi.run(), {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify({ query }),
+})
+
+/**
+ * 保存のあとに結果を取り直す。**届くまで今の結果を出しておく** —
+ * 自動保存のたびに「数えています…」へ戻すと、打っている横で高さが揺れる。
+ */
+async function refreshQueries(view: EditorView): Promise<void> {
+  const sources = new Set(queriesIn(view.state).map((found) => found.source))
+  await Promise.all([...sources].map(async (source) => {
+    const before = cache.get(source)
+    if (before === undefined) return
+    try {
+      const after = await runQuery(source)
+      if (JSON.stringify(after) === JSON.stringify(before)) return
+      cache.set(source, after)
+      versions.set(source, (versions.get(source) ?? 0) + 1)
+      if (!view.isDestroyed) view.dispatch(view.state.tr)
+    } catch {
+      // 取り直せないだけ。前の結果を出し続ける
+    }
+  }))
+}
+
+type TaskRow = QueryResult['rows'][number]
+
+/** チェックを元のファイルに書く */
+async function toggleTask(source: string, row: TaskRow, checked: boolean): Promise<void> {
+  let line = row.task?.line
+  if (drafts.get(row.path) !== undefined) {
+    // 書き出していない編集があると行番号がずれている。保存してから数え直す。
+    // ⚠️ 状態を見て省かない。打った直後はまだ「保存済み」に見える (エディタの知らせは 200ms 遅れる)
+    if (!await drafts.flush(row.path)) throw new Error('保存できていない編集があります')
+    const fresh = await runQuery(source)
+    line = fresh.result?.rows.find((r) => r.path === row.path && r.task?.text === row.task?.text)?.task?.line
+  }
+  if (line === undefined) throw new Error('タスクが見つかりません')
+  await apiJson(tasksApi.patch(), {
+    method: 'PATCH',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path: row.path, line, checked }),
+  })
+}
 
 /** ファイルが変わったら結果は古い。保存やノート切り替えのたびに捨てる */
 export function forgetQueries(): void {
@@ -118,7 +168,7 @@ function renderTable(result: QueryResult, box: HTMLElement): void {
   box.append(table)
 }
 
-function renderTasks(view: EditorView, result: QueryResult, box: HTMLElement): void {
+function renderTasks(view: EditorView, source: string, result: QueryResult, box: HTMLElement): void {
   const list = document.createElement('ul')
   list.className = 'query-tasks'
   for (const row of result.rows) {
@@ -131,12 +181,10 @@ function renderTasks(view: EditorView, result: QueryResult, box: HTMLElement): v
     // ⚠️ **元のファイルを書き換える。** ここで押したチェックは、そのノートの
     //    その行に入る (tasks 機能の PATCH を通すので完了と status の同期も効く)
     check.addEventListener('change', () => {
-      void apiJson(tasksApi.patch(), {
-        method: 'PATCH',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ path: row.path, line: task.line, checked: check.checked }),
-      }).then(() => {
+      void toggleTask(source, row, check.checked).then(() => {
         forgetQueries()
+        // 開いているノート自身の行を変えたら、エディタの中身も古くなっている
+        drafts.requestReload(row.path)
         if (!view.isDestroyed) view.dispatch(view.state.tr)
       }, () => { check.checked = task.checked })
     })
@@ -186,11 +234,7 @@ function resultFor(view: EditorView, source: string, editPos: number, editing: b
     seam.textContent = editing ? '結果 · 数えています…' : '数えています…'
     if (!pending.has(source)) {
       pending.add(source)
-      apiJson<QueryResponse>(dataviewApi.run(), {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ query: source }),
-      }).then((response) => {
+      runQuery(source).then((response) => {
         cache.set(source, response)
       }, () => {
         cache.set(source, { error: 'クエリを実行できませんでした' })
@@ -225,17 +269,18 @@ function resultFor(view: EditorView, source: string, editPos: number, editing: b
     return box
   }
   if (result.kind === 'TABLE') renderTable(result, box)
-  else if (result.kind === 'TASK') renderTasks(view, result, box)
+  else if (result.kind === 'TASK') renderTasks(view, source, result, box)
   else renderList(result, box)
   return box
 }
 
 const queryPlugin = new Plugin({
   key: new PluginKey('loamium-dataview'),
-  view() {
-    // ノートを開き直した / 保存した = 中身が変わったかもしれない。結果は取り直す
+  view(view) {
+    // ノートを開き直した = 中身が変わったかもしれない。結果は取り直す
     forgetQueries()
-    return {}
+    const off = drafts.onSaved(() => { void refreshQueries(view) })
+    return { destroy: off }
   },
   props: {
     /** 畳んだフェンスは Backspace / Delete で 1 回で消せる (エディタ規約) */
@@ -266,7 +311,7 @@ const queryPlugin = new Plugin({
         decorations.push(Decoration.widget(found.to, (view) => resultFor(view, found.source, found.to - 1, editing), {
           side: 1,
           // 編集中かどうかで見え方が変わるので key にも入れる (入れないと DOM が使い回される)
-          key: `query-${String(found.pos)}-${phase}-${editing ? 'edit' : 'read'}-${found.source}`,
+          key: `query-${String(found.pos)}-${phase}-${String(versions.get(found.source) ?? 0)}-${editing ? 'edit' : 'read'}-${found.source}`,
           ignoreSelection: true,
         }))
       }

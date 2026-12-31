@@ -1,4 +1,8 @@
+import { createHash } from 'node:crypto'
 import { defineFeature } from '@loamium/server/src/feature'
+
+/** 中身から決まる版。読んだあとに変わったかを確かめるのに使う */
+const revisionOf = (content: string): string => `"${createHash('sha256').update(content).digest('hex').slice(0, 32)}"`
 
 /**
  * ノートのブラウズと基本操作。
@@ -39,7 +43,10 @@ export const notesFeature = defineFeature({
 
     app.get('/api/notes/:path{.+}', async (c) => {
       try {
-        return c.text(await ctx.vault.read(c.req.param('path')))
+        const content = await ctx.vault.read(c.req.param('path'))
+        c.header('etag', revisionOf(content))
+        c.header('cache-control', 'no-cache')
+        return c.text(content)
       } catch (err: unknown) {
         // VaultPathError は onError が 400 にする。ここは純粋な not found のみ
         if (err instanceof Error && err.name === 'VaultPathError') throw err
@@ -49,7 +56,17 @@ export const notesFeature = defineFeature({
 
     app.post('/api/notes/:path{.+}', async (c) => {
       const path = c.req.param('path')
-      await ctx.vault.write(path, await c.req.text())
+      const body = await c.req.text()
+      // `If-Match` が付いていれば、読んだときから変わっていないときだけ書く (無ければ従来どおり上書き)。
+      // 途中のプロキシが弱い ETag (`W/`) に変えることがあるので外して比べる
+      const expected = c.req.header('if-match')?.replace(/^W\//, '')
+      if (expected !== undefined) {
+        const current = await ctx.vault.exists(path) ? revisionOf(await ctx.vault.read(path)) : null
+        if (current !== expected) {
+          return c.json({ error: 'stale', message: '読んだあとにファイルが変わっています' }, 412)
+        }
+      }
+      await ctx.vault.write(path, body)
       return c.json({ ok: true, path })
     })
 

@@ -56,6 +56,30 @@ describe('REST: notes', () => {
   })
 })
 
+describe('REST: 版を確かめて書く (If-Match)', () => {
+  const post = (body: string, revision: string): Promise<Response> =>
+    call('/api/notes/ok.md', { method: 'POST', body, headers: { 'if-match': revision } })
+
+  it('読んだときのままなら書ける。変わっていたら 412 で書かない', async () => {
+    const revision = (await call('/api/notes/ok.md')).headers.get('etag') ?? ''
+    expect(revision).not.toBe('')
+    expect((await post('一\n', revision)).status).toBe(200)
+    expect((await post('二\n', revision)).status).toBe(412)
+    expect(await readFile(join(root, 'ok.md'), 'utf8')).toBe('一\n')
+  })
+
+  it('弱い ETag でも照合できる', async () => {
+    const revision = (await call('/api/notes/ok.md')).headers.get('etag') ?? ''
+    expect((await post('一\n', `W/${revision}`)).status).toBe(200)
+  })
+
+  it('消えたノートは作り直さない', async () => {
+    const revision = (await call('/api/notes/ok.md')).headers.get('etag') ?? ''
+    await rm(join(root, 'ok.md'))
+    expect((await post('一\n', revision)).status).toBe(412)
+  })
+})
+
 describe('REST: fmt', () => {
   it('dry-run はファイルを書き換えない', async () => {
     const before = await readFile(join(root, 'table.md'), 'utf8')

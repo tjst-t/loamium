@@ -676,13 +676,13 @@
         "id": "53",
         "title": "自動保存と未保存の編集の保護",
         "description": "打った内容が自動で保存され、ノートを切り替えても・リロードしても消えない。",
-        "details": "2026-12-31 実測: 編集して 3 秒待ってもディスクに書かれず、Ctrl+S も効かず、別のノートを開いて戻ると編集が消えていた (警告も無い)。保存手段は「未保存の変更を保存」ボタンだけ。main: 打鍵が止まって 1.5 秒で自動保存 (App.tsx AUTOSAVE_DEBOUNCE_MS) + Mod+S。rebuild では自動保存・Mod+S・ノート切り替え時の書き出し・離脱時の保護・失敗時に編集を残して再試行、を入れる。⚠️ Editor は key={body} で再マウントするので、保存のたびにカーソルとスクロールが飛ばないこと。IME の変換中に保存を走らせないこと。",
+        "details": "2026-12-31 実測: 編集して 3 秒待ってもディスクに書かれず、Ctrl+S も効かず、別のノートを開いて戻ると編集が消えていた (警告も無い)。保存手段は「未保存の変更を保存」ボタンだけ。main: 打鍵が止まって 1.5 秒で自動保存 (App.tsx AUTOSAVE_DEBOUNCE_MS) + Mod+S。rebuild では自動保存・Mod+S・ノート切り替え時の書き出し・離脱時の保護・失敗時に編集を残して再試行、を入れる。⚠️ Editor は key={body} で再マウントするので、保存のたびにカーソルとスクロールが飛ばないこと。IME の変換中に保存を走らせないこと。 【2026-12-31 完了】packages/ui/src/drafts.ts が下書きと保存を持つ (React の外)。書く前にディスクを読み、本文が変わっていれば止めて選ばせる (If-Match / 412)。保存できるまで localStorage に控えを残し、次の起動で引き取る。IME は単体テストのみで、実際の変換操作では未確認。",
         "testStrategy": "入力 → 待つだけでファイルに入る / Mod+S で即保存 / 保存前にノートを切り替えて戻っても残る / サーバー停止中の編集が消えない / 保存後もカーソルが動かない。",
         "priority": "high",
         "dependencies": [],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2026-12-31T04:00:00.000Z"
       },
       {
         "id": "54",
@@ -700,13 +700,13 @@
         "id": "55",
         "title": "ノートの部分編集 API (append / patch / 見出し指定の追記)",
         "description": "ノート全文を上書きせずに、末尾への追記・一致箇所だけの置換・見出しの下への追記ができる。",
-        "details": "rebuild は全文 PUT しか無い (append / patch は未実装、journal_append も末尾だけ)。エージェントが 1 行足すのに全文を書き戻すと、同時に編集した内容を巻き戻す。main: POST /api/notes/{path}/append・patch (old が無い / 複数あると 409)、insertAtPosition (top / bottom / section。見出しが無ければ作る)、journal-append --section。REST・エージェントツール・CLI を同じサービス層で出し、vault.write (normalizeForSave + 監査) を通す。読み書きの間に別の書き込みが挟まっても失わないよう 1 ファイル単位で直列化する。スマートコマンド (#26) の note-patch / append ステップの土台。",
+        "details": "rebuild は全文 PUT しか無い (append / patch は未実装、journal_append も末尾だけ)。エージェントが 1 行足すのに全文を書き戻すと、同時に編集した内容を巻き戻す。main: POST /api/notes/{path}/append・patch (old が無い / 複数あると 409)、insertAtPosition (top / bottom / section。見出しが無ければ作る)、journal-append --section。REST・エージェントツール・CLI を同じサービス層で出し、vault.write (normalizeForSave + 監査) を通す。読み書きの間に別の書き込みが挟まっても失わないよう 1 ファイル単位で直列化する。スマートコマンド (#26) の note-patch / append ステップの土台。 【2026-12-31 #53 から】サーバーの「読んで直して書く」(properties / bookmarks / tasks の PATCH、POST /api/notes の If-Match 照合) はどれも直列化されていない。ほぼ同時に来ると片方が消えうるので、1 ファイル単位の直列化はこれらも一緒に通すこと。",
         "testStrategy": "見出し指定の追記がその節の末尾に入る / old が 0 件・複数件なら 409 で無変更 / 並行 append が両方残る。",
         "priority": "high",
         "dependencies": [],
         "status": "pending",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2026-12-31T04:00:00.000Z"
       },
       {
         "id": "56",

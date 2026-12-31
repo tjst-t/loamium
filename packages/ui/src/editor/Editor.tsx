@@ -1,13 +1,16 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type JSX, type ReactNode } from 'react'
+import {
+  useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode,
+} from 'react'
 import { Editor as MilkdownEditor, rootCtx, defaultValueCtx, editorViewCtx, serializerCtx } from '@milkdown/kit/core'
 import { TextSelection } from '@milkdown/kit/prose/state'
+import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { commonmark } from '@milkdown/kit/preset/commonmark'
 import { gfm } from '@milkdown/kit/preset/gfm'
 import { history } from '@milkdown/kit/plugin/history'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
 import { Milkdown, MilkdownProvider, useEditor } from '@milkdown/react'
-import { splitFrontmatter, joinFrontmatter, normalizeForSave } from '@loamium/shared'
+import { drafts, type SaveStatus } from '../drafts'
 import { applyLoamiumStringifyOptions } from './markdown-config'
 import { exitNodeKeymap } from './exit-node'
 import { setEditorEnv } from './editor-env'
@@ -38,7 +41,6 @@ interface MilkdownHostProps {
   /** 表示状態を憶える単位。ノートのパス */
   path: string
   initialBody: string
-  onChange: (markdown: string) => void
   /** vault の全ノート。リンク解決と `[[` 補完に使う */
   notes: readonly string[]
   /** vault のタグ。`#` 補完に使う */
@@ -52,20 +54,27 @@ interface MilkdownHostProps {
 }
 
 function MilkdownHost({
-  path, initialBody, onChange, notes, tags, onOpenLink, onCreateLink, onOpenTag,
+  path, initialBody, notes, tags, onOpenLink, onCreateLink, onOpenTag,
   beforePreset, afterPreset,
 }: MilkdownHostProps): JSX.Element {
   // 最新の表示状態。アンマウント時にこれをそのまま保存する
   const viewState = useRef<NoteViewState>({ cursor: 0, scrollTop: 0 })
 
-  const { loading, get } = useEditor((root) =>
+  /** 下書きに渡し終えた doc。これと違えば、まだ渡していない編集がある */
+  const pushedDoc = useRef<ProseNode | null>(null)
+  const pull = useRef<() => string | null>(() => null)
+
+  const { loading, get: getLatest } = useEditor((root) =>
     MilkdownEditor.make()
       .config((ctx) => {
         ctx.set(rootCtx, root)
         ctx.set(defaultValueCtx, initialBody)
         // shared の remark-stringify 設定を注入する (これを忘れると gate を外れる)
         applyLoamiumStringifyOptions(ctx)
-        ctx.get(listenerCtx).markdownUpdated((_, markdown) => onChange(markdown))
+        ctx.get(listenerCtx).updated(() => {
+          const markdown = pull.current()
+          if (markdown !== null) drafts.edit(path, markdown)
+        })
         ctx.get(listenerCtx).selectionUpdated((_, selection) => {
           viewState.current.cursor = selection.from
         })
@@ -80,6 +89,33 @@ function MilkdownHost({
       .use(exitNodeKeymap)
       .use(afterPreset),
   )
+  // ⚠️ Milkdown の `get` は描画のたびに別の関数になる。そのまま依存に入れると下の effect が
+  //    毎回走り、まだ渡していない編集を「渡し終えた」と数えて落とし、選択も解いてしまう
+  const latest = useRef(getLatest)
+  latest.current = getLatest
+  const get = useCallback(() => latest.current(), [])
+
+  pull.current = () => {
+    let markdown: string | null = null
+    if (pushedDoc.current === null) return null
+    get()?.action((ctx) => {
+      const { doc } = ctx.get(editorViewCtx).state
+      if (pushedDoc.current?.eq(doc) !== false) return
+      pushedDoc.current = doc
+      markdown = ctx.get(serializerCtx)(doc)
+    })
+    return markdown
+  }
+
+  // 最初の doc は「渡し終えたもの」。開いただけで保存が走らないように、ここを基準にする
+  useLayoutEffect(() => {
+    if (loading) return
+    get()?.action((ctx) => { pushedDoc.current = ctx.get(editorViewCtx).state.doc })
+  }, [loading, get])
+
+  // ⚠️ layout effect で外す。listener は 200ms まとめてから知らせ、消えるときは捨てるので、
+  //    エディタが壊される前に残りを取りに行かないと最後の数文字が落ちる
+  useLayoutEffect(() => drafts.attach(path, () => pull.current()), [path])
 
   /**
    * リンク解決に要るものを React 側から差し込む。
@@ -150,9 +186,22 @@ export interface EditorProps {
   afterPreset: MilkdownPlugin[]
   /** 機能が差し込むノート操作 (★ など)。シェルが集めて渡す */
   actions?: ReactNode
-  /** ファイルの内容そのもの (frontmatter を含む) */
-  value: string
-  onSave: (next: string) => void
+  /** 自分の編集を捨てて、ファイルの中身を読み直す (保存が競合したとき) */
+  onDiscard: () => void
+}
+
+const EMPTY_DRAFT = { body: '', status: 'saved' } as const
+
+/**
+ * 自動保存なので、待っているだけの間は色を付けない。
+ * フラグの色は**人が何かしないと進まないとき**だけ (ui-design-system)
+ */
+const SAVE_LABEL: Record<SaveStatus, string> = {
+  saved: '保存済み',
+  pending: '今すぐ保存',
+  saving: '保存しています',
+  error: '保存できません。もう一度試す',
+  conflict: '保存を止めています',
 }
 
 /**
@@ -161,21 +210,13 @@ export interface EditorProps {
  * **文書単位**で切り替える (行単位ではない)。
  */
 export function Editor({
-  path, notes, tags, value, onSave, onOpenLink, onCreateLink, onOpenTag, beforePreset, afterPreset, actions,
+  path, notes, tags, onDiscard, onOpenLink, onCreateLink, onOpenTag, beforePreset, afterPreset, actions,
 }: EditorProps): JSX.Element {
   const [mode, setMode] = useState<Mode>('wysiwyg')
-  const { frontmatter, body } = useMemo(() => splitFrontmatter(value), [value])
-  const [draftBody, setDraftBody] = useState(body)
-  const bodyRef = useRef(body)
+  const { body, status } = useSyncExternalStore(drafts.subscribe, () => drafts.get(path) ?? EMPTY_DRAFT)
 
-  useEffect(() => {
-    bodyRef.current = body
-    setDraftBody(body)
-  }, [body])
-
-  const handleChange = useCallback((markdown: string) => {
-    setDraftBody(markdown)
-  }, [])
+  // ノートを離れるときは待たずに保存する
+  useEffect(() => () => { void drafts.flush(path) }, [path])
 
   /**
    * ソースモードは**中身の高さまで伸ばす**。textarea の中でスクロールさせると、
@@ -187,22 +228,9 @@ export function Editor({
     if (area === null) return
     area.style.height = 'auto'
     area.style.height = `${String(area.scrollHeight)}px`
-  }, [draftBody, mode])
+  }, [body, mode])
 
-  /**
-   * ⚠️ **正規形どうしで比べる。** Milkdown の serializer と `normalizeForSave()` は
-   * 出力が違う (エスケープの入れ方など)。素の文字列で比べると、保存した直後に
-   * エディタが吐き直したものが「正規形と違う」ままになり、**永久に未保存扱い**になる
-   * (実機で発生: 画像を貼って保存しても「未保存の変更を保存」が消えなかった)。
-   */
-  const savedBody = useMemo(() => normalizeForSave(body), [body])
-  const dirty = useMemo(() => normalizeForSave(draftBody) !== savedBody, [draftBody, savedBody])
-  const save = useCallback(() => {
-    // **書き戻しは必ず normalizeForSave を通す。**
-    // Milkdown と shared は serializer が別物なので、素のまま書くと正規形が食い違い、
-    // サーバー/CLI 側が書き直したときに git の diff が振動する。
-    onSave(joinFrontmatter({ frontmatter, body: normalizeForSave(draftBody) }))
-  }, [frontmatter, draftBody, onSave])
+  const save = useCallback(() => { void drafts.flush(path) }, [path])
 
   return (
     <div className="editor">
@@ -232,28 +260,37 @@ export function Editor({
         {actions}
         <button
           type="button"
-          className={`save-button${dirty ? ' is-dirty' : ''}`}
+          className={`save-button${status === 'error' || status === 'conflict' ? ' is-flag' : ''}`}
           onClick={save}
-          disabled={!dirty}
+          disabled={status !== 'pending' && status !== 'error'}
         >
-          {dirty ? '未保存の変更を保存' : '保存済み'}
+          {SAVE_LABEL[status]}
         </button>
         </div>
+        {/* 上に貼り付くバーの中に置く。本文側だとスクロール中に見えない */}
+        {status === 'conflict' && (
+          <div className="save-conflict" role="alert">
+            <p>このノートは別の場所で変更されたか、削除されています。どちらを残しますか?</p>
+            <button type="button" onClick={() => { void drafts.overwrite(path) }}>自分の編集で上書き</button>
+            <button type="button" onClick={onDiscard}>自分の編集を捨てて読み直す</button>
+          </div>
+        )}
       </div>
 
-      <div className="editor-body">
+      <div
+        className="editor-body"
+        onCompositionStart={() => { drafts.setComposing(path, true) }}
+        onCompositionEnd={() => { drafts.setComposing(path, false) }}
+      >
         {mode === 'wysiwyg' ? (
         <MilkdownProvider>
           {/*
-            key で強制再マウント: ファイルを切り替えたら中身を作り直す。
-            ⚠️ **value ではなく body で keying する。** プロパティパネルが frontmatter を
-            書き換えただけでエディタが作り直されると、カーソルもスクロールも飛ぶ。
+            ⚠️ **本文を key にしない。** 保存のたびに作り直されて、カーソルとスクロールが飛ぶ。
+            ノートの切り替えと読み直しは、シェルが Editor ごと作り直す。
           */}
           <MilkdownHost
-            key={body}
             path={path}
             initialBody={body}
-            onChange={handleChange}
             notes={notes}
             tags={tags}
             onOpenLink={onOpenLink}
@@ -267,9 +304,9 @@ export function Editor({
           <textarea
             ref={sourceRef}
             className="source-view"
-            value={draftBody}
+            value={body}
             spellCheck={false}
-            onChange={(e) => { setDraftBody(e.target.value) }}
+            onChange={(e) => { drafts.edit(path, e.target.value) }}
           />
         )}
       </div>

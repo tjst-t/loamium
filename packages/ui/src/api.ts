@@ -93,8 +93,17 @@ export async function readNote(path: string): Promise<string> {
   return (await request(`/api/notes/${encodeURI(path)}`)).text()
 }
 
-export async function writeNote(path: string, body: string): Promise<void> {
-  await request(`/api/notes/${encodeURI(path)}`, { method: 'POST', body })
+/** 保存の前にいまの中身を確かめる。`revision` を writeNote に渡すと、その間の変更を検出できる */
+export async function readNoteWithRevision(path: string): Promise<{ text: string; revision: string | null }> {
+  const r = await request(`/api/notes/${encodeURI(path)}`, { cache: 'no-store' })
+  return { text: await r.text(), revision: r.headers.get('etag') }
+}
+
+/** `revision` を渡すと、そこから変わっていたときに書かず 412 になる */
+export async function writeNote(path: string, body: string, revision: string | null = null): Promise<void> {
+  await request(`/api/notes/${encodeURI(path)}`, {
+    method: 'POST', body, ...(revision === null ? {} : { headers: { 'if-match': revision } }),
+  })
 }
 
 /** 新規作成。既存があれば 409 (上書きしない) */

@@ -1,9 +1,13 @@
-import { Fragment, useCallback, useEffect, useState, type CSSProperties, type JSX } from 'react'
+import {
+  Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX,
+} from 'react'
+import { joinFrontmatter, splitFrontmatter } from '@loamium/shared'
 import { Editor } from './editor/Editor'
 import { InfoPanel } from './components/InfoPanel'
 import { Resizer } from './components/Resizer'
 import { AppBar } from './components/AppBar'
 import { Drawer } from './components/Drawer'
+import { drafts } from './drafts'
 import { BREAKPOINT, useIsMobile } from './use-media'
 import { matchesKeys, ShellProvider, type Shell } from './feature'
 import { editorPlugins, enabledFeatures } from './features'
@@ -12,7 +16,7 @@ import { pathFromSearch, searchParamsFromSearch, useRoute } from './route'
 import { forgetNoteViewState, renameNoteViewState } from './editor/view-state'
 import {
   ApiError, createFolder, createNote, fetchJournal, fetchServerFeatures, fetchTags, fetchTree,
-  fileUrl, listNotes, movePath, readNote, removePath, writeNote, type TreeNode,
+  fileUrl, listNotes, movePath, readNote, removePath, type TreeNode,
 } from './api'
 
 const PANEL_KEY = 'loamium.panel-open'
@@ -41,6 +45,10 @@ export function App(): JSX.Element {
    */
   const [serverFeatures, setServerFeatures] = useState<string[] | null>(null)
   const [content, setContent] = useState<string | null>(null)
+  const currentRef = useRef(current)
+  currentRef.current = current
+  /** 保存できずに残っているノート。別のノートへ移ったあとも気づけるように出す */
+  const troubled = useSyncExternalStore(drafts.subscribe, drafts.troubled).filter((path) => path !== current)
   const [error, setError] = useState<string | null>(null)
   /** 本文を強制的に読み直すための世代番号 (リネームでリンクが書き換わったときなど) */
   const [reloadToken, setReloadToken] = useState(0)
@@ -78,6 +86,37 @@ export function App(): JSX.Element {
     setTree(nextTree)
     setNotes(nextNotes)
     setTags(nextTags.map((entry) => entry.tag))
+  }, [])
+
+  // 未保存の編集を守る (task #53)。前回の控えの引き取りは、ノートを読む effect より先に済ませる
+  useEffect(() => {
+    drafts.recover()
+    const offSaved = drafts.onSaved((path, body) => {
+      if (path !== currentRef.current) return
+      // frontmatter は画面のものを残す (プロパティの変更が書き込み途中でも戻さない)
+      setContent((prev) => (prev === null
+        ? null : joinFrontmatter({ frontmatter: splitFrontmatter(prev).frontmatter, body })))
+    })
+    const offReload = drafts.onReloadRequest((path) => {
+      if (path === currentRef.current) setReloadToken((v) => v + 1)
+    })
+    const flush = (): void => { void drafts.flushAll() }
+    const onVisibility = (): void => { if (document.visibilityState === 'hidden') flush() }
+    const onBeforeUnload = (event: BeforeUnloadEvent): void => {
+      if (drafts.wouldLoseWork()) event.preventDefault()
+    }
+    document.addEventListener('visibilitychange', onVisibility)
+    window.addEventListener('beforeunload', onBeforeUnload)
+    window.addEventListener('pagehide', flush)
+    window.addEventListener('online', flush)
+    return () => {
+      offSaved()
+      offReload()
+      document.removeEventListener('visibilitychange', onVisibility)
+      window.removeEventListener('beforeunload', onBeforeUnload)
+      window.removeEventListener('pagehide', flush)
+      window.removeEventListener('online', flush)
+    }
   }, [])
 
   /** ジャーナルを開く。遅延生成されたらツリーを引き直す */
@@ -124,8 +163,21 @@ export function App(): JSX.Element {
     let live = true
     setContent(null)
     void run(async () => {
-      const text = await readNote(current)
-      if (live) setContent(text)
+      // 離れたときの保存が終わる前に読むと、古い中身を掴む
+      await drafts.flush(current)
+      let text: string
+      try {
+        text = await readNote(current)
+      } catch (err: unknown) {
+        // 読めなくても、手元に残っている編集は見せる
+        const unsaved = drafts.unsavedText(current)
+        if (unsaved === null) throw err
+        if (live) setContent(unsaved)
+        return
+      }
+      if (!live) return
+      drafts.open(current, text)
+      setContent(text)
     })
     return () => { live = false }
   }, [current, reloadToken, run])
@@ -187,13 +239,23 @@ export function App(): JSX.Element {
   // 情報パネルの開閉は憶えておく (毎回開き直させない)
   useEffect(() => { window.localStorage.setItem(PANEL_KEY, String(panelOpen)) }, [panelOpen])
 
-  const save = useCallback((next: string) => {
+  const discardDraft = useCallback(() => {
     if (current === null) return
-    void run(async () => {
-      await writeNote(current, next)
-      setContent(next)
-    })
-  }, [current, run])
+    setContent(null)
+    drafts.discard(current)
+    setReloadToken((v) => v + 1)
+  }, [current])
+
+  // Mod+S。保存はどの機能にも属さないのでシェルが持つ。ブラウザの「ページを保存」は出さない
+  useEffect(() => {
+    const onKey = (e: globalThis.KeyboardEvent): void => {
+      if (!matchesKeys('Mod+s', e)) return
+      e.preventDefault()
+      if (!e.isComposing && currentRef.current !== null) void drafts.flush(currentRef.current)
+    }
+    document.addEventListener('keydown', onKey)
+    return () => { document.removeEventListener('keydown', onKey) }
+  }, [])
 
   const onCreate = useCallback((parent: string, name: string, kind: 'folder' | 'note') => {
     const path = parent === '' ? name : `${parent}/${name}`
@@ -213,7 +275,10 @@ export function App(): JSX.Element {
 
   const onRename = useCallback((from: string, to: string) => {
     void run(async () => {
+      // 先に書き出す。リンクの書き換えはディスクの中身に対して行われる
+      await drafts.flushAll()
       await movePath(from, to)
+      drafts.rename(from, to)
       await refresh()
       renameNoteViewState(from, to)
       // 移動で本文中の [[リンク]] がサーバー側で書き換わることがある。
@@ -234,7 +299,10 @@ export function App(): JSX.Element {
       : `「${node.name}」を削除します。よろしいですか?`
     if (!window.confirm(message)) return
     void run(async () => {
+      // 書き込み途中のものが、消したあとにファイルを作り直さないように待つ
+      await drafts.flushAll()
       await removePath(node.path, node.type)
+      drafts.forget(node.path)
       await refresh()
       forgetNoteViewState(node.path)
       if (current !== null && (current === node.path || current.startsWith(`${node.path}/`))) {
@@ -359,8 +427,7 @@ export function App(): JSX.Element {
             path={current}
             notes={notes}
             tags={tags}
-            value={content}
-            onSave={save}
+            onDiscard={discardDraft}
             onOpenLink={open}
             onCreateLink={createFromLink}
             onOpenTag={openTag}
@@ -370,6 +437,14 @@ export function App(): JSX.Element {
             beforePreset={editorPlugins(features, 'before-preset')}
             afterPreset={editorPlugins(features, 'after-preset')}
           />
+        )}
+        {troubled.length > 0 && (
+          <div className="unsaved-notice" role="status">
+            <span>保存できていないノート</span>
+            {troubled.map((path) => (
+              <button type="button" key={path} onClick={() => { open(path) }}>{path}</button>
+            ))}
+          </div>
         )}
       </main>
       {panelOpen && !isMobile && (

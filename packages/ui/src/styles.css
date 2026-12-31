@@ -401,10 +401,27 @@ body.is-resizing { cursor: col-resize; user-select: none; }
   transition: border-color .12s ease, color .12s ease;
 }
 .save-button:disabled { cursor: default; color: var(--ink-3); }
-/* 未保存は「フラグ」の色。丸い点だけで主張し、文字は静かなまま */
-.save-button.is-dirty { color: var(--flag); border-color: color-mix(in srgb, var(--flag) 40%, var(--rule)); }
-.save-button.is-dirty::before {
+/* 自動保存を待つ間は静かなまま。フラグの色は、保存できずに人の手が要るときだけ */
+.save-button.is-flag { color: var(--flag); border-color: color-mix(in srgb, var(--flag) 40%, var(--rule)); }
+.save-button.is-flag::before {
   content: ''; width: 6px; height: 6px; border-radius: 50%; background: var(--flag);
+}
+.save-conflict, .unsaved-notice {
+  display: flex; flex-wrap: wrap; align-items: center; gap: var(--s2);
+  padding: var(--s2) var(--s3);
+  background: var(--flag-soft); color: var(--flag); font-size: 12px;
+}
+/* どこまでスクロールしていても見えるように、下端に貼り付ける */
+.main > .unsaved-notice { flex: none; position: sticky; bottom: 0; z-index: 2; padding-bottom: max(var(--s2), env(safe-area-inset-bottom)); }
+.save-conflict p { margin: 0; flex: 1 1 240px; }
+.save-conflict button, .unsaved-notice button {
+  min-height: 28px; padding: 0 12px;
+  border: 1px solid var(--rule); border-radius: var(--radius);
+  background: var(--paper); color: var(--ink); cursor: pointer; font-size: 12px;
+}
+.unsaved-notice button { font-family: var(--mono); overflow-wrap: anywhere; }
+@media (max-width: 680px) {
+  .save-conflict button, .unsaved-notice button { min-height: var(--tap); }
 }
 
 /* --- 本文 --- */
