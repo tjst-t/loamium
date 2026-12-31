@@ -35,7 +35,7 @@ export async function loadMermaid(): Promise<MermaidApi> {
         primaryTextColor: readVar('--ink', '#14171a'),
         primaryBorderColor: readVar('--rule-strong', '#c5cad0'),
         lineColor: readVar('--ink-3', '#848b94'),
-        secondaryColor: readVar('--panel-2', '#e8eaed'),
+        secondaryColor: readVar('--hover', '#ececf1'),
         tertiaryColor: readVar('--paper', '#ffffff'),
       },
     })

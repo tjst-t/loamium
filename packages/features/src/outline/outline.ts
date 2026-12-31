@@ -192,7 +192,7 @@ function toggleButton(view: EditorView, pos: number, collapsed: boolean): HTMLEl
 function taskCheckbox(view: EditorView, pos: number, checked: boolean): HTMLElement {
   const input = document.createElement('input')
   input.type = 'checkbox'
-  input.className = 'outline-task-checkbox'
+  input.className = 'check outline-task-checkbox'
   input.checked = checked
   input.contentEditable = 'false'
   input.addEventListener('mousedown', (event) => {

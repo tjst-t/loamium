@@ -15,13 +15,21 @@ describe('UI 機能レジストリ', () => {
 
   it('サーバー機能に対応するものは requires を書く (outline のようにエディタ内で完結するものは書かない)', () => {
     const requiring = uiFeatures.filter((f) => f.requires !== undefined).map((f) => f.name)
-    expect(requiring).toEqual(['journal', 'bookmarks', 'smartFolders', 'notes', 'search', 'properties', 'links', 'tags', 'embed', 'files', 'tasks', 'dataview'])
+    expect(requiring).toEqual(['journal', 'notes', 'smartFolders', 'bookmarks', 'search', 'properties', 'links', 'tags', 'embed', 'files', 'tasks', 'dataview'])
     expect(uiFeatures.find((f) => f.name === 'outline')?.requires).toBeUndefined()
   })
 
-  it('サイドバーの並び順は登録順 (ジャーナル → ツリー → 詳細検索)', () => {
-    expect(uiFeatures.filter((f) => f.sidebarItem !== undefined).map((f) => f.name))
-      .toEqual(['journal', 'bookmarks', 'smartFolders', 'notes', 'search'])
+  it('サイドバーは上にジャーナル、その下がノートとスマートのタブ', () => {
+    expect(uiFeatures.filter((f) => f.sidebarItem !== undefined).map((f) => f.name)).toEqual(['journal'])
+    const inTab = (tab: string): string[] => uiFeatures.filter((f) => f.sidebarView?.tab === tab).map((f) => f.name)
+    expect(inTab('notes')).toEqual(['notes'])
+    expect(inTab('smart')).toEqual(['smartFolders', 'bookmarks'])
+  })
+
+  it('情報パネルの節は並び順を持つ (目次 → プロパティ → タグ → メタ情報 → リンク)', () => {
+    expect(uiFeatures.filter((f) => f.panelSection !== undefined)
+      .sort((a, b) => (a.panelOrder ?? 100) - (b.panelOrder ?? 100)).map((f) => f.name))
+      .toEqual(['toc', 'properties', 'tags', 'notes', 'links'])
   })
 
   it('コマンドはシェルを受け取り、キーは Mod 表記で宣言される', () => {

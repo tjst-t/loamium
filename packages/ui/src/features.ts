@@ -29,9 +29,9 @@ import tags from '@loamium/features/tags/ui'
  * サーバーの `app.ts` と対になる。機能を捨てるならフォルダごと消して、この行と
  * `app.ts` の行を消すだけ。動的 import はしない (CLAUDE.md: 静的登録)。
  *
- * **並び順がそのままサイドバーの並び順**になる (ジャーナル → ツリー → 詳細検索)。
+ * **並び順がそのままサイドバーの並び順**になる。
  */
-export const uiFeatures: UiFeature[] = [journal, bookmarks, smartFolders, notes, search, properties, outline, toc, slash, format, links, tags, emoji, callout, embed, code, math, diagram, table, files, tasks, dataview]
+export const uiFeatures: UiFeature[] = [journal, notes, smartFolders, bookmarks, search, properties, outline, toc, slash, format, links, tags, emoji, callout, embed, code, math, diagram, table, files, tasks, dataview]
 
 /**
  * サーバー側に無い機能は UI からも消す (リロードで反映される)。

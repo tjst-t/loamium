@@ -68,6 +68,8 @@ const calloutPlugin = new Plugin({
       for (const found of calloutsIn(state)) {
         decorations.push(Decoration.node(found.pos, found.pos + found.node.nodeSize, {
           class: `callout callout-${found.head.type}`,
+          // 題が無いときは種別の名前を CSS が出す
+          ...(found.head.title === '' ? { 'data-untitled': 'true' } : {}),
           'data-callout': found.head.type,
         }))
         // `[!note]` の記法そのものは隠す (種別は枠の色とラベルで分かる)

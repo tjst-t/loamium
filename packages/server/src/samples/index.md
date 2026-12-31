@@ -13,7 +13,7 @@ Loamium の各機能を「実際に動く例」で説明するサンプル vault
 - [[dataview の使い方]] — LIST / TABLE / TASK クエリの書き方と結果の読み方
 - [[スマートフォルダ]] — 条件で集まるフォルダ (保存した dataview クエリ)
 - [[ブックマーク]] — ★ でノートに印を付ける (frontmatter の bookmark: true)
-- [[プロパティ]] — frontmatter を型つきで編集する情報パネル (テキスト/数値/日付/真偽/リスト/タグ)
+- [[プロパティ]] — frontmatter を本文の上で型つきで編集する (テキスト/数値/日付/真偽/リスト/タグ)
 - [[テーブル]] — Markdown テーブルと WYSIWYG 編集(セル編集・Tab/Enter 移動)
 - [[embed と transclusion]] — `![[ノート]]` によるノート/セクション/画像の埋め込み
 - [[callout と highlight]] — `> [!note]` ボックスと `==ハイライト==`

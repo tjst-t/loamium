@@ -47,6 +47,8 @@ export interface SuggestItem {
   title: string
   /** 見出しの下の補足 (パスなど) */
   subtitle?: string
+  /** 左の枠に出す 1〜3 文字の印 */
+  icon?: string
   /** 確定したときに使う値 */
   value: string
   /**
@@ -122,7 +124,10 @@ function createPopup(): Popup {
   const list = document.createElement('div')
   list.className = 'suggest-list'
   list.setAttribute('role', 'listbox')
-  root.append(header, list)
+  const footer = document.createElement('div')
+  footer.className = 'suggest-footer'
+  footer.textContent = '↑↓ 選ぶ　Enter 決定　Esc 閉じる'
+  root.append(header, list, footer)
   root.style.display = 'none'
   return { root, header, list, buttons: [], signature: '' }
 }
@@ -159,9 +164,9 @@ function place(popup: Popup, view: EditorView, from: number): void {
     const below = window.innerHeight - coords.bottom - margin
     const above = coords.top - margin
     const flip = below < 200 && above > below
-    // 既定の高さ (CSS の 280px) を超えて伸ばさない。入らないときだけ縮める
+    // 既定の高さ (CSS の 360px) を超えて伸ばさない。入らないときだけ縮める
     const room = Math.max(flip ? above : below, 120)
-    popup.root.style.maxHeight = `${String(Math.round(Math.min(room, 280)))}px`
+    popup.root.style.maxHeight = `${String(Math.round(Math.min(room, 360)))}px`
     const height = popup.root.getBoundingClientRect().height
     popup.root.style.left = `${String(Math.round(coords.left))}px`
     popup.root.style.top = `${String(Math.round(flip ? coords.top - height - 4 : coords.bottom + 4))}px`
@@ -189,6 +194,13 @@ export function renderPopup(
       button.type = 'button'
       button.className = 'suggest-item'
       button.setAttribute('role', 'option')
+      if (item.icon !== undefined) {
+        const icon = document.createElement('span')
+        icon.className = 'suggest-icon'
+        icon.textContent = item.icon
+        icon.setAttribute('aria-hidden', 'true')
+        button.append(icon)
+      }
       const title = document.createElement('span')
       title.className = 'suggest-title'
       title.textContent = item.title

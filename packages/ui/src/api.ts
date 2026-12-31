@@ -93,6 +93,13 @@ export async function readNote(path: string): Promise<string> {
   return (await request(`/api/notes/${encodeURI(path)}`)).text()
 }
 
+/** ファイルの更新日時。取れなければ null */
+export async function fetchModifiedAt(path: string): Promise<Date | null> {
+  const r = await request(`/api/notes/${encodeURI(path)}`, { method: 'HEAD', cache: 'no-store' })
+  const value = r.headers.get('last-modified')
+  return value === null ? null : new Date(value)
+}
+
 /** 保存の前にいまの中身を確かめる。`revision` を writeNote に渡すと、その間の変更を検出できる */
 export async function readNoteWithRevision(path: string): Promise<{ text: string; revision: string | null }> {
   const r = await request(`/api/notes/${encodeURI(path)}`, { cache: 'no-store' })

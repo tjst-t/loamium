@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type JSX } from 'react'
-import { Star } from 'lucide-react'
+import { ChevronDown, ChevronRight, FileText, Star } from 'lucide-react'
 import { apiJson } from '@loamium/ui/src/api'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { useVaultRevision } from '@loamium/ui/src/vault-events'
@@ -64,7 +64,7 @@ function StarButton({ path }: { path: string }): JSX.Element | null {
   return (
     <button
       type="button"
-      className={`star-button${on ? ' is-on' : ''}`}
+      className={`icon-button star-button${on ? ' is-on' : ''}`}
       aria-pressed={on}
       title={on ? 'ブックマークを外す' : 'ブックマークに入れる'}
       aria-label={on ? 'ブックマークを外す' : 'ブックマークに入れる'}
@@ -75,28 +75,45 @@ function StarButton({ path }: { path: string }): JSX.Element | null {
   )
 }
 
-function BookmarkList(): JSX.Element | null {
-  const { openNote, currentPath } = useShell()
+/** スマートのタブに、フォルダと同じ形で並べる */
+function BookmarkFolder(): JSX.Element | null {
+  const { openNote, currentPath, tree } = useShell()
   const list = useBookmarks()
-  if (list.length === 0) return null
+  const [open, setOpen] = useState(false)
+  // 同じ中身のスマートフォルダ (サンプルの bookmarks.yaml) があれば、2 つ並べない
+  const hasSmartFolder = tree.some((node) => node.children?.some((child) => child.path === 'smart-folders/bookmarks.yaml'))
+  if (list.length === 0 || hasSmartFolder) return null
   return (
-    <section>
-      <h2 className="section-label"><Star size={12} /> ブックマーク</h2>
-      <ul className="bookmark-list">
-        {list.map((bookmark) => (
-          <li key={bookmark.path}>
-            <button
-              type="button"
-              className="bookmark"
-              aria-current={bookmark.path === currentPath}
-              onClick={() => { openNote(bookmark.path) }}
-            >
-              {bookmark.title}
-            </button>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <ul className="tree-list">
+      <li>
+        <div className="tree-row">
+          <button type="button" className="tree-label" aria-expanded={open} onClick={() => { setOpen((value) => !value) }}>
+            {open ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
+            <Star size={14} />
+            <span className="tree-name">ブックマーク</span>
+            <span className="tree-count">{list.length}</span>
+          </button>
+        </div>
+        {open && (
+          <ul className="tree-children">
+            {list.map((bookmark) => (
+              <li key={bookmark.path} className="tree-row">
+                <button
+                  type="button"
+                  className="tree-label"
+                  aria-current={bookmark.path === currentPath}
+                  title={bookmark.path}
+                  onClick={() => { openNote(bookmark.path) }}
+                >
+                  <FileText size={14} />
+                  <span className="tree-name">{bookmark.title}</span>
+                </button>
+              </li>
+            ))}
+          </ul>
+        )}
+      </li>
+    </ul>
   )
 }
 
@@ -104,5 +121,5 @@ export default defineUiFeature({
   name: 'bookmarks',
   requires: 'bookmarks',
   noteAction: ({ path }) => <StarButton path={path} />,
-  sidebarItem: () => <BookmarkList />,
+  sidebarView: { tab: 'smart', render: () => <BookmarkFolder /> },
 })

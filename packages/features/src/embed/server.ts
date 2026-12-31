@@ -1,4 +1,4 @@
-import { extractSection, normalizeVaultPath, resolveWikiLink } from '@loamium/shared'
+import { extractSection, normalizeVaultPath, resolveWikiLink, splitFrontmatter } from '@loamium/shared'
 import { defineFeature } from '@loamium/server/src/feature'
 import type { Context } from 'cordis'
 import type { EmbedResult } from './contract'
@@ -19,7 +19,7 @@ async function resolveEmbed(ctx: Context, target: string, from: string): Promise
 
   const content = await ctx.vault.read(path)
   const body = heading === null || heading === ''
-    ? content
+    ? splitFrontmatter(content).body
     : extractSection(content, heading)?.body ?? ''
   const trimmed = body.trim()
   return {

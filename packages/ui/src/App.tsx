@@ -1,11 +1,14 @@
 import {
   Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX,
 } from 'react'
+import { FileText } from 'lucide-react'
 import { joinFrontmatter, splitFrontmatter } from '@loamium/shared'
 import { Editor } from './editor/Editor'
 import { InfoPanel } from './components/InfoPanel'
 import { Resizer } from './components/Resizer'
 import { AppBar } from './components/AppBar'
+import { PageLead } from './components/PageLead'
+import { SidebarBody, SidebarBrand } from './components/Sidebar'
 import { Drawer } from './components/Drawer'
 import { drafts } from './drafts'
 import { vaultEvents } from './vault-events'
@@ -24,8 +27,8 @@ const PANEL_KEY = 'loamium.panel-open'
 /** ペインの幅は憶えておく (毎回引き直させない) */
 const SIDEBAR_W_KEY = 'loamium.sidebar-width'
 const PANEL_W_KEY = 'loamium.panel-width'
-const SIDEBAR_W = { min: 180, max: 460, default: 236 }
-const PANEL_W = { min: 200, max: 520, default: 264 }
+const SIDEBAR_W = { min: 200, max: 460, default: 264 }
+const PANEL_W = { min: 220, max: 520, default: 300 }
 
 const storedWidth = (key: string, fallback: number, min: number, max: number): number => {
   const value = Number(window.localStorage.getItem(key))
@@ -34,7 +37,7 @@ const storedWidth = (key: string, fallback: number, min: number, max: number): n
 
 export function App(): JSX.Element {
   // 開いているノートは URL が持つ。戻る/進むがそのままノート履歴になる (task #2)
-  const { path: current, search, navigate, navigateSearch } = useRoute()
+  const { path: current, search, canBack, canForward, navigate, navigateSearch } = useRoute()
   const [tree, setTree] = useState<TreeNode[]>([])
   /** vault の全ノート。`[[リンク]]` の解決と補完に渡す */
   const [notes, setNotes] = useState<string[]>([])
@@ -138,6 +141,8 @@ export function App(): JSX.Element {
   const openJournal = useCallback((date?: string, options?: { replace?: boolean }) => {
     void run(async () => {
       const journal = await fetchJournal(date)
+      setFeatureView(null)
+      setNavOpen(false)
       navigate(journal.path, options)
       if (journal.created) await refresh()
     })
@@ -251,6 +256,7 @@ export function App(): JSX.Element {
 
   /** タグをクリックしたら詳細検索へ (task #8 / #9) */
   const openTag = useCallback((tag: string) => {
+    setFeatureView(null)
     navigateSearch({ q: '', tag, folder: '' }, { replace: false })
     dismiss()
   }, [dismiss, navigateSearch])
@@ -276,6 +282,12 @@ export function App(): JSX.Element {
     return () => { document.removeEventListener('keydown', onKey) }
   }, [])
 
+  /** 取り直す。編集中の本文は捨てない (`drafts` が突き合わせる) */
+  const reload = useCallback(() => {
+    vaultEvents.touch(null)
+    if (content === null) setReloadToken((v) => v + 1)
+  }, [content])
+
   const onCreate = useCallback((parent: string, name: string, kind: 'folder' | 'note') => {
     const path = parent === '' ? name : `${parent}/${name}`
     void run(async () => {
@@ -283,7 +295,7 @@ export function App(): JSX.Element {
         await createFolder(path)
       } else {
         const notePath = path.endsWith('.md') ? path : `${path}.md`
-        await createNote(notePath, `# ${name.replace(/\.md$/, '')}\n`)
+        await createNote(notePath, `# ${notePath.slice(notePath.lastIndexOf('/') + 1).replace(/\.md$/, '')}\n`)
         await refresh()
         open(notePath)
         return
@@ -313,10 +325,6 @@ export function App(): JSX.Element {
   }, [current, navigate, refresh, run])
 
   const onDelete = useCallback((node: TreeNode) => {
-    const message = node.type === 'folder'
-      ? `フォルダ「${node.name}」を中身ごと削除します。よろしいですか?`
-      : `「${node.name}」を削除します。よろしいですか?`
-    if (!window.confirm(message)) return
     void run(async () => {
       // 書き込み途中のものが、消したあとにファイルを作り直さないように待つ
       await drafts.flushAll()
@@ -353,22 +361,14 @@ export function App(): JSX.Element {
   }
   const view = features.find((feature) =>
     feature.view?.match({ path: current, search, feature: featureView }) === true)
+  /** 一覧の画面を重ねている間は、裏のノートの情報を出さない */
+  const infoPath = view === undefined ? current : null
 
-  /** 左の面の中身。デスクトップではサイドバー、モバイルではドロワーに入る */
-  const navContent = (
-    <>
-      {error !== null && <p className="error">{error}</p>}
-      {features.map((feature) => (
-        feature.sidebarItem === undefined
-          ? null
-          : <div className="sidebar-slot" key={feature.name}>{feature.sidebarItem()}</div>
-      ))}
-    </>
-  )
-  /** いまどこにいるか (モバイルの上部バーに出す) */
-  const title = search !== null
-    ? '検索'
-    : current === null ? 'Loamium' : current.slice(current.lastIndexOf('/') + 1).replace(/\.md$/i, '')
+  /** いまどこにいるか (上のバーに出す) */
+  const crumbs = view?.view !== undefined
+    ? [view.view.title]
+    : current === null ? [] : current.replace(/\.md$/i, '').split('/')
+  const title = crumbs.at(-1) ?? 'Loamium'
   const commands = features.flatMap((feature) => feature.commands?.(shell) ?? [])
 
   /**
@@ -386,6 +386,14 @@ export function App(): JSX.Element {
     return () => { document.removeEventListener('keydown', onKey) }
   })
 
+  const errorBar = error === null ? null : <p className="app-error is-bar" role="alert">{error}</p>
+  // モバイルでは上部バーが同じ役目を持つ
+  const lead = isMobile ? null : (
+    <PageLead canBack={canBack} canForward={canForward} onReload={reload} crumbs={crumbs} error={error} />
+  )
+  /** エディタ以外の画面にも同じバーを出す (画面ごとに上端の高さを変えない) */
+  const plainBar = lead === null ? null : <div className="editor-toolbar"><div className="toolbar-inner">{lead}</div></div>
+
   return (
     <ShellProvider value={shell}>
     <div
@@ -395,7 +403,7 @@ export function App(): JSX.Element {
       {isMobile && (
         <AppBar
           title={title}
-          canOpenInfo={current !== null}
+          canOpenInfo={infoPath !== null}
           onOpenNav={() => { setNavOpen(true) }}
           onOpenInfo={() => { setInfoOpen(true) }}
           onSearch={openSearchPage}
@@ -403,8 +411,8 @@ export function App(): JSX.Element {
       )}
       {!isMobile && (
       <aside className="sidebar">
-        <h1>Loamium</h1>
-        {navContent}
+        <SidebarBrand features={features} />
+        <SidebarBody features={features} />
       </aside>
       )}
       {!isMobile && (
@@ -420,23 +428,30 @@ export function App(): JSX.Element {
       />
       )}
       <main className="main">
+        {isMobile && errorBar}
+        {(view !== undefined || current === null || content === null) && plainBar}
         {view !== undefined ? (
           view.view?.render()
         ) : current === null ? (
           <div className="empty-state">
-            <p className="empty-lead">ノートを開く</p>
-            {isMobile ? (
-              <ul className="empty-hints">
-                <li>左上のメニューからノートを選ぶ</li>
-                <li>上の虫めがねで探す</li>
-              </ul>
-            ) : (
-              <ul className="empty-hints">
-                <li><kbd>Ctrl</kbd><kbd>K</kbd> で探す</li>
-                <li><kbd>Ctrl</kbd><kbd>Shift</kbd><kbd>D</kbd> で今日のジャーナルへ</li>
-                <li>左のツリーから選ぶ</li>
-              </ul>
-            )}
+            <span className="empty-glyph"><FileText size={30} /></span>
+            <h2>ようこそ Loamium へ</h2>
+            <p>
+              ノートが開かれていません。今日のジャーナルを開いて書き始めるのがおすすめです。
+              ノートはすべて普通の Markdown ファイルとして vault に保存されます。
+            </p>
+            <div className="empty-actions">
+              {commands.filter((command) => command.welcome === true).map((command, index) => (
+                <button key={command.id} type="button" className={`btn${index === 0 ? ' is-primary' : ''}`} onClick={command.run}>
+                  {command.title}
+                </button>
+              ))}
+            </div>
+            <div className="empty-hint">
+              {!isMobile && <span><kbd>Ctrl</kbd>+<kbd>K</kbd> で探す</span>}
+              <span><code>[[</code> でノートにリンク</span>
+              <span><code>/</code> で見出しや表を入れる</span>
+            </div>
           </div>
         ) : content === null ? (
           <p className="empty">{missing ? 'このノートは見つかりません。消されたか、名前が変わっています' : '読み込んでいます'}</p>
@@ -450,6 +465,10 @@ export function App(): JSX.Element {
             onOpenLink={open}
             onCreateLink={createFromLink}
             onOpenTag={openTag}
+            lead={lead}
+            header={features.map((f) => (
+              f.noteHeader === undefined ? null : <Fragment key={f.name}>{f.noteHeader({ path: current })}</Fragment>
+            ))}
             actions={features.map((f) => (
               f.noteAction === undefined ? null : <Fragment key={f.name}>{f.noteAction({ path: current })}</Fragment>
             ))}
@@ -482,8 +501,7 @@ export function App(): JSX.Element {
         <InfoPanel
           open={panelOpen}
           onToggle={() => { setPanelOpen((v) => !v) }}
-          path={current}
-          content={content}
+          path={infoPath}
           features={features}
         />
       )}
@@ -491,12 +509,12 @@ export function App(): JSX.Element {
     {/* モバイルの 2 面はドロワーで重ねる (縦に積まない) */}
     {isMobile && (
       <Drawer open={navOpen} onClose={() => { setNavOpen(false) }} side="left" title="ノート">
-        {navContent}
+        <SidebarBody features={features} />
       </Drawer>
     )}
     {isMobile && (
       <Drawer open={infoOpen} onClose={() => { setInfoOpen(false) }} side="right" title="情報">
-        <InfoPanel open onToggle={() => { setInfoOpen(false) }} path={current} content={content} features={features} />
+        <InfoPanel open onToggle={() => { setInfoOpen(false) }} path={infoPath} features={features} />
       </Drawer>
     )}
     {/* 重ねるものはグリッドの外に出す。中に置くと余分な行ができて本文の高さが縮む */}

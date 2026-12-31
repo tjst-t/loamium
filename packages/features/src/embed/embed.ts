@@ -105,9 +105,11 @@ function cardFor(view: EditorView, target: string): HTMLElement {
   const head = document.createElement('button')
   head.type = 'button'
   head.className = 'embed-head'
+  const title = found.path.replace(/^.*\//, '').replace(/\.md$/, '')
+  head.title = found.path
   head.textContent = found.heading === null || found.heading === ''
-    ? found.path
-    : `${found.path} / ${found.heading}`
+    ? title
+    : `${title} › ${found.heading}`
   head.addEventListener('mousedown', (event) => {
     event.preventDefault()
     if (found.path !== null) env.open(found.path)

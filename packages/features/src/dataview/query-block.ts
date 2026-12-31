@@ -172,12 +172,28 @@ function renderTable(result: QueryResult, box: HTMLElement): void {
 function renderTasks(view: EditorView, source: string, result: QueryResult, box: HTMLElement): void {
   const list = document.createElement('ul')
   list.className = 'query-tasks'
+  let lastPath: string | null = null
   for (const row of result.rows) {
     const task = row.task
     if (task === undefined) continue
+    // 同じノートの行が続く間は、ノート名を 1 回だけ出す
+    if (row.path !== lastPath) {
+      lastPath = row.path
+      const head = document.createElement('li')
+      head.className = 'query-task-source'
+      const where = document.createElement('button')
+      where.type = 'button'
+      where.className = 'query-link is-source'
+      where.textContent = row.title
+      where.title = row.path
+      where.addEventListener('mousedown', (event) => { event.preventDefault(); openNote(row.path) })
+      head.append(where)
+      list.append(head)
+    }
     const item = document.createElement('li')
     const check = document.createElement('input')
     check.type = 'checkbox'
+    check.className = 'check'
     check.checked = task.checked
     // ⚠️ **元のファイルを書き換える。** ここで押したチェックは、そのノートの
     //    その行に入る (tasks 機能の PATCH を通すので完了と status の同期も効く)
@@ -190,15 +206,9 @@ function renderTasks(view: EditorView, source: string, result: QueryResult, box:
       }, () => { check.checked = task.checked })
     })
     const label = document.createElement('span')
-    label.className = 'query-task-text'
+    label.className = `query-task-text${task.checked ? ' is-done' : ''}`
     label.textContent = plain(task.text)
-    const where = document.createElement('button')
-    where.type = 'button'
-    where.className = 'query-link is-source'
-    where.textContent = row.title
-    where.title = row.path
-    where.addEventListener('mousedown', (event) => { event.preventDefault(); openNote(row.path) })
-    item.append(check, label, where)
+    item.append(check, label)
     list.append(item)
   }
   box.append(list)

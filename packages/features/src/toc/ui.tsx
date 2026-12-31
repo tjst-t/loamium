@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore, type JSX } from 'react'
 import { List } from 'lucide-react'
+import { PanelSection } from '@loamium/ui/src/components/PanelSection'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { headingFold, foldedHeadings, sectionsOf, toggleHeadingFoldAt, type Section } from './heading-fold'
 import { activeEditorView, subscribe } from './toc-store'
@@ -73,8 +74,7 @@ function Toc(): JSX.Element {
   const { dismiss } = useShell()
 
   return (
-    <section className="panel-section">
-      <h2 className="panel-title"><List size={13} /> 目次{sections.length === 0 ? '' : ` (${String(sections.length)})`}</h2>
+    <PanelSection icon={<List size={13} />} title="目次" count={sections.length}>
       {sections.length === 0 ? (
         <p className="panel-note">見出しがありません</p>
       ) : (
@@ -118,7 +118,7 @@ function Toc(): JSX.Element {
           ))}
         </ul>
       )}
-    </section>
+    </PanelSection>
   )
 }
 
@@ -131,5 +131,6 @@ function Toc(): JSX.Element {
 export default defineUiFeature({
   name: 'toc',
   editor: { order: 'after-preset', plugins: headingFold },
+  panelOrder: 10,
   panelSection: () => <Toc />,
 })

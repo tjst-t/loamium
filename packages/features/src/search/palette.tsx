@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type JSX } from 'react'
 import { Command } from 'cmdk'
-import { FileText, Search } from 'lucide-react'
+import { FileText, Search, SlidersHorizontal } from 'lucide-react'
 import { apiJson, type SearchHit } from '@loamium/ui/src/api'
 import { searchApi } from './contract'
 
@@ -9,6 +9,8 @@ export interface SearchPaletteProps {
   onClose: () => void
   /** 選択されたヒットを開く。needle は本文中で光らせる語 */
   onPick: (path: string, needle: string) => void
+  /** 詳細検索の画面へ移る */
+  onAdvanced: (query: string) => void
 }
 
 /** 入力のたびに投げない。打ち終わりを待ってから 1 回だけ問い合わせる */
@@ -84,36 +86,58 @@ export function SearchPalette(props: SearchPaletteProps): JSX.Element | null {
             ) : hits.length === 0 ? (
               <Command.Empty className="palette-empty">一致するノートはありません</Command.Empty>
             ) : (
-              hits.map((hit) => (
-                <Command.Item
-                  key={`${hit.path}:${hit.line}:${hit.match.start}`}
-                  value={`${hit.path}:${hit.line}:${hit.match.start}`}
-                  onSelect={() => { props.onPick(hit.path, query) }}
-                  className="palette-item"
-                >
-                  <FileText size={14} />
-                  <span className="palette-item-body">
-                    <span className="palette-item-path">
-                      {hit.path}
-                      {hit.line > 0 && <span className="palette-item-line">:{hit.line}</span>}
-                    </span>
-                    <span className="palette-item-snippet">
-                      {highlight(hit.snippet, hit.match)}
-                    </span>
-                  </span>
-                  {hit.kind === 'title' && <span className="palette-item-kind">ノート名</span>}
-                </Command.Item>
-              ))
+              <>
+                <HitGroup label="ノート" hits={hits.filter((hit) => hit.kind === 'title')} onPick={(path) => { props.onPick(path, query) }} />
+                <HitGroup label="全文" hits={hits.filter((hit) => hit.kind === 'body')} onPick={(path) => { props.onPick(path, query) }} />
+              </>
             )}
           </Command.List>
+          <div className="palette-footer">
+            <button type="button" onClick={() => { props.onAdvanced(query) }}>
+              <SlidersHorizontal size={12} /> 詳細検索を開く
+            </button>
+            <span className="palette-keys"><kbd>↑</kbd><kbd>↓</kbd> 選ぶ</span>
+            <span className="palette-keys"><kbd>Enter</kbd> 開く</span>
+          </div>
         </Command>
       </div>
     </div>
   )
 }
 
+const baseNameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '')
+
+function HitGroup({ label, hits, onPick }: {
+  label: string
+  hits: SearchHit[]
+  onPick: (path: string) => void
+}): JSX.Element | null {
+  if (hits.length === 0) return null
+  return (
+    <Command.Group heading={<><span>{label}</span><span>{hits.length} 件</span></>} className="palette-group">
+      {hits.map((hit) => (
+        <Command.Item
+          key={`${hit.path}:${String(hit.line)}:${String(hit.match.start)}`}
+          value={`${hit.path}:${String(hit.line)}:${String(hit.match.start)}`}
+          onSelect={() => { onPick(hit.path) }}
+          className="palette-item"
+        >
+          <FileText size={14} />
+          <span className="palette-item-body">
+            <span className="palette-item-title">{baseNameOf(hit.path)}</span>
+            {hit.kind === 'title'
+              ? <span className="palette-item-path">{hit.path}</span>
+              : <span className="palette-item-snippet">{highlight(hit.snippet, hit.match)}</span>}
+          </span>
+          {hit.line > 0 && <span className="palette-item-line">L{hit.line}</span>}
+        </Command.Item>
+      ))}
+    </Command.Group>
+  )
+}
+
 /** スニペット内のマッチ位置を <mark> で囲む。位置はサーバーが返した値をそのまま使う */
-function highlight(snippet: string, match: SearchHit['match']): JSX.Element {
+export function highlight(snippet: string, match: SearchHit['match']): JSX.Element {
   const end = match.start + match.length
   return (
     <>

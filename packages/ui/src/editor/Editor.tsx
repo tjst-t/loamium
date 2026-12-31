@@ -195,6 +195,10 @@ export interface EditorProps {
   /** 有効な機能が持ち込む Milkdown プラグイン */
   beforePreset: MilkdownPlugin[]
   afterPreset: MilkdownPlugin[]
+  /** バーの左側 (履歴の移動といまいる場所)。シェルが作る */
+  lead?: ReactNode
+  /** 本文の上に出すもの (プロパティ)。どちらの表示モードでも出す */
+  header?: ReactNode
   /** 機能が差し込むノート操作 (★ など)。シェルが集めて渡す */
   actions?: ReactNode
   /** 自分の編集を捨てて、ファイルの中身を読み直す (保存が競合したとき) */
@@ -204,13 +208,13 @@ export interface EditorProps {
 const EMPTY_DRAFT = { body: '', status: 'saved' } as const
 
 /**
- * 自動保存なので、待っているだけの間は色を付けない。
- * フラグの色は**人が何かしないと進まないとき**だけ (ui-design-system)
+ * 自動保存なので、待っているだけの間は点の色だけ変える。
+ * 文字まで赤くするのは**人が何かしないと進まないとき**だけ (ui-design-system)
  */
 const SAVE_LABEL: Record<SaveStatus, string> = {
   saved: '保存済み',
-  pending: '今すぐ保存',
-  saving: '保存しています',
+  pending: '未保存',
+  saving: '保存中…',
   error: '保存できません。もう一度試す',
   conflict: '保存を止めています',
 }
@@ -221,7 +225,7 @@ const SAVE_LABEL: Record<SaveStatus, string> = {
  * **文書単位**で切り替える (行単位ではない)。
  */
 export function Editor({
-  path, notes, tags, onDiscard, onOpenLink, onCreateLink, onOpenTag, beforePreset, afterPreset, actions,
+  path, notes, tags, onDiscard, onOpenLink, onCreateLink, onOpenTag, beforePreset, afterPreset, actions, lead, header,
 }: EditorProps): JSX.Element {
   const [mode, setMode] = useState<Mode>('wysiwyg')
   const { body, status } = useSyncExternalStore(drafts.subscribe, () => drafts.get(path) ?? EMPTY_DRAFT)
@@ -247,7 +251,8 @@ export function Editor({
     <div className="editor">
       <div className="editor-toolbar">
         <div className="toolbar-inner">
-        <div className="mode-toggle" role="group" aria-label="表示モード">
+        {lead}
+        <div className="mode-toggle segments" role="group" aria-label="表示モード">
           <button
             type="button"
             aria-pressed={mode === 'wysiwyg'}
@@ -268,15 +273,16 @@ export function Editor({
           出していたが、★ を押した瞬間にバッジが現れて右のものが動いた。
           frontmatter があるかどうかは、右のプロパティパネルを見れば分かる。
         */}
-        {actions}
         <button
           type="button"
-          className={`save-button${status === 'error' || status === 'conflict' ? ' is-flag' : ''}`}
+          className={`save-status is-${status}`}
+          title={status === 'pending' ? '今すぐ保存 (Ctrl+S)' : undefined}
           onClick={save}
           disabled={status !== 'pending' && status !== 'error'}
         >
           {SAVE_LABEL[status]}
         </button>
+        {actions}
         </div>
         {/* 上に貼り付くバーの中に置く。本文側だとスクロール中に見えない */}
         {status === 'conflict' && (
@@ -287,6 +293,9 @@ export function Editor({
           </div>
         )}
       </div>
+
+      {/* 変換中かどうかは本文だけの話なので、下の onComposition の外に置く */}
+      {header}
 
       <div
         className="editor-body"

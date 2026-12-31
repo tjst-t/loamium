@@ -62,7 +62,9 @@ export const notesFeature = defineFeature({
 
     app.get('/api/notes/:path{.+}', async (c) => {
       try {
-        const content = await ctx.vault.read(c.req.param('path'))
+        const path = c.req.param('path')
+        const [content, mtime] = await Promise.all([ctx.vault.read(path), ctx.vault.mtime(path)])
+        if (mtime !== undefined) c.header('last-modified', new Date(mtime).toUTCString())
         c.header('etag', revisionOf(content))
         c.header('cache-control', 'no-cache')
         return c.text(content)

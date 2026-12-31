@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type JSX } from 'react'
-import { Hash, Search } from 'lucide-react'
+import { Search } from 'lucide-react'
 import { apiJson, type SearchHit, type TreeNode } from '@loamium/ui/src/api'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { useVaultRevision } from '@loamium/ui/src/vault-events'
 import { searchApi } from './contract'
 import { tagsApi, type TagCount } from '../tags/contract'
-import { SearchPalette } from './palette'
+import { highlight, SearchPalette } from './palette'
 
 const baseNameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '')
 
@@ -85,90 +85,65 @@ function SearchPage(): JSX.Element {
   }, [params.q, params.tag, params.folder, revision])
 
   const groups = groupByNote(hits)
-  const lineCount = hits.filter((hit) => hit.line > 0).length
+  const idle = params.q.trim() === '' && params.tag === '' && params.folder === ''
 
   return (
     <div className="search-page">
-      <div className="search-controls">
+      <div className="search-bar">
         <label className="search-field">
-          <Search size={16} />
+          <Search size={14} />
           <input
             type="search"
             value={params.q}
-            placeholder="検索語 (空でもタグ・フォルダで絞れます)"
-            aria-label="検索語"
+            placeholder="キーワード"
+            aria-label="キーワード"
             autoFocus
             onChange={(e) => { onChange({ q: e.target.value }) }}
           />
         </label>
-        <label className="search-filter">
-          フォルダ
-          <select
-            value={params.folder}
-            aria-label="フォルダで絞り込む"
-            onChange={(e) => { onChange({ folder: e.target.value }) }}
-          >
-            <option value="">すべて</option>
-            {folders.map((folder) => <option key={folder} value={folder}>{folder}</option>)}
-          </select>
-        </label>
+        <select value={params.tag} aria-label="タグで絞り込む" onChange={(e) => { onChange({ tag: e.target.value }) }}>
+          <option value="">すべてのタグ</option>
+          {/* 親タグで絞ることもできるので、一覧に無い値でも選ばれた状態で出す */}
+          {params.tag !== '' && !tags.some((entry) => entry.tag === params.tag) && <option value={params.tag}>#{params.tag}</option>}
+          {tags.map((entry) => <option key={entry.tag} value={entry.tag}>#{entry.tag} ({entry.count})</option>)}
+        </select>
+        <select value={params.folder} aria-label="フォルダで絞り込む" onChange={(e) => { onChange({ folder: e.target.value }) }}>
+          <option value="">すべてのフォルダ</option>
+          {folders.map((folder) => <option key={folder} value={folder}>{folder}</option>)}
+        </select>
+        <span className="search-count" role="status">
+          {idle ? '' : loading ? '検索中…' : `${String(groups.length)} 件${truncated ? ' (多いので途中まで)' : ''}`}
+        </span>
       </div>
 
-      <div className="search-tags">
-        {params.tag !== '' && (
-          <button type="button" className="tag-pill is-active" onClick={() => { onChange({ tag: '' }) }}>
-            <Hash size={12} />{params.tag} ×
-          </button>
-        )}
-        {tags
-          .filter((entry) => entry.tag !== params.tag)
-          .map((entry) => (
-            <button
-              key={entry.tag}
-              type="button"
-              className="tag-pill"
-              onClick={() => { onChange({ tag: entry.tag }) }}
-            >
-              <Hash size={12} />{entry.tag}<span className="tag-count">{entry.count}</span>
-            </button>
-          ))}
-      </div>
-
-      <p className="search-summary">
-        {loading
-          ? '検索中…'
-          : `${String(groups.length)} ノート / ${String(lineCount)} 行${truncated ? ' (多いので途中まで)' : ''}`}
-      </p>
-
+      {idle && <p className="search-empty">キーワード・タグ・フォルダのどれかを指定してください</p>}
+      {!idle && !loading && groups.length === 0 && <p className="search-empty">条件に合うノートはありません</p>}
       <ul className="search-results">
         {groups.map((group) => (
           <li key={group.path}>
-            <h2 className="search-result-title">
-              <button type="button" onClick={() => { onOpen(group.path, params.q) }}>
-                {baseNameOf(group.path)}
+            <button type="button" className="search-result" onClick={() => { onOpen(group.path, params.q) }}>
+              <span className="search-result-top">
+                <span className="search-result-title">{baseNameOf(group.path)}</span>
                 <span className="search-result-path">{group.path}</span>
-                {group.hits.some((hit) => hit.kind === 'title') && (
-                  <span className="search-result-badge">ノート名が一致</span>
-                )}
+              </span>
+            </button>
+            {group.hits.filter((hit) => hit.line > 0).map((hit) => (
+              <button
+                key={`${String(hit.line)}:${String(hit.match.start)}`}
+                type="button"
+                className="search-line"
+                onClick={() => { onOpen(hit.path, hit.snippet.slice(hit.match.start, hit.match.start + hit.match.length) || params.q) }}
+              >
+                <span className="search-line-no">L{hit.line}</span>
+                <span className="search-line-text">{highlight(hit.snippet, hit.match)}</span>
               </button>
-            </h2>
-            <ul className="search-lines">
-              {group.hits.filter((hit) => hit.line > 0).map((hit) => (
-                <li key={`${hit.path}:${String(hit.line)}`}>
-                  <button type="button" onClick={() => { onOpen(hit.path, hit.snippet.slice(hit.match.start, hit.match.start + hit.match.length) || params.q) }}>
-                    <span className="search-line-no">{hit.line}</span>
-                    <span className="search-line-text">{hit.snippet}</span>
-                  </button>
-                </li>
-              ))}
-            </ul>
+            ))}
           </li>
         ))}
       </ul>
     </div>
   )
 }
-
 
 /**
  * パレットの開閉。**機能が自分で持つ** (シェルは機能の内部状態を知らない)。
@@ -188,19 +163,16 @@ const subscribe = (listener: () => void): (() => void) => {
 /** Ctrl+K のパレット。思い出したノートへ「飛ぶ」ためのもの */
 function Palette(): JSX.Element {
   const open = useSyncExternalStore(subscribe, () => paletteOpen)
-  const { openHit } = useShell()
+  const { openHit, openSearch, setSearch } = useShell()
   const close = useCallback(() => { setPaletteOpen(false) }, [])
-  return <SearchPalette open={open} onClose={close} onPick={openHit} />
+  return <SearchPalette open={open} onClose={close} onPick={(path, needle) => { close(); openHit(path, needle) }} onAdvanced={(q) => { close(); openSearch(); setSearch({ q }) }} />
 }
 
-/** サイドバーの入口。パレット (Ctrl+K) が「飛ぶ」ため、こちらは「絞って見渡す」ため */
-function SidebarItem(): JSX.Element {
-  const { search, openSearch } = useShell()
+/** ロゴの右の虫めがね。Ctrl+K と同じ */
+function PaletteButton(): JSX.Element {
   return (
-    <button type="button" className="sidebar-search" aria-current={search !== null} onClick={openSearch}>
-      <Search size={14} />
-      詳細検索
-      <kbd>Ctrl+Shift+F</kbd>
+    <button type="button" className="icon-button" aria-label="検索" title="検索 (Ctrl+K)" onClick={() => { setPaletteOpen(true) }}>
+      <Search size={15} />
     </button>
   )
 }
@@ -209,8 +181,8 @@ function SidebarItem(): JSX.Element {
 export default defineUiFeature({
   name: 'search',
   requires: 'search',
-  view: { match: (route) => route.search !== null, render: () => <SearchPage /> },
-  sidebarItem: () => <SidebarItem />,
+  view: { title: '詳細検索', match: (route) => route.search !== null, render: () => <SearchPage /> },
+  sidebarAction: () => <PaletteButton />,
   overlay: () => <Palette />,
   commands: (shell) => [
     { id: 'search.palette', title: '検索パレット', keys: 'Mod+k', run: () => { setPaletteOpen(!paletteOpen) } },

@@ -26,15 +26,28 @@ export interface UiFeature {
    * 先に拾う必要があるので `before-preset`。順序をコメントではなく型で持たせる。
    */
   editor?: { order: 'before-preset' | 'after-preset'; plugins: MilkdownPlugin[] }
-  /** 情報パネルに足す節 */
+  /** 情報パネルに足す節 (`PanelSection` で包む) */
   panelSection?: (props: { path: string }) => JSX.Element | null
+  /** 情報パネルの並び (小さいほど上)。登録順はエディタの都合で決まるので別に持つ */
+  panelOrder?: number
+  /** 本文の上に出すもの (プロパティ)。**エディタの外**なので doc には入らない */
+  noteHeader?: (props: { path: string }) => JSX.Element | null
   /**
    * 開いているノートに対する操作。エディタの上のバー (保存の左) に並ぶ。
    * ★ のように「いま見ているノート 1 枚」に効くものだけを置くこと。
    */
   noteAction?: (props: { path: string }) => JSX.Element | null
-  /** 左サイドバーに足す区画 (並び順は features.ts の登録順) */
+  /** 左サイドバーの上に常に出す区画 (並び順は features.ts の登録順) */
   sidebarItem?: () => JSX.Element | null
+  /** ロゴの右に並べるボタン */
+  sidebarAction?: () => JSX.Element | null
+  /** 左サイドバーのタブの中身。同じタブに複数の機能が出してよい (登録順に並ぶ) */
+  sidebarView?: {
+    tab: SidebarTab
+    /** タブの右に並べるボタン */
+    actions?: () => JSX.Element | null
+    render: () => JSX.Element | null
+  }
   /** 画面全体に重ねるもの (コマンドパレットなど)。開閉は機能側が持つ */
   overlay?: () => JSX.Element | null
   /**
@@ -46,6 +59,8 @@ export interface UiFeature {
    * *何を*開いているか (どのフォルダか) は機能が持ってよい。
    */
   view?: {
+    /** 上のバーに出す、画面の名前 */
+    title: string
     match: (route: { path: string | null; search: SearchParams | null; feature: string | null }) => boolean
     render: () => JSX.Element
   }
@@ -56,9 +71,14 @@ export interface UiFeature {
   commands?: (shell: Shell) => UiCommand[]
 }
 
+/** 左サイドバーのタブ。notes = ディスクの並びのまま、smart = 条件で集めたもの */
+export type SidebarTab = 'notes' | 'smart'
+
 export interface UiCommand {
   id: string
   title: string
+  /** 何も開いていない画面に、最初の一歩のボタンとして出す */
+  welcome?: boolean
   /** 例: `Mod+k` / `Mod+Shift+f`。省略するとキーバインドは張られない */
   keys?: string
   run: () => void
@@ -124,7 +144,7 @@ export interface Shell {
   createEntry: (parent: string, name: string, kind: 'folder' | 'note') => void
   /** リネーム・移動 (本文中の [[リンク]] はサーバー側で追従する) */
   renameEntry: (from: string, to: string) => void
-  /** 削除 (フォルダは中身ごと) */
+  /** 削除 (フォルダは中身ごと)。**確認は呼ぶ側が済ませる** */
   deleteEntry: (node: TreeNode) => void
 }
 

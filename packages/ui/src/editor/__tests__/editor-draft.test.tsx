@@ -126,7 +126,7 @@ describe('エディタと下書き', () => {
     before.dispatch(before.state.tr.insertText('追記', 3))
     before.dispatch(before.state.tr.setSelection(TextSelection.create(before.state.doc, 1, 4)))
     await act(async () => { await drafts.flush('a.md') })
-    expect(host.querySelector('.save-button')?.textContent).toBe('保存済み')
+    expect(host.querySelector('.save-status')?.textContent).toBe('保存済み')
     expect(current()).toBe(before)
     expect([before.state.selection.from, before.state.selection.to]).toEqual([1, 4])
   })
