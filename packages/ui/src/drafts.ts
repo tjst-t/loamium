@@ -37,6 +37,14 @@ export interface DraftIo {
   write: (path: string, text: string, revision: string | null) => Promise<'ok' | 'stale'>
 }
 
+/** 開いているエディタとの口 */
+export interface EditorPort {
+  /** まだ知らせていない編集を取りに行く。無ければ null */
+  pull: () => string | null
+  /** 外で変わった本文に差し替える。カーソルは保つこと */
+  replace: (body: string) => void
+}
+
 interface Entry {
   path: string
   frontmatter: string | null
@@ -49,6 +57,8 @@ interface Entry {
   retries: number
   /** IME の変換中。確定するまで自動保存しない */
   composing: boolean
+  /** 手が離せない間に「外で変わった」と知らされた。終わったら確かめる */
+  stale: boolean
   /** 控えを localStorage に残せているか */
   journaled: boolean
 }
@@ -74,10 +84,10 @@ const isUnder = (path: string, root: string): boolean => path === root || path.s
 
 export class DraftStore {
   private entries = new Map<string, Entry>()
-  private pulls = new Map<string, () => string | null>()
+  private ports = new Map<string, EditorPort>()
   private listeners = new Set<() => void>()
   private savedListeners = new Set<(path: string, body: string) => void>()
-  private reloadListeners = new Set<(path: string) => void>()
+  private syncedListeners = new Set<(path: string, text: string) => void>()
   private troubledPaths: readonly string[] = []
 
   constructor(private io: DraftIo, private storage: Storage | null, private tab: string) {}
@@ -102,34 +112,30 @@ export class DraftStore {
     return () => { this.savedListeners.delete(listener) }
   }
 
-  onReloadRequest(listener: (path: string) => void): () => void {
-    this.reloadListeners.add(listener)
-    return () => { this.reloadListeners.delete(listener) }
-  }
-
-  /** ファイルを直接書き換えた機能が、開いている画面の読み直しを頼む */
-  requestReload(path: string): void {
-    for (const listener of this.reloadListeners) listener(path)
+  /** 外の変更を取り込むたびに呼ぶ。`text` は画面に出すべき全文 */
+  onSynced(listener: (path: string, text: string) => void): () => void {
+    this.syncedListeners.add(listener)
+    return () => { this.syncedListeners.delete(listener) }
   }
 
   // --- エディタとの接続 ---
 
   /**
    * エディタは変更をまとめてから知らせてくる (200ms)。その前に離れても落とさないよう、
-   * 保存の直前にこちらから取りに行く。変わっていなければ null を返すこと。
+   * 保存の直前にこちらから取りに行く。
    */
-  attach(path: string, pull: () => string | null): () => void {
-    this.pulls.set(path, pull)
+  attach(path: string, port: EditorPort): () => void {
+    this.ports.set(path, port)
     // 変換の途中で画面が消えると確定の知らせが来ない。開き直したら仕切り直す
     this.setComposing(path, false)
     return () => {
       this.pull(path)
-      if (this.pulls.get(path) === pull) this.pulls.delete(path)
+      if (this.ports.get(path) === port) this.ports.delete(path)
     }
   }
 
   private pull(path: string): void {
-    const body = this.pulls.get(path)?.() ?? null
+    const body = this.ports.get(path)?.pull() ?? null
     if (body !== null) this.edit(path, body)
   }
 
@@ -183,7 +189,68 @@ export class DraftStore {
     const entry = this.entries.get(path)
     if (entry === undefined) return
     entry.composing = composing
-    if (!composing && this.isDirty(entry) && entry.snapshot.status !== 'conflict') this.schedule(entry)
+    if (composing) return
+    if (this.isDirty(entry) && entry.snapshot.status !== 'conflict') this.schedule(entry)
+    if (entry.stale) void this.sync(path)
+  }
+
+  /**
+   * ディスクが変わったかもしれないときに呼ぶ (task #46)。**自分の保存の跳ね返りでも呼ばれる**ので、
+   * 中身が最後に見たものと同じなら何もしない。編集していなければその場で差し替え、
+   * 編集していれば競合にして人に選んでもらう。
+   */
+  async sync(path: string): Promise<void> {
+    for (;;) {
+      const entry = this.entries.get(path)
+      if (entry === undefined) return
+      // 保存中・変換中に本文を差し替えない
+      if (entry.inFlight !== null || entry.composing) { entry.stale = true; return }
+      entry.stale = false
+      const seen = entry.base
+      let disk: Awaited<ReturnType<DraftIo['read']>>
+      try {
+        disk = await this.io.read(path)
+      } catch {
+        return // つながらないだけ。戻ったときにまた知らせが来る
+      }
+      if (this.entries.get(path) !== entry) return
+      if (entry.inFlight !== null || entry.composing) { entry.stale = true; return }
+      if (entry.base !== seen) continue // 読んでいる間に保存が済んだ。いま読んだものは古い
+      this.pull(path)
+      if (disk === null) { // 外で消された。画面の中身は残して選んでもらう
+        this.stopTimer(entry)
+        this.publish(entry, 'conflict')
+        return
+      }
+      this.merge(entry, disk.text)
+      return
+    }
+  }
+
+  private merge(entry: Entry, text: string): void {
+    const { frontmatter, body } = splitFrontmatter(text)
+    const theirs = normalizeForSave(body)
+    entry.frontmatter = frontmatter
+    const same = normalizeForSave(entry.draft) === theirs
+    if (same || !this.isDirty(entry)) {
+      entry.base = theirs
+      entry.retries = 0
+      if (!same) {
+        entry.draft = body
+        this.ports.get(entry.path)?.replace(body)
+      }
+      this.stopTimer(entry)
+      this.dropJournal(entry)
+      this.publish(entry, 'saved')
+    } else if (theirs !== entry.base) {
+      this.stopTimer(entry)
+      this.publish(entry, 'conflict')
+    } else if (entry.snapshot.status === 'conflict') { // 外の変更が元に戻った
+      this.publish(entry, 'pending')
+      this.schedule(entry)
+    }
+    const shown = joinFrontmatter({ frontmatter, body: entry.draft })
+    for (const listener of this.syncedListeners) listener(entry.path, shown)
   }
 
   // --- 保存 ---
@@ -221,7 +288,7 @@ export class DraftStore {
 
   /** 競合したとき: 自分の編集を捨てる。このあと読み直すこと */
   discard(path: string): void {
-    this.pulls.delete(path)
+    this.ports.delete(path)
     this.forget(path)
   }
 
@@ -268,7 +335,7 @@ export class DraftStore {
   private settle(entry: Entry): void {
     if (this.entries.get(entry.path) !== entry) return // 消された・読み直された
     const outcome = this.outcome.get(entry) ?? 'error'
-    if (outcome === 'conflict') { this.publish(entry, 'conflict'); return }
+    if (outcome === 'conflict') { entry.stale = false; this.publish(entry, 'conflict'); return }
     if (outcome === 'error') {
       const delay = RETRY_DELAYS_MS[Math.min(entry.retries, RETRY_DELAYS_MS.length - 1)] ?? AUTOSAVE_DELAY_MS
       entry.retries += 1
@@ -286,6 +353,7 @@ export class DraftStore {
       this.publish(entry, 'saved')
     }
     for (const listener of this.savedListeners) listener(entry.path, entry.base)
+    if (entry.stale) void this.sync(entry.path)
   }
 
   private schedule(entry: Entry, delay = AUTOSAVE_DELAY_MS): void {
@@ -333,7 +401,7 @@ export class DraftStore {
    * **本当に失われるときだけ** true を返す (毎回「離れますか?」と聞かない)。
    */
   wouldLoseWork(): boolean {
-    for (const path of [...this.pulls.keys()]) this.pull(path)
+    for (const path of [...this.ports.keys()]) this.pull(path)
     return [...this.entries.values()].some((entry) => this.isDirty(entry) && !entry.journaled)
   }
 
@@ -386,7 +454,7 @@ export class DraftStore {
     const entry: Entry = {
       path, frontmatter, base, draft,
       snapshot: { body: draft, status: 'saved' },
-      timer: null, inFlight: null, retries: 0, composing: false, journaled: false,
+      timer: null, inFlight: null, retries: 0, composing: false, stale: false, journaled: false,
     }
     this.entries.set(path, entry)
     return entry

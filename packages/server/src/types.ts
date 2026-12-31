@@ -1,6 +1,7 @@
 import type { VaultService } from './plugins/vault'
 import type { NoteIndexService } from './plugins/note-index'
 import type { SseService } from './plugins/sse'
+import type { WatcherService } from './plugins/watcher'
 import type { HttpService } from './plugins/http'
 import type { ToolsService } from './plugins/tools'
 
@@ -9,11 +10,15 @@ declare module 'cordis' {
     vault: VaultService
     noteIndex: NoteIndexService
     sse: SseService
+    watcher: WatcherService
     http: HttpService
     tools: ToolsService
   }
   interface Events {
-    /** vault 上のファイルが変化した。リスナーは何本でも張れる */
+    /**
+     * vault 上のファイルやフォルダが変わった (かもしれない)。リスナーは何本でも張れる。
+     * API 経由の書き込みでは、書いた直後とファイル監視からの 2 回来る。何度来ても同じ結果になる処理にすること
+     */
     'vault/change'(path: string, op: 'upsert' | 'remove'): void
   }
 }

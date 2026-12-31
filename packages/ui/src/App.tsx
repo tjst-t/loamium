@@ -8,6 +8,7 @@ import { Resizer } from './components/Resizer'
 import { AppBar } from './components/AppBar'
 import { Drawer } from './components/Drawer'
 import { drafts } from './drafts'
+import { vaultEvents } from './vault-events'
 import { BREAKPOINT, useIsMobile } from './use-media'
 import { matchesKeys, ShellProvider, type Shell } from './feature'
 import { editorPlugins, enabledFeatures } from './features'
@@ -45,6 +46,8 @@ export function App(): JSX.Element {
    */
   const [serverFeatures, setServerFeatures] = useState<string[] | null>(null)
   const [content, setContent] = useState<string | null>(null)
+  /** 開こうとしたノートが無い (外で消された・名前が変わった) */
+  const [missing, setMissing] = useState(false)
   const currentRef = useRef(current)
   currentRef.current = current
   /** 保存できずに残っているノート。別のノートへ移ったあとも気づけるように出す */
@@ -92,13 +95,14 @@ export function App(): JSX.Element {
   useEffect(() => {
     drafts.recover()
     const offSaved = drafts.onSaved((path, body) => {
+      vaultEvents.touch(path)
       if (path !== currentRef.current) return
       // frontmatter は画面のものを残す (プロパティの変更が書き込み途中でも戻さない)
       setContent((prev) => (prev === null
         ? null : joinFrontmatter({ frontmatter: splitFrontmatter(prev).frontmatter, body })))
     })
-    const offReload = drafts.onReloadRequest((path) => {
-      if (path === currentRef.current) setReloadToken((v) => v + 1)
+    const offSynced = drafts.onSynced((path, text) => {
+      if (path === currentRef.current) setContent((prev) => (prev === null ? null : text))
     })
     const flush = (): void => { void drafts.flushAll() }
     const onVisibility = (): void => { if (document.visibilityState === 'hidden') flush() }
@@ -111,13 +115,24 @@ export function App(): JSX.Element {
     window.addEventListener('online', flush)
     return () => {
       offSaved()
-      offReload()
+      offSynced()
       document.removeEventListener('visibilitychange', onVisibility)
       window.removeEventListener('beforeunload', onBeforeUnload)
       window.removeEventListener('pagehide', flush)
       window.removeEventListener('online', flush)
     }
   }, [])
+
+  // 外からの変更に追従する (task #46)。機能はそれぞれ vaultEvents を購読して取り直す
+  useEffect(() => {
+    const off = vaultEvents.subscribe((paths) => {
+      refresh().catch(() => { /* つながらないだけ。戻ればまた知らせが来る */ })
+      const path = currentRef.current
+      if (path !== null && (paths === null || paths.has(path))) void drafts.sync(path)
+    })
+    const disconnect = vaultEvents.connect()
+    return () => { off(); disconnect() }
+  }, [refresh])
 
   /** ジャーナルを開く。遅延生成されたらツリーを引き直す */
   const openJournal = useCallback((date?: string, options?: { replace?: boolean }) => {
@@ -162,6 +177,7 @@ export function App(): JSX.Element {
     }
     let live = true
     setContent(null)
+    setMissing(false)
     void run(async () => {
       // 離れたときの保存が終わる前に読むと、古い中身を掴む
       await drafts.flush(current)
@@ -171,7 +187,10 @@ export function App(): JSX.Element {
       } catch (err: unknown) {
         // 読めなくても、手元に残っている編集は見せる
         const unsaved = drafts.unsavedText(current)
-        if (unsaved === null) throw err
+        if (unsaved === null) {
+          if (live && err instanceof ApiError && err.status === 404) { setMissing(true); return }
+          throw err
+        }
         if (live) setContent(unsaved)
         return
       }
@@ -420,7 +439,7 @@ export function App(): JSX.Element {
             )}
           </div>
         ) : content === null ? (
-          <p className="empty">読み込んでいます</p>
+          <p className="empty">{missing ? 'このノートは見つかりません。消されたか、名前が変わっています' : '読み込んでいます'}</p>
         ) : (
           <Editor
             key={current}

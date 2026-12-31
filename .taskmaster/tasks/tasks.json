@@ -582,15 +582,15 @@
         "id": "46",
         "title": "外部編集・エージェント編集のリアルタイム追従",
         "description": "他のエディタ・git・エージェントがファイルを直接変更しても、UI とインデックス (検索/バックリンク/タグ/DQL) が自動更新される。",
-        "details": "旧実装: chokidar のファイル監視 + SSE (GET /api/events) + useVaultEvents。編集中バッファとの競合は 3-way マージ側で扱う。 【2026-12-31 追記】SseService はサーバー内にあるが、配信するルート (/api/events) とファイル監視が無い。vault の外から足したノートは /api/notes に出ないことを実測済み。自分の保存が跳ね返って再読み込みされカーソルが飛ばないこと (main で一度直した不具合)。",
+        "details": "旧実装: chokidar のファイル監視 + SSE (GET /api/events) + useVaultEvents。編集中バッファとの競合は 3-way マージ側で扱う。 【2026-12-31 追記】SseService はサーバー内にあるが、配信するルート (/api/events) とファイル監視が無い。vault の外から足したノートは /api/notes に出ないことを実測済み。自分の保存が跳ね返って再読み込みされカーソルが飛ばないこと (main で一度直した不具合)。 【2026-12-31 完了】plugins/watcher.ts (chokidar) → vault/change → GET /api/events → ui/src/vault-events.ts。編集していなければ editor/replace-doc.ts が違う所だけ差し替え、編集中なら #53 の競合の選択に回す (自動の 3-way マージはしない)。機能は useVaultRevision() / vaultEvents.subscribe() で取り直す。ソースモード (.md) で外の変更が入ったときのカーソル保持は未対応。",
         "testStrategy": "外部からファイルを書き換え→開いている画面と検索結果が更新される。",
         "priority": "high",
         "dependencies": [
           "54"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2026-12-31T04:15:00.000Z"
       },
       {
         "id": "47",

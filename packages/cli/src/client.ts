@@ -98,4 +98,18 @@ export const api = {
   async help(topic: string): Promise<string> {
     return (await request(`/api/agent/help/${encodeURIComponent(topic)}`)).text()
   },
+  /** vault の変更を届いた順に流す (サーバーが止まるまで終わらない) */
+  async *events(): AsyncGenerator<{ op: string; path: string }> {
+    const r = await request('/api/events')
+    if (r.body === null) return
+    const decoder = new TextDecoder()
+    let rest = ''
+    for await (const chunk of r.body) {
+      const lines = (rest + decoder.decode(chunk, { stream: true })).split('\n')
+      rest = lines.pop() ?? ''
+      for (const line of lines) {
+        if (line.startsWith('data: ')) yield JSON.parse(line.slice('data: '.length)) as { op: string; path: string }
+      }
+    }
+  },
 }

@@ -4,6 +4,7 @@ import { logging } from './plugins/logging'
 import { VaultService } from './plugins/vault'
 import { NoteIndexService } from './plugins/note-index'
 import { SseService } from './plugins/sse'
+import { WatcherService } from './plugins/watcher'
 import { HttpService } from './plugins/http'
 import { ToolsService } from './plugins/tools'
 import { sync } from './plugins/sync'
@@ -43,6 +44,7 @@ export async function createApp(config: AppConfig): Promise<Context> {
   ctx.plugin(VaultService, { root: config.vaultRoot })
   ctx.plugin(NoteIndexService)
   ctx.plugin(SseService)
+  ctx.plugin(WatcherService)
   ctx.plugin(ToolsService)
   ctx.plugin(HttpService, { port: config.port, hostname: config.hostname })
   ctx.plugin(sync, { debounceMs: 500 })

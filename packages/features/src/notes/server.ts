@@ -1,8 +1,12 @@
 import { createHash } from 'node:crypto'
+import { streamSSE } from 'hono/streaming'
 import { defineFeature } from '@loamium/server/src/feature'
 
 /** 中身から決まる版。読んだあとに変わったかを確かめるのに使う */
 const revisionOf = (content: string): string => `"${createHash('sha256').update(content).digest('hex').slice(0, 32)}"`
+
+/** 途中のプロキシに、黙っている接続を切らせない */
+const KEEPALIVE_MS = 25_000
 
 /**
  * ノートのブラウズと基本操作。
@@ -15,6 +19,21 @@ export const notesFeature = defineFeature({
   routes: (app, ctx) => {
     app.get('/api/health', (c) =>
       c.json({ ok: true, notes: ctx.noteIndex.size, sseClients: ctx.sse.clientCount }))
+
+    /** vault の変更の知らせ。画面が開いている間つなぎっぱなしにする */
+    app.get('/api/events', (c) => {
+      c.header('cache-control', 'no-cache, no-transform')
+      c.header('x-accel-buffering', 'no')
+      return streamSSE(c, async (stream) => {
+        const send = (chunk: string): void => { stream.write(chunk).catch(() => { /* 切れただけ */ }) }
+        const off = ctx.sse.subscribe(send)
+        const timer = setInterval(() => { send(': keepalive\n\n') }, KEEPALIVE_MS)
+        send(': connected\n\n')
+        await new Promise<void>((resolve) => { stream.onAbort(resolve) })
+        clearInterval(timer)
+        off()
+      })
+    })
 
     app.get('/api/notes', (c) => c.json({ paths: ctx.noteIndex.paths() }))
 
@@ -175,6 +194,8 @@ vault 内のノートは標準 Markdown ファイルです。パスは vault ル
 - \`..\` を含むパスは拒否されます (vault の外には出られません)
 - 書き込んだ内容は保存前に**標準 Markdown へ正規化**されます。リストマーカーや
   テーブルの桁が揃うことがありますが、意味は変わりません
+- 書き込んだ内容は、開いている画面に自動で反映されます。人が同じノートを編集中なら、画面側で
+  どちらを残すか選んでもらうことになるので、編集中のノートの全文上書きは避けてください
 - 書き込み・移動・削除は \`.loamium/audit.log\` に記録されます
 - 移動しても本文中の \`[[リンク]]\` はまだ追従しません (別途対応予定)
 `,

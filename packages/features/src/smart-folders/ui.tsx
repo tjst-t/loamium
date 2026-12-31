@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, useSyncExternalStore, type JSX } from
 import { ChevronDown, ChevronRight, FileText, FolderSearch, Plus, Trash2, X } from 'lucide-react'
 import { apiJson } from '@loamium/ui/src/api'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
+import { useVaultRevision } from '@loamium/ui/src/vault-events'
 import { smartFoldersApi, type SmartFolder, type SmartFolderResult } from './contract'
 
 /**
@@ -32,8 +33,9 @@ const subscribe = (listener: () => void): (() => void) => {
 async function refresh(): Promise<void> {
   try {
     folders = (await apiJson<{ folders: SmartFolder[] }>(smartFoldersApi.list())).folders
-    contents.clear()
     publish()
+    // 開いているものは数え直す。届くまで前の中身を出しておく
+    await Promise.all([...expanded].map(load))
   } catch {
     // 取れないだけ。他の機能は動く
   }
@@ -71,7 +73,8 @@ function FolderList(): JSX.Element {
   const current = useStore(() => opened)
   const { dismiss, openFeatureView, openNote, currentPath } = useShell()
   const [adding, setAdding] = useState(false)
-  useEffect(() => { void refresh() }, [])
+  const revision = useVaultRevision()
+  useEffect(() => { void refresh() }, [revision])
 
   return (
     <section>
@@ -217,15 +220,16 @@ function FolderView(): JSX.Element {
   const [found, setFound] = useState<SmartFolderResult | null>(null)
   const [editing, setEditing] = useState(false)
 
+  const revision = useVaultRevision()
+
+  useEffect(() => { setFound(null); setEditing(false) }, [id])
   useEffect(() => {
     if (id === null) return undefined
     let live = true
-    setFound(null)
-    setEditing(false)
     apiJson<SmartFolderResult>(smartFoldersApi.run(id))
       .then((body) => { if (live) setFound(body) }, () => { /* 下で「読めません」を出す */ })
     return () => { live = false }
-  }, [id])
+  }, [id, revision])
 
   const remove = useCallback(() => {
     if (id === null || !window.confirm('このスマートフォルダを消します。ノートは消えません。')) return

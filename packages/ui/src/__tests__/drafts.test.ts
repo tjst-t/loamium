@@ -79,7 +79,7 @@ describe('自動保存', () => {
 
   it('保存の直前に、エディタがまだ知らせていない編集を取りに行く', async () => {
     open()
-    const detach = store.attach('a.md', () => '最後の一文字まで')
+    const detach = store.attach('a.md', { pull: () => '最後の一文字まで', replace: () => {} })
     detach()
     await store.flush('a.md')
     expect(files.get('a.md')).toBe('最後の一文字まで\n')
@@ -144,6 +144,72 @@ describe('ほかの書き手', () => {
     open()
     expect(store.get('a.md')).toEqual({ body: '他人\n', status: 'saved' })
     expect(window.localStorage.length).toBe(0)
+  })
+})
+
+describe('外の変更への追従 (task #46)', () => {
+  let replaced: string[]
+  let shown: string[]
+  beforeEach(() => {
+    replaced = []
+    shown = []
+    open()
+    store.attach('a.md', { pull: () => null, replace: (body) => { replaced.push(body) } })
+    store.onSynced((_path, text) => { shown.push(text) })
+  })
+
+  it('編集していなければ、その場で差し替える', async () => {
+    files.set('a.md', '---\nk: 1\n---\n外から\n')
+    await store.sync('a.md')
+    expect(replaced).toEqual(['外から\n'])
+    expect(shown).toEqual(['---\nk: 1\n---\n外から\n'])
+    expect(store.get('a.md')).toEqual({ body: '外から\n', status: 'saved' })
+  })
+
+  it('自分の保存の跳ね返りでは、差し替えない', async () => {
+    store.edit('a.md', '自分')
+    await store.flush('a.md')
+    await store.sync('a.md')
+    expect(replaced).toEqual([])
+    expect(store.get('a.md')?.status).toBe('saved')
+  })
+
+  it('frontmatter だけの変更では本文に触らず、編集も止めない', async () => {
+    store.edit('a.md', '自分')
+    files.set('a.md', '---\nk: 1\n---\n最初\n')
+    await store.sync('a.md')
+    expect(replaced).toEqual([])
+    expect(shown).toEqual(['---\nk: 1\n---\n自分'])
+    await wait(AUTOSAVE_DELAY_MS)
+    expect(files.get('a.md')).toBe('---\nk: 1\n---\n自分\n')
+  })
+
+  it('編集中に本文が変わったら競合にし、編集も外の変更も残す', async () => {
+    store.edit('a.md', '自分')
+    files.set('a.md', '他人\n')
+    await store.sync('a.md')
+    await wait(60_000)
+    expect(replaced).toEqual([])
+    expect(store.get('a.md')).toEqual({ body: '自分', status: 'conflict' })
+    expect(files.get('a.md')).toBe('他人\n')
+  })
+
+  it('変換中は差し替えず、終わってから追いつく', async () => {
+    store.setComposing('a.md', true)
+    files.set('a.md', '外から\n')
+    await store.sync('a.md')
+    expect(replaced).toEqual([])
+    store.setComposing('a.md', false)
+    await wait(0)
+    expect(replaced).toEqual(['外から\n'])
+  })
+
+  it('外で消えたら、画面の中身を残して選んでもらう', async () => {
+    files.delete('a.md')
+    await store.sync('a.md')
+    expect(store.get('a.md')).toEqual({ body: '最初\n', status: 'conflict' })
+    await store.overwrite('a.md')
+    expect(files.get('a.md')).toBe('最初\n')
   })
 })
 

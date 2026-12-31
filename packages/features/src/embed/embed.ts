@@ -3,6 +3,7 @@ import { Plugin, PluginKey, type EditorState } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view'
 import { isAttachment, parseWikiLinks } from '@loamium/shared'
 import { apiJson } from '@loamium/ui/src/api'
+import { vaultEvents } from '@loamium/ui/src/vault-events'
 import { getEditorEnv } from '@loamium/ui/src/editor/editor-env'
 import { embedApi, type EmbedResult } from './contract'
 
@@ -47,6 +48,28 @@ const cache = new Map<string, EmbedResult>()
 const pending = new Set<string>()
 
 const cacheKey = (from: string, target: string): string => `${from} ${target}`
+/** 中身が変わった回数。widget の key に入れて描き直させる */
+const versions = new Map<string, number>()
+
+/** 埋め込み元が変わったかもしれない。届くまでいまの中身を出しておく */
+async function refreshEmbeds(view: EditorView): Promise<void> {
+  const { currentPath } = getEditorEnv()
+  const targets = new Set(embedsIn(view.state).map((found) => found.target))
+  await Promise.all([...targets].map(async (target) => {
+    const key = cacheKey(currentPath, target)
+    const before = cache.get(key)
+    if (before === undefined) return
+    try {
+      const after = await apiJson<EmbedResult>(embedApi.resolve(target, currentPath))
+      if (JSON.stringify(after) === JSON.stringify(before)) return
+      cache.set(key, after)
+      versions.set(key, (versions.get(key) ?? 0) + 1)
+      if (!view.isDestroyed) view.dispatch(view.state.tr)
+    } catch {
+      // 取り直せないだけ。前の中身を出し続ける
+    }
+  }))
+}
 
 function cardFor(view: EditorView, target: string): HTMLElement {
   const env = getEditorEnv()
@@ -101,6 +124,11 @@ function cardFor(view: EditorView, target: string): HTMLElement {
 
 const embedPlugin = new Plugin({
   key: new PluginKey('loamium-embed'),
+  view(view) {
+    // 別のノートを直して戻ってきたときのために、開いた時点でも確かめる
+    void refreshEmbeds(view)
+    return { destroy: vaultEvents.subscribe(() => { void refreshEmbeds(view) }) }
+  },
   props: {
     decorations(state) {
       const { from: selFrom, to: selTo } = state.selection
@@ -120,10 +148,11 @@ const embedPlugin = new Plugin({
         // 「ノートの先頭に埋め込みを置く」よくある書き方で何も見えなくなる
         // ⚠️ key に読み込み状態を含める。同じ key の widget は DOM が再利用され、
         //    中身が届いても「読み込んでいます…」のまま止まる (実機で発生)
-        const loaded = cache.has(cacheKey(getEditorEnv().currentPath, found.target))
+        const key = cacheKey(getEditorEnv().currentPath, found.target)
+        const loaded = cache.has(key)
         decorations.push(Decoration.widget(found.to, (view) => cardFor(view, found.target), {
           side: 1,
-          key: `embed-${found.target}-${loaded ? 'ready' : 'loading'}`,
+          key: `embed-${found.target}-${loaded ? `ready-${String(versions.get(key) ?? 0)}` : 'loading'}`,
           ignoreSelection: true,
         }))
         // 記法そのものは、カーソルが**中に入っている**ときだけ見せる

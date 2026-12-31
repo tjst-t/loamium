@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState, useSyncExternalStore, type J
 import { Hash, Search } from 'lucide-react'
 import { apiJson, type SearchHit, type TreeNode } from '@loamium/ui/src/api'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
+import { useVaultRevision } from '@loamium/ui/src/vault-events'
 import { searchApi } from './contract'
 import { tagsApi, type TagCount } from '../tags/contract'
 import { SearchPalette } from './palette'
@@ -51,13 +52,14 @@ function SearchPage(): JSX.Element {
   const [truncated, setTruncated] = useState(false)
   const [loading, setLoading] = useState(false)
   const [tags, setTags] = useState<TagCount[]>([])
+  const revision = useVaultRevision()
   const folders = useMemo(() => foldersOf(tree), [tree])
 
   useEffect(() => {
     apiJson<{ tags: TagCount[] }>(tagsApi.list())
       .then((body) => { setTags(body.tags) })
       .catch(() => { setTags([]) })
-  }, [])
+  }, [revision])
 
   useEffect(() => {
     if (params.q.trim() === '' && params.tag === '' && params.folder === '') {
@@ -80,7 +82,7 @@ function SearchPage(): JSX.Element {
         .catch(() => { if (live) { setHits([]); setLoading(false) } })
     }, 120)
     return () => { live = false; clearTimeout(timer) }
-  }, [params.q, params.tag, params.folder])
+  }, [params.q, params.tag, params.folder, revision])
 
   const groups = groupByNote(hits)
   const lineCount = hits.filter((hit) => hit.line > 0).length

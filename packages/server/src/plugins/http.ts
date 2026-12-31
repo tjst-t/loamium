@@ -39,10 +39,14 @@ export class HttpService extends Service {
         { fetch: this.app.fetch, port: config.port, hostname: config.hostname },
         (info) => { ctx.logger('http').info('listening on http://%s:%d', info.address, info.port) },
       )
-      return () => new Promise<void>((r) => server.close(() => {
-        ctx.logger('http').info('http disposed')
-        r()
-      }))
+      return () => new Promise<void>((r) => {
+        server.close(() => {
+          ctx.logger('http').info('http disposed')
+          r()
+        })
+        // SSE は開きっぱなしなので、こちらから切らないと close が終わらない
+        if ('closeAllConnections' in server) server.closeAllConnections()
+      })
     })
   }
 

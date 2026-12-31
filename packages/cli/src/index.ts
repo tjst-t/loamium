@@ -15,6 +15,7 @@ const USAGE = `loamium — ローカル Markdown ノート
   loamium journal [date]         デイリージャーナルを表示する (無ければ作る)
   loamium journal-append <text>  ジャーナルに追記する (--date=YYYY-MM-DD)
   loamium search <query>         ノート名と本文を全文検索する (--limit=N)
+  loamium watch                  vault の変更を 1 行ずつ流す (Ctrl+C で終了)
   loamium fmt [--dry-run]        vault 全体を標準 Markdown へ正規化する
   loamium tools                  エージェント操作ツールの一覧
   loamium help [topic]           help 知識ベースを引く
@@ -134,6 +135,11 @@ async function main(argv: string[]): Promise<number> {
       }
       if (hits.length === 0) process.stderr.write('一致するノートはありませんでした\n')
       else if (truncated) process.stderr.write('(件数が多いため打ち切りました。--limit で増やせます)\n')
+      return 0
+    }
+
+    case 'watch': {
+      for await (const { op, path } of api.events()) process.stdout.write(`${op} ${path}\n`)
       return 0
     }
 

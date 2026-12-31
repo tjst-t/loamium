@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState, type JSX } from 'react'
 import { Star } from 'lucide-react'
 import { apiJson } from '@loamium/ui/src/api'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
+import { useVaultRevision } from '@loamium/ui/src/vault-events'
 import { applyPropertyEdit, readProperties } from '@loamium/shared'
 import { bookmarksApi, BOOKMARK_KEY, type Bookmark } from './contract'
 
@@ -32,10 +33,11 @@ async function refresh(): Promise<void> {
 
 function useBookmarks(): Bookmark[] {
   const [, setTick] = useState(0)
+  const revision = useVaultRevision()
+  useEffect(() => { void refresh() }, [revision])
   useEffect(() => {
     const listener = (): void => { setTick((v) => v + 1) }
     listeners.add(listener)
-    void refresh()
     return () => { listeners.delete(listener) }
   }, [])
   return bookmarks

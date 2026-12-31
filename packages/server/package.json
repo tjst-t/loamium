@@ -5,10 +5,11 @@
   "type": "module",
   "main": "src/index.ts",
   "dependencies": {
+    "@hono/node-server": "^1.14.0",
     "@loamium/features": "*",
     "@loamium/shared": "*",
+    "chokidar": "^5.0.0",
     "cordis": "4.0.0-rc.8",
-    "hono": "^4.13.3",
-    "@hono/node-server": "^1.14.0"
+    "hono": "^4.13.3"
   }
 }

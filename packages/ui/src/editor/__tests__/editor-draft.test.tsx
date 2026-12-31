@@ -10,6 +10,7 @@ import { act } from 'react'
 import { createRoot, type Root } from 'react-dom/client'
 import { $prose } from '@milkdown/kit/utils'
 import { Plugin, TextSelection } from '@milkdown/kit/prose/state'
+import { undo } from '@milkdown/kit/prose/history'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { Editor } from '../Editor'
 import { drafts } from '../../drafts'
@@ -73,6 +74,51 @@ describe('エディタと下書き', () => {
     await act(async () => { root.render(null) })
     await act(async () => { await drafts.flush('a.md') })
     expect(disk).toBe('最初追記\n')
+  })
+
+  it('外の変更はその場で差し替え、カーソルを保つ。取り消しで巻き戻らない', async () => {
+    disk = '# 見出し\n\n一\n\n## 節\n\n二三四\n\n五\n'
+    await act(async () => { await drafts.sync('a.md') })
+    const v = current()
+    const at = (text: string): number => {
+      let found = -1
+      v.state.doc.descendants((node, pos) => {
+        if (node.isText && node.text?.includes(text) === true) found = pos + node.text.indexOf(text)
+        return true
+      })
+      return found
+    }
+    const around = (): string => {
+      const { from } = v.state.selection
+      return `${v.state.doc.textBetween(from - 1, from)}|${v.state.doc.textBetween(from, from + 1)}`
+    }
+    v.dispatch(v.state.tr.setSelection(TextSelection.create(v.state.doc, at('三'))))
+    await act(async () => { await new Promise((r) => { setTimeout(r, 30) }) })
+    expect(around()).toBe('二|三')
+
+    // カーソルより上に足し、同じ行の末尾にも足し、下を消す
+    disk = '# 見出し\n\n一\n\n足した\n\n## 節\n\n二三四\n\n五\n'
+    await act(async () => { await drafts.sync('a.md') })
+    expect(v.state.doc.textContent).toContain('足した')
+    expect(around()).toBe('二|三')
+    disk = disk.replace('二三四', '二三四追記')
+    await act(async () => { await drafts.sync('a.md') })
+    expect(around()).toBe('二|三')
+    // 離れた 2 か所が同時に変わる (git pull など)。片方はカーソルのある行
+    disk = disk.replace('\n一\n', '\n一一\n').replace('二三四追記', '二三四')
+    await act(async () => { await drafts.sync('a.md') })
+    expect(v.state.doc.textContent).toBe('見出し一一足した節二三四五')
+    expect(around()).toBe('二|三')
+    disk = disk.replace('一一', '一').replace('二三四', '二三四追記')
+    await act(async () => { await drafts.sync('a.md') })
+    disk = disk.replace('\n五\n', '')
+    await act(async () => { await drafts.sync('a.md') })
+    expect(v.state.doc.textContent).toBe('見出し一足した節二三四追記')
+    expect(around()).toBe('二|三')
+    expect(current()).toBe(v)
+    expect(drafts.get('a.md')?.status).toBe('saved')
+    await act(async () => { undo(v.state, v.dispatch) })
+    expect(v.state.doc.textContent).toBe('見出し一足した節二三四追記')
   })
 
   it('保存してもエディタを作り直さず、選択も解かない', async () => {

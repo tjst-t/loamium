@@ -3,6 +3,7 @@ import { Plugin, PluginKey, TextSelection, type EditorState } from '@milkdown/ki
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view'
 import { attachmentKind, isAttachment, parseDelimited, parseWikiLinks } from '@loamium/shared'
 import { apiJson } from '@loamium/ui/src/api'
+import { vaultEvents } from '@loamium/ui/src/vault-events'
 import { attachActions } from '@loamium/ui/src/editor/block-actions'
 import { rangeToDelete, stepOverHidden } from '@loamium/ui/src/editor/hidden-range'
 import { filesApi, ASSETS_DIR, type VaultFile } from './contract'
@@ -318,8 +319,11 @@ const attachPlugin = new Plugin({
   key: new PluginKey('loamium-attachments'),
   view(view) {
     // 一覧はプレビューの解決に要る。取れたら描き直す
-    void loadFiles().then(() => { if (!view.isDestroyed) view.dispatch(view.state.tr) }).catch(() => { filesLoaded = true })
-    return {}
+    const load = (): void => {
+      void loadFiles().then(() => { if (!view.isDestroyed) view.dispatch(view.state.tr) }).catch(() => { filesLoaded = true })
+    }
+    load()
+    return { destroy: vaultEvents.subscribe(load) }
   },
   props: {
     handleKeyDown(view, event) {

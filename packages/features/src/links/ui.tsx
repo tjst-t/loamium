@@ -2,6 +2,7 @@ import { useEffect, useState, type JSX } from 'react'
 import { Link2 } from 'lucide-react'
 import { apiJson } from '@loamium/ui/src/api'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
+import { useVaultRevision } from '@loamium/ui/src/vault-events'
 import { linksApi, type Backlink } from './contract'
 import { wikilink } from './wikilink'
 
@@ -11,20 +12,23 @@ const baseNameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 
  * バックリンク (task #6)。
  *
  * サーバーが毎回 vault を走査して数えるので、外部エディタやエージェントが書いた直後でも
- * 最新になる。**開いているノートが変わるたびに取り直す**。
+ * 最新になる。**開いているノートか vault が変わるたびに取り直す**。
  */
 function Backlinks({ path }: { path: string }): JSX.Element {
   const { openNote } = useShell()
   const [backlinks, setBacklinks] = useState<Backlink[] | null>(null)
 
+  const revision = useVaultRevision()
+
+  // 前のノートの一覧を残さない。同じノートの取り直しでは消さない (ちらつかせない)
+  useEffect(() => { setBacklinks(null) }, [path])
   useEffect(() => {
     let live = true
-    setBacklinks(null)
     apiJson<{ backlinks: Backlink[] }>(linksApi.backlinks(path))
       .then((body) => { if (live) setBacklinks(body.backlinks) })
       .catch(() => { if (live) setBacklinks([]) })
     return () => { live = false }
-  }, [path])
+  }, [path, revision])
 
   return (
     <section className="panel-section">

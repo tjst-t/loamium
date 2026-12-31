@@ -3,6 +3,7 @@ import { Plugin, PluginKey, TextSelection, type EditorState } from '@milkdown/ki
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view'
 import { apiJson } from '@loamium/ui/src/api'
 import { drafts } from '@loamium/ui/src/drafts'
+import { vaultEvents } from '@loamium/ui/src/vault-events'
 import { attachActions } from '@loamium/ui/src/editor/block-actions'
 import { copyText } from '@loamium/ui/src/editor/clipboard'
 import { rangeToDelete } from '@loamium/ui/src/editor/hidden-range'
@@ -58,7 +59,7 @@ const runQuery = (query: string): Promise<QueryResponse> => apiJson<QueryRespons
 })
 
 /**
- * 保存のあとに結果を取り直す。**届くまで今の結果を出しておく** —
+ * vault が変わったら結果を取り直す。**届くまで今の結果を出しておく** —
  * 自動保存のたびに「数えています…」へ戻すと、打っている横で高さが揺れる。
  */
 async function refreshQueries(view: EditorView): Promise<void> {
@@ -184,7 +185,7 @@ function renderTasks(view: EditorView, source: string, result: QueryResult, box:
       void toggleTask(source, row, check.checked).then(() => {
         forgetQueries()
         // 開いているノート自身の行を変えたら、エディタの中身も古くなっている
-        drafts.requestReload(row.path)
+        void drafts.sync(row.path)
         if (!view.isDestroyed) view.dispatch(view.state.tr)
       }, () => { check.checked = task.checked })
     })
@@ -279,7 +280,7 @@ const queryPlugin = new Plugin({
   view(view) {
     // ノートを開き直した = 中身が変わったかもしれない。結果は取り直す
     forgetQueries()
-    const off = drafts.onSaved(() => { void refreshQueries(view) })
+    const off = vaultEvents.subscribe(() => { void refreshQueries(view) })
     return { destroy: off }
   },
   props: {

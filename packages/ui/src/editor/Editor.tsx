@@ -1,7 +1,7 @@
 import {
   useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode,
 } from 'react'
-import { Editor as MilkdownEditor, rootCtx, defaultValueCtx, editorViewCtx, serializerCtx } from '@milkdown/kit/core'
+import { Editor as MilkdownEditor, rootCtx, defaultValueCtx, editorViewCtx, parserCtx, serializerCtx } from '@milkdown/kit/core'
 import { TextSelection } from '@milkdown/kit/prose/state'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import type { EditorView } from '@milkdown/kit/prose/view'
@@ -12,6 +12,7 @@ import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
 import { Milkdown, MilkdownProvider, useEditor } from '@milkdown/react'
 import { drafts, type SaveStatus } from '../drafts'
 import { applyLoamiumStringifyOptions } from './markdown-config'
+import { replaceDoc } from './replace-doc'
 import { exitNodeKeymap } from './exit-node'
 import { setEditorEnv } from './editor-env'
 import type { MilkdownPlugin } from '@milkdown/kit/ctx'
@@ -115,7 +116,17 @@ function MilkdownHost({
 
   // ⚠️ layout effect で外す。listener は 200ms まとめてから知らせ、消えるときは捨てるので、
   //    エディタが壊される前に残りを取りに行かないと最後の数文字が落ちる
-  useLayoutEffect(() => drafts.attach(path, () => pull.current()), [path])
+  useLayoutEffect(() => drafts.attach(path, {
+    pull: () => pull.current(),
+    replace: (body) => {
+      get()?.action((ctx) => {
+        const view = ctx.get(editorViewCtx)
+        const tr = replaceDoc(view.state, ctx.get(parserCtx)(body))
+        if (tr !== null) view.dispatch(tr)
+        pushedDoc.current = view.state.doc
+      })
+    },
+  }), [path, get])
 
   /**
    * リンク解決に要るものを React 側から差し込む。
