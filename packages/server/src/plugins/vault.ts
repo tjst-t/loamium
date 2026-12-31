@@ -11,6 +11,14 @@ import { VaultConflictError, VaultNotFoundError } from '../errors'
 
 export interface VaultConfig { root: string }
 
+/**
+ * ノートとして数えるもの: `.md` で、どの階層も `.` で始まらない。
+ * 起動時の走査 (`list`) と書き込みごとの索引の更新で**同じ基準を使う** (task #54)。
+ */
+export function isNotePath(rel: string): boolean {
+  return rel.endsWith('.md') && !rel.split('/').some((name) => name.startsWith('.'))
+}
+
 /** ツリー 1 ノード。フォルダは children を持つ (空フォルダも children: []) */
 export interface TreeNode {
   name: string
@@ -50,7 +58,7 @@ export class VaultService extends Service {
         if (e.name.startsWith('.')) continue
         const p = join(dir, e.name)
         if (e.isDirectory()) await walk(p)
-        else if (e.name.endsWith('.md')) out.push(this.toRel(p))
+        else if (isNotePath(this.toRel(p))) out.push(this.toRel(p))
       }
     }
     await walk(this.config.root)

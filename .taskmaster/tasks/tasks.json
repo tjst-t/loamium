@@ -688,13 +688,13 @@
         "id": "54",
         "title": "noteIndex に .md 以外が混ざるのを直す",
         "description": "添付やスマートフォルダの YAML を書くと、それがノートとして扱われる不具合。",
-        "details": "2026-12-31 実測: 画像をアップロードしスマートフォルダを保存すると、GET /api/notes と `LIST` クエリに assets/x.png と smart-folders/t.yaml が出る (再起動すると消える)。原因は plugins/note-index.ts が vault/change の upsert を拡張子を見ずに足していること。main: watcher / index は .md 以外を無視する。イベント自体は SSE が添付の変更にも使うので、撒く側ではなく索引側で絞る。",
+        "details": "2026-12-31 実測: 画像をアップロードしスマートフォルダを保存すると、GET /api/notes と `LIST` クエリに assets/x.png と smart-folders/t.yaml が出る (再起動すると消える)。原因は plugins/note-index.ts が vault/change の upsert を拡張子を見ずに足していること。main: watcher / index は .md 以外を無視する。イベント自体は SSE が添付の変更にも使うので、撒く側ではなく索引側で絞る。 【2026-12-31 完了】vault.ts の isNotePath() を走査と索引の両方で使う。",
         "testStrategy": "添付と YAML を書いたあとも /api/notes・クエリ・リンク補完に .md だけが出る。",
         "priority": "high",
         "dependencies": [],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2026-12-31T04:10:00.000Z"
       },
       {
         "id": "55",

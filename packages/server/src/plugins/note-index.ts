@@ -1,4 +1,5 @@
 import { Service, type Context } from 'cordis'
+import { isNotePath } from './vault'
 
 /** インメモリインデックス。使い捨て・ファイルが正。 */
 export class NoteIndexService extends Service {
@@ -12,6 +13,8 @@ export class NoteIndexService extends Service {
     super(ctx, 'noteIndex')
 
     ctx.on('vault/change', (path, op) => {
+      // イベントは添付や YAML の変更でも飛ぶ (SSE が使う)。ノートだけを索引に入れる
+      if (!isNotePath(path)) return
       if (op === 'upsert') this.paths_.add(path)
       else this.paths_.delete(path)
       ctx.logger('index').info('index updated: %s (%d notes)', path, this.paths_.size)

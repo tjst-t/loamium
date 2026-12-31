@@ -56,6 +56,41 @@ describe('REST: notes', () => {
   })
 })
 
+describe('ノートの索引', () => {
+  const indexed = async (): Promise<string[]> =>
+    ((await (await call('/api/notes')).json()) as { paths: string[] }).paths.sort()
+
+  it('.md 以外と隠しファイルは書いても混ざらず、作り直した索引と一致する', async () => {
+    const before = await indexed()
+    await ctx.vault.writeBytes('assets/x.png', new Uint8Array([1]))
+    await ctx.vault.write('smart-folders/t.yaml', 'name: t\n')
+    await ctx.vault.write('.trash/old.md', '# old\n')
+    await ctx.vault.move('assets/x.png', 'assets/y.png')
+    expect(await indexed()).toEqual(before)
+    await ctx.noteIndex.start()
+    expect(await indexed()).toEqual(before)
+  })
+
+  it('拡張子を変える移動で、出入りが追従する', async () => {
+    await ctx.vault.move('ok.md', 'ok.txt')
+    expect(await indexed()).not.toContain('ok.md')
+    expect(await indexed()).not.toContain('ok.txt')
+    await ctx.vault.move('ok.txt', 'ok.md')
+    expect(await indexed()).toContain('ok.md')
+  })
+
+  it('添付があってもクエリに出ない', async () => {
+    await ctx.vault.writeBytes('assets/x.png', new Uint8Array([1]))
+    const r = await call('/api/query', {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ query: 'LIST' }),
+    })
+    expect(r.status).toBe(200)
+    const text = await r.text()
+    expect(text).toContain('ok.md')
+    expect(text).not.toContain('x.png')
+  })
+})
+
 describe('REST: 版を確かめて書く (If-Match)', () => {
   const post = (body: string, revision: string): Promise<Response> =>
     call('/api/notes/ok.md', { method: 'POST', body, headers: { 'if-match': revision } })
