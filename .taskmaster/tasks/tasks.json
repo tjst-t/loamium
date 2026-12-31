@@ -285,14 +285,16 @@
         "id": "23",
         "title": "テンプレートからのノート作成",
         "description": "テンプレート (vault 内 Markdown) から変数を埋めてノートを作成する。journal もテンプレート化する。",
-        "details": "旧実装: 変数エンジン + TemplateModal / TemplatePicker + POST /api/templates/{name}/instantiate + CLI `new` + テンプレ管理 UI。",
+        "details": "旧実装: 変数エンジン + TemplateModal / TemplatePicker + POST /api/templates/{name}/instantiate + CLI `new` + テンプレ管理 UI。 【2026-12-31 追記】置き場所は #58 で決める system/templates/ に合わせる (main の vault のテンプレートをそのまま使えるように)。",
         "testStrategy": "変数入力→ノート生成、パス/ファイル名テンプレートの解決、journal のテンプレ適用。",
         "priority": "medium",
         "dependencies": [
-          "1"
+          "1",
+          "58"
         ],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
       },
       {
         "id": "24",
@@ -325,15 +327,18 @@
         "id": "26",
         "title": "スマートコマンド (ユーザー定義のワークフロー実行)",
         "description": "vault 内の YAML で定義したコマンド (追記/プロパティ更新/パッチ/条件分岐/エージェント実行) をパラメータ入力して実行する。",
-        "details": "旧実装: ADR-0020〜0024, 0028 / commands API / ParamFormModal / DSL v2 (when/prop-set/note-patch/append/param 型) / agent-run ステップ / CLI `commands`。",
+        "details": "旧実装: ADR-0020〜0024, 0028 / commands API / ParamFormModal / DSL v2 (when/prop-set/note-patch/append/param 型) / agent-run ステップ / CLI `commands`。 【2026-12-31 追記】note-patch / append ステップは #55 のサービス層を使う。置き場所は #58 に合わせる。",
         "testStrategy": "パラメータ入力→実行→対象ノートが更新される。条件分岐と agent-run が動く。",
         "priority": "medium",
         "dependencies": [
           "23",
-          "20"
+          "20",
+          "55",
+          "58"
         ],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
       },
       {
         "id": "27",
@@ -429,20 +434,22 @@
         "id": "34",
         "title": "エージェント操作ツール群 (ノート/ファイル/テンプレ/スマートフォルダ/コマンド/同期)",
         "description": "各機能をエージェントから操作できるツールとして提供し、help 知識ベースに使い方を載せる。",
-        "details": "旧実装の全ツール: note_create/note_edit/note_move/note_delete/note_property/note_convert_list/journal_append/search/query/backlinks/tags/file_write/file_move/file_delete/dataview_write/templates_list/template_write/template_instantiate/template_delete/smartfolders_list/smartfolder_notes/smartfolder_write/smartfolder_delete/commands_list/command_run/command_write/command_delete/task_set_fields/sync_now/sync_status/vault_seed/web_search/web_fetch/help。rebuild には list_notes/read_note/write_note/fmt_vault/help しかない。各機能タスクと同時に実装する規約 (1 機能 = 1 プラグイン)。",
+        "details": "旧実装の全ツール: note_create/note_edit/note_move/note_delete/note_property/note_convert_list/journal_append/search/query/backlinks/tags/file_write/file_move/file_delete/dataview_write/templates_list/template_write/template_instantiate/template_delete/smartfolders_list/smartfolder_notes/smartfolder_write/smartfolder_delete/commands_list/command_run/command_write/command_delete/task_set_fields/sync_now/sync_status/vault_seed/web_search/web_fetch/help。rebuild には list_notes/read_note/write_note/fmt_vault/help しかない。各機能タスクと同時に実装する規約 (1 機能 = 1 プラグイン)。 【2026-12-31 追記】部分編集のツール (note_edit 相当) は #55 で入れる。",
         "testStrategy": "各ツールが監査ログを残し、権限で制御され、help から使い方が引けること。",
         "priority": "high",
         "dependencies": [
-          "29"
+          "29",
+          "55"
         ],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
       },
       {
         "id": "35",
         "title": "インフォパネル (右サイドバーの情報表示)",
         "description": "開いているノートの目次・プロパティ・バックリンク・統計などを右サイドバーに集約する。",
-        "details": "旧実装: InfoPanel (Tier 1) / RightSidebar / note-meta API。",
+        "details": "旧実装: InfoPanel (Tier 1) / RightSidebar / note-meta API。 【2026-12-31 追記】目次・プロパティ・バックリンク・文字数・行数は表示済み。残りは 出ていくリンク (未解決の印つき。API の /api/links は有り)・タグ・更新日時・単語数。",
         "testStrategy": "ノート切替でパネルの内容が追従する。",
         "priority": "low",
         "dependencies": [
@@ -450,7 +457,8 @@
           "6"
         ],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
       },
       {
         "id": "36",
@@ -550,56 +558,63 @@
         "id": "44",
         "title": "CLI コマンド一式 (REST と 1:1)",
         "description": "ノート操作・検索・ジャーナル・テンプレ・スマートフォルダ/コマンド・設定・同期を CLI から実行できる。",
-        "details": "旧実装のコマンド: read/write/append/patch/rename/journal/journal-append/search/query/backlinks/upload/files/list/new/tags/smart-folder/note-meta/commands/init-samples/prop set|unset/settings 各種/agent-*/sync 各種。--json 出力、失敗時は非 0 終了 + stderr に 1 行 JSON。rebuild は ls/cat/write/fmt/tools/help のみ。",
+        "details": "旧実装のコマンド: read/write/append/patch/rename/journal/journal-append/search/query/backlinks/upload/files/list/new/tags/smart-folder/note-meta/commands/init-samples/prop set|unset/settings 各種/agent-*/sync 各種。--json 出力、失敗時は非 0 終了 + stderr に 1 行 JSON。rebuild は ls/cat/write/fmt/tools/help のみ。 【2026-12-31 追記】現状は ls / tree / cat / write / new / mv / rm / mkdir / journal / journal-append / search / fmt / tools / help。backlinks・links・tags・query・files・upload・プロパティ・タスク・スマートフォルダ・ブックマークは API があるのに CLI に無い (links/server.ts のコメントは対応済みと書いているが未実装)。--json も無い。",
         "testStrategy": "各コマンドの --json 出力が REST と一致し、エラー時の終了コードが非 0。",
         "priority": "high",
         "dependencies": [],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
       },
       {
         "id": "45",
         "title": "監査ログと権限モード",
         "description": "書き込み系の操作をすべて `.loamium/audit.log` に記録し、`LOAMIUM_MODE` (read-only / append-only / full) で操作を制限する。",
-        "details": "旧実装: audit.ts + permissions.ts。監査の失敗で書き込み自体は落とさない。",
+        "details": "旧実装: audit.ts + permissions.ts。監査の失敗で書き込み自体は落とさない。 【2026-12-31 追記】vault サービス経由の書き込みの監査ログは実装済み。残りは権限モード (LOAMIUM_MODE) と、拒否した操作の記録。",
         "testStrategy": "各書き込み経路が JSONL に記録される。read-only で書き込みが拒否される。",
         "priority": "high",
         "dependencies": [],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
       },
       {
         "id": "46",
         "title": "外部編集・エージェント編集のリアルタイム追従",
         "description": "他のエディタ・git・エージェントがファイルを直接変更しても、UI とインデックス (検索/バックリンク/タグ/DQL) が自動更新される。",
-        "details": "旧実装: chokidar のファイル監視 + SSE (GET /api/events) + useVaultEvents。編集中バッファとの競合は 3-way マージ側で扱う。",
+        "details": "旧実装: chokidar のファイル監視 + SSE (GET /api/events) + useVaultEvents。編集中バッファとの競合は 3-way マージ側で扱う。 【2026-12-31 追記】SseService はサーバー内にあるが、配信するルート (/api/events) とファイル監視が無い。vault の外から足したノートは /api/notes に出ないことを実測済み。自分の保存が跳ね返って再読み込みされカーソルが飛ばないこと (main で一度直した不具合)。",
         "testStrategy": "外部からファイルを書き換え→開いている画面と検索結果が更新される。",
         "priority": "high",
-        "dependencies": [],
+        "dependencies": [
+          "54"
+        ],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
       },
       {
         "id": "47",
         "title": "デスクトップアプリとして配布",
         "description": "インストールして単体で起動できるデスクトップアプリを提供する (vault フォルダを選んで開く)。",
-        "details": "旧実装: Electron ビルド (Windows ローカルビルド対応・アイコン) と Tauri sidecar MVP (ADR-0027)。rebuild ではサーバーを bun --compile 単一実行ファイルにする前提と整合させる。",
+        "details": "旧実装: Electron ビルド (Windows ローカルビルド対応・アイコン) と Tauri sidecar MVP (ADR-0027)。rebuild ではサーバーを bun --compile 単一実行ファイルにする前提と整合させる。 【2026-12-31 追記】.github/workflows/electron-build.yml は存在しない packages/app-electron を参照しており、v* タグを打つと失敗する見込み。直すか外す。ブラウザの枠が無いので、画面内に戻る / 進むのボタンが要る (main にはある)。",
         "testStrategy": "インストーラ/zip から起動→vault 選択→編集できる。",
         "priority": "low",
         "dependencies": [],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
       },
       {
         "id": "48",
         "title": "セルフホスト配布 (Docker / 静的 UI 配信)",
         "description": "サーバー 1 プロセスで UI も配信し、コンテナで vault をマウントして動かせる。",
-        "details": "旧実装: ADR-0008 / Dockerfile + docker-compose + serveStatic + DEPLOY.md (外部公開は Cloudflare Tunnel / Tailscale / Caddy の選択肢)。",
+        "details": "旧実装: ADR-0008 / Dockerfile + docker-compose + serveStatic + DEPLOY.md (外部公開は Cloudflare Tunnel / Tailscale / Caddy の選択肢)。 【2026-12-31 追記】Dockerfile / docker-compose.yml / DEPLOY.md が無いのに ワークフローは残っている。v* タグを打つと docker-publish.yml は Dockerfile が無く失敗し、release-web.yml の成果物は UI を配信する実装が無いので使えない見込み。画面へのバージョン表示も含める。",
         "testStrategy": "docker compose up → ブラウザでアクセスして編集できる。",
         "priority": "low",
         "dependencies": [],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
       },
       {
         "id": "49",
@@ -656,13 +671,231 @@
         "status": "done",
         "subtasks": [],
         "updatedAt": "2026-08-23T09:10:00.000Z"
+      },
+      {
+        "id": "53",
+        "title": "自動保存と未保存の編集の保護",
+        "description": "打った内容が自動で保存され、ノートを切り替えても・リロードしても消えない。",
+        "details": "2026-12-31 実測: 編集して 3 秒待ってもディスクに書かれず、Ctrl+S も効かず、別のノートを開いて戻ると編集が消えていた (警告も無い)。保存手段は「未保存の変更を保存」ボタンだけ。main: 打鍵が止まって 1.5 秒で自動保存 (App.tsx AUTOSAVE_DEBOUNCE_MS) + Mod+S。rebuild では自動保存・Mod+S・ノート切り替え時の書き出し・離脱時の保護・失敗時に編集を残して再試行、を入れる。⚠️ Editor は key={body} で再マウントするので、保存のたびにカーソルとスクロールが飛ばないこと。IME の変換中に保存を走らせないこと。",
+        "testStrategy": "入力 → 待つだけでファイルに入る / Mod+S で即保存 / 保存前にノートを切り替えて戻っても残る / サーバー停止中の編集が消えない / 保存後もカーソルが動かない。",
+        "priority": "high",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "54",
+        "title": "noteIndex に .md 以外が混ざるのを直す",
+        "description": "添付やスマートフォルダの YAML を書くと、それがノートとして扱われる不具合。",
+        "details": "2026-12-31 実測: 画像をアップロードしスマートフォルダを保存すると、GET /api/notes と `LIST` クエリに assets/x.png と smart-folders/t.yaml が出る (再起動すると消える)。原因は plugins/note-index.ts が vault/change の upsert を拡張子を見ずに足していること。main: watcher / index は .md 以外を無視する。イベント自体は SSE が添付の変更にも使うので、撒く側ではなく索引側で絞る。",
+        "testStrategy": "添付と YAML を書いたあとも /api/notes・クエリ・リンク補完に .md だけが出る。",
+        "priority": "high",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "55",
+        "title": "ノートの部分編集 API (append / patch / 見出し指定の追記)",
+        "description": "ノート全文を上書きせずに、末尾への追記・一致箇所だけの置換・見出しの下への追記ができる。",
+        "details": "rebuild は全文 PUT しか無い (append / patch は未実装、journal_append も末尾だけ)。エージェントが 1 行足すのに全文を書き戻すと、同時に編集した内容を巻き戻す。main: POST /api/notes/{path}/append・patch (old が無い / 複数あると 409)、insertAtPosition (top / bottom / section。見出しが無ければ作る)、journal-append --section。REST・エージェントツール・CLI を同じサービス層で出し、vault.write (normalizeForSave + 監査) を通す。読み書きの間に別の書き込みが挟まっても失わないよう 1 ファイル単位で直列化する。スマートコマンド (#26) の note-patch / append ステップの土台。",
+        "testStrategy": "見出し指定の追記がその節の末尾に入る / old が 0 件・複数件なら 409 で無変更 / 並行 append が両方残る。",
+        "priority": "high",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "56",
+        "title": "Claude Code 用の Skill (skill/SKILL.md)",
+        "description": "Claude Code に「これジャーナルにメモして」と頼むと loamium CLI で記録・検索できる。",
+        "details": "rebuild に Skill が無い (README と VISION の成功条件には含まれる)。main: skill/SKILL.md (journal-append と search が最重要) と、記載したコマンドが実在するかを確かめる tests/acceptance/skill.spec.ts。rebuild の CLI は名前が違う (cat / mv / ls 等) ので、写さずに書き直す。CLI が増えたら (#44) 追従させる。",
+        "testStrategy": "SKILL.md に出てくるコマンドが全部 CLI に存在することをテストで固定する。",
+        "priority": "high",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "57",
+        "title": "本文の外部リンクを開けるようにする",
+        "description": "本文の URL や [名前](https://…) をクリックしてブラウザで開ける。相対パスのリンクはノートとして開く。",
+        "details": "rebuild でリンクの click を拾うのは [[WikiLink]] とタグだけ。2026-12-31 に実際に本文の [外部](https://example.com/) を押しても何も開かなかった。main: 外部 (http / https / mailto) は別タブ、相対パスは openNote。編集のためにカーソルを置く操作と両立させる (開き方は wikilink に合わせる)。javascript: 等のスキームは開かない。",
+        "testStrategy": "外部リンクが別タブで開く / [x](other.md) でノートが開く / javascript: は開かない / リンク文字列の編集もできる。",
+        "priority": "medium",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "58",
+        "title": "既存 vault の引き継ぎと設定の置き場所の統一 (system/)",
+        "description": "main で使っていた vault をそのまま開いて、スマートフォルダ・テンプレート・コマンド・設定が使える。",
+        "details": "main は ADR-0010 に従い system/smart-folders/ ・system/commands/ ・system/templates/ ・system/settings.yaml が正本。rebuild はタスク語彙だけ system/settings.yaml で、スマートフォルダは smart-folders/ を見るため、main の vault のスマートフォルダが 1 件も出ない。YAML の形 (id / name / icon / query / order) は互換。置き場所を system/ に揃え、rebuild で既に作った smart-folders/ も読める (または移す) ようにする。.loamium/smart-folders.json の pin と .loamium/property-types.json は #59 / #60 で読む。main のさらに前の旧形式からの移行 (migrate.ts) は持ち込まない。#23 / #26 の置き場所を決める前にやる。",
+        "testStrategy": "main が作った system/ 入りの vault を開き、スマートフォルダが並び順どおりに出る。書き戻しても main 形式のまま。",
+        "priority": "high",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "59",
+        "title": "スマートフォルダの残り: ピン留め・アイコン・並べ替え・作成補助",
+        "description": "ノートやフォルダをピン留めでき、アイコンと並び順を画面から変えられる。",
+        "details": "#25 の説明にある pin が未実装 (ADR-0003 / 0005)。icon と order は YAML から読むが、アイコンは描かれず (常に同じ絵)、フォームで変えられるのは名前とクエリだけ。main: pin (ノート / フォルダ)・アイコン選択・並べ替え・よく使う条件のプリセット (最近 / タグ / ジャーナル / 未完了) とタグ補完・フォルダ内での新規ノート作成。pin の保存先は .loamium/ ではなく YAML に寄せるか決める (ADR-0002: 定義は git 管理)。並べ替えは mouse だけにしない。",
+        "testStrategy": "フォルダを pin して展開できる / アイコンと順番の変更が再起動後も残る / クエリを書かずにプリセットで作れる。",
+        "priority": "medium",
+        "dependencies": [
+          "25",
+          "58"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "60",
+        "title": "プロパティの意味型 (選択肢・星・進捗・URL・ノートリンク) とタグ補完",
+        "description": "プロパティを種類に合った見た目で表示・編集でき、キーごとの型と選択肢を定義できる。",
+        "details": "rebuild の型は text / number / date / boolean / list / tags の 6 つで、値の形から推測するだけ。タグ値もカンマ区切りの手入力で補完が無い。main: select / multi-select (色つき)・star・progress・url・note-link、キーごとの定義 (.loamium/property-types.json と GET/PUT /api/property-types)、タグのチップ + 候補補完。型は frontmatter に書かず定義側に置く (ピュア Markdown)。定義の置き場所は #58 で決めた system/ に寄せ、main の定義も読めるようにする。",
+        "testStrategy": "select をピルから選べる / note-link を押すとノートが開く / tags に候補が出る / 値は普通の YAML のまま。",
+        "priority": "medium",
+        "dependencies": [
+          "17",
+          "58"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "61",
+        "title": "埋め込みノート ![[…]] を Markdown として描画する",
+        "description": "埋め込んだノートが、記号のままではなく見出し・太字・リストとして読める。",
+        "details": "2026-12-31 実測: 埋め込みカードの中身が「# B」「**太字** と」「- 項目」と生の Markdown で出る (embed.ts が textContent に入れている)。1200 字での切り詰めも Markdown の途中で切れうる。main: Markdown として描画し、入れ子の埋め込みも展開、循環と深さ 5 超えはエラーカードで打ち切る。HTML をそのまま流し込まない。",
+        "testStrategy": "見出し・リスト・画像・リンクが描画される / A→B→A で止まる / 本文の round-trip に影響しない。",
+        "priority": "medium",
+        "dependencies": [
+          "13"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "62",
+        "title": "callout の折りたたみと未対応の種別",
+        "description": "> [!note]- で折りたためて、知らない種別でも callout として表示される。",
+        "details": "2026-12-31 実測: `> [!note]- 題` はタイトルに「- 」が残って畳めず、`> [!question]` は素の引用として [!question] が見える。main: + / - を解釈して開閉でき、未知の種別は note の見た目にフォールバック。開閉状態はファイルに書かない。",
+        "testStrategy": "[!note]- が閉じた状態で出て開ける / [!question] が callout になる / ファイルは変わらない。",
+        "priority": "low",
+        "dependencies": [
+          "13"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "63",
+        "title": "dataview のタスク一覧で状態・優先度・期限を見て直せるようにする",
+        "description": "TASK クエリの結果に状態・優先度・期限が出て、その場で変えられる。子タスクは親の下に畳まれる。",
+        "details": "rebuild の TASK 結果はチェックボックス・本文・元ノート名だけ。サーバーは fields を返しているので描画と操作が無いだけ。main: 状態 / 優先度 / 期限のピルとその場の編集、期限切れの色分け、子行の折りたたみ、タスクの行への移動。編集は既存の PATCH /api/tasks を使う。行番号がずれていたら書かずに取り直す。",
+        "testStrategy": "ピルから状態を変えると元ノートに入る / 子タスクが畳める / 元ノートが外で変わっていたら別の行を壊さない。",
+        "priority": "medium",
+        "dependencies": [
+          "19",
+          "20"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "64",
+        "title": "添付ファイルのリネーム・移動に埋め込みを追従させる",
+        "description": "画像などの名前や置き場所を変えても、ノートの ![[…]] が切れない。",
+        "details": "2026-12-31 実測: assets/x.png を y.png に動かすと linksUpdated が空で、![[assets/x.png]] は古いまま。ツリーのメニューから今でもリネームできるので、押すと画像が切れる。原因は vault.followLinks がノートのパスだけで解決していること。main: POST /api/files/{path}/rename が全ノートの ![[旧名]] を書き換える。幅指定 (|420) は保つ。フォルダごとの移動でも中の添付を追従させる。",
+        "testStrategy": "添付のリネーム・フォルダ移動の両方で埋め込みが追従し、幅指定が残る。コードフェンス内は不変。",
+        "priority": "medium",
+        "dependencies": [
+          "5",
+          "16"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "65",
+        "title": "検索: 複数語とゆるい一致",
+        "description": "「監査 ログ」のように語を並べたり、少し綴りを間違えたりしても見つかる。",
+        "details": "2026-12-31 実測: 「監査とログの話」と書いたノートが「監査 ログ」で 0 件 (空白込みの 1 語として部分一致)。main: Fuse.js のあいまい検索で同じ例が 1 件ヒットする。rebuild は毎回走査する方針なので Fuse に戻す必要は無く、空白区切りの AND を基本にし、綴りゆれは見つからないときの補助にする。パレット・詳細検索・CLI・エージェントで規則を共有する (shared/search.ts)。",
+        "testStrategy": "「監査 ログ」で両方を含むノートが出る / 完全一致がゆるい一致より上 / 一致箇所の強調がずれない。",
+        "priority": "medium",
+        "dependencies": [
+          "7"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "66",
+        "title": "詳細検索ページの残り: 並び順・履歴・プレビュー",
+        "description": "検索結果を並べ替え、開かずに中身を確かめられる。",
+        "details": "main: 並び順の指定・検索履歴・右カラムの読み取り専用プレビュー・複数タグの AND。rebuild は語 / タグ 1 つ / フォルダのみで、結果を押すと検索画面を離れる。",
+        "testStrategy": "更新順に並べ替えられ、条件が URL で再現する / 一覧を残したまま複数の結果を読める。",
+        "priority": "low",
+        "dependencies": [
+          "8",
+          "65"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "67",
+        "title": "ツリー: すべて開閉・現在地の表示・system/ の既定非表示",
+        "description": "フォルダを一括で開閉でき、いま開いているノートの場所が分かり、設定用フォルダは普段は隠れる。",
+        "details": "main: すべて展開 / 折りたたみ、system/ は既定で隠して切り替えで表示。rebuild は毎回すべて畳まれた状態から始まり、開いているノートの親フォルダも開かない。system/ も常に見える。",
+        "testStrategy": "深い階層のノートを検索から開くとツリーで見える / 一括開閉 / system/ の表示切り替えが残る。",
+        "priority": "low",
+        "dependencies": [
+          "1",
+          "58"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
+      },
+      {
+        "id": "68",
+        "title": "ブラウザ e2e テスト (Playwright) の土台",
+        "description": "主要な操作を本物のブラウザで自動確認し、CI のゲートで壊れたら気づけるようにする。",
+        "details": "rebuild のテストは vitest / jsdom だけ (package.json に Playwright が無い。CLAUDE.md の Tech Stack には載っている)。カーソル・IME・フォーカス・スクロールの不具合は jsdom では捕まらず、これまで実機で見つけている。main: 一時 vault + エフェメラルポートのハーネスと e2e 一式。旧テストは CodeMirror の DOM 前提なので移植せず、ハーネスの考え方だけ使う。最初は 編集→保存 / ノート切り替え / リンク / 検索 / リネーム の 5 本に絞る。",
+        "testStrategy": "make の 1 コマンドで通り、gate.yml でも実行される。意図的に自動保存を壊すと落ちる。",
+        "priority": "medium",
+        "dependencies": [
+          "53"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2026-12-31T01:20:00.000Z"
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2026-08-22T05:21:56.329Z",
-      "taskCount": 48,
-      "completedCount": 3,
+      "lastModified": "2026-12-31T01:20:00.000Z",
+      "taskCount": 68,
+      "completedCount": 25,
       "tags": [
         "master"
       ]
