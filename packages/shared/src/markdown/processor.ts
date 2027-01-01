@@ -58,9 +58,10 @@ export const stringifyOptions: ToMarkdownOptions = {
       if (state.stack.includes('autolink')) return escaped
       // `\[` `\#` `\==` だけを戻す。`\|` `\*` `\_` などの構造的エスケープには触れない。
       //
-      // `\#` は **後ろが空白でないときだけ** 戻す。CommonMark の ATX 見出しは
-      // `#` の直後に空白 (または行末) が要るので、`#tag` は見出しにならず戻して安全。
-      // 逆に `\# 見出し` と `\<行末>` を戻すと本物の見出しに化けるため、そこは触らない。
+      // `\#` は **`#` の並びの後ろが空白でも行末でもないときだけ** 戻す。CommonMark の ATX 見出しは
+      // `#` の並びの直後に空白 (または行末) が要るので、`#tag` は見出しにならず戻して安全。
+      // 逆に `\# 見出し` `\## 見出し` と `\<行末>` を戻すと本物の見出しに化けるため、そこは触らない。
+      // ⚠️ 並びの途中の `#` を「空白でない文字」と数えないこと (`\## 見出し` が化けた。task #72)。
       // これを怠ると Obsidian 互換のインラインタグ `#tag` が `\#tag` に化ける。
       //
       // `\=` は **`==` の対になっているときだけ** 戻す (task #13 のハイライト)。
@@ -69,8 +70,13 @@ export const stringifyOptions: ToMarkdownOptions = {
       // 単独の `=` (`\= 何か`) には触れない。
       return escaped
         .replace(/\\(?=\[)/g, '')
-        .replace(/\\#(?=\S)/g, '#')
-        .replace(/\\(?==={1,}[^=\s])/g, '')
+        // `\\` (文字としての `\`) の 2 つ目を記号のエスケープと読み違えない
+        .replace(/(?<!\\)\\(#+)/g, (whole: string, marks: string, at: number, all: string) => {
+          // 文の終わりなら、続く太字などの 1 文字目を見る
+          const next = all.charAt(at + whole.length) || info.after.charAt(0)
+          return next === '' || /\s/.test(next) ? whole : marks
+        })
+        .replace(/(?<!\\)\\(?==={1,}[^=\s])/g, '')
     },
 
     // 対策 3: hard break を `\` ではなく行末 2 スペースで出す (原文の書き方)

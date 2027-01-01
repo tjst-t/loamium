@@ -4,6 +4,7 @@ import { gfm } from '@milkdown/kit/preset/gfm'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { applyLoamiumStringifyOptions } from './markdown-config'
 import { exitNodeKeymap } from './exit-node'
+import { tightListItem } from './tight-list'
 import { editorPlugins, uiFeatures } from '../features'
 
 /**
@@ -32,6 +33,7 @@ export async function createMilkdownTransform(root: HTMLElement): Promise<Milkdo
     .use(editorPlugins(uiFeatures, 'before-preset'))
     .use(commonmark)
     .use(gfm)
+    .use(tightListItem)
     .use(exitNodeKeymap)
     .use(editorPlugins(uiFeatures, 'after-preset'))
     .create()

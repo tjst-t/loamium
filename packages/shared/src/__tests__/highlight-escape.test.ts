@@ -37,3 +37,15 @@ describe('ハイライトのエスケープ', () => {
     expect(normalizeForSave(table)).toBe(table)
   })
 })
+
+describe('`#` のエスケープ (task #72)', () => {
+  it.each(['\\# a\n', '\\## a\n', '\\###### a\n', '\\##\n', '- \\## a\n', '> \\## a\n'])('見出しでない `#` を見出しに化けさせない: %j', (src) => {
+    expect(normalizeForSave(src)).toBe(src)
+  })
+  it.each(['#tag\n', '#親/子 と #b\n', '##tag\n', '##**太字**\n', '- #tag\n'])('見出しになりえない `#` には付けない: %j', (src) => {
+    expect(normalizeForSave(src)).toBe(src)
+  })
+  it('文字としての `\\` を剥がさない', () => {
+    expect(normalizeForSave('a \\\\#b\n')).toBe('a \\\\#b\n')
+  })
+})

@@ -14,6 +14,8 @@ import { drafts, type SaveStatus } from '../drafts'
 import { applyLoamiumStringifyOptions } from './markdown-config'
 import { replaceDoc } from './replace-doc'
 import { exitNodeKeymap } from './exit-node'
+import { tightListItem } from './tight-list'
+import { pasteMarkdown } from './paste-markdown'
 import { setEditorEnv } from './editor-env'
 import type { MilkdownPlugin } from '@milkdown/kit/ctx'
 import { getNoteViewState, saveNoteViewState, type NoteViewState } from './view-state'
@@ -85,10 +87,13 @@ function MilkdownHost({
       .use(beforePreset)
       .use(commonmark)
       .use(gfm)
+      .use(tightListItem)
       .use(history)
       .use(listener)
       .use(exitNodeKeymap)
-      .use(afterPreset),
+      .use(afterPreset)
+      // 添付の貼り付け (files) が先に拾えるよう、貼り付けは最後
+      .use(pasteMarkdown),
   )
   // ⚠️ Milkdown の `get` は描画のたびに別の関数になる。そのまま依存に入れると下の effect が
   //    毎回走り、まだ渡していない編集を「渡し終えた」と数えて落とし、選択も解いてしまう
