@@ -1,3 +1,5 @@
+import { encodePath } from '@loamium/shared'
+
 const BASE = import.meta.env['VITE_API_BASE'] ?? ''
 
 /** vault のフォルダ階層。サーバー (VaultService.tree) と同じ形 */
@@ -95,36 +97,36 @@ export async function searchNotes(
 }
 
 export async function readNote(path: string): Promise<string> {
-  return (await request(`/api/notes/${encodeURI(path)}`)).text()
+  return (await request(`/api/notes/${encodePath(path)}`)).text()
 }
 
 /** ファイルの更新日時。取れなければ null */
 export async function fetchModifiedAt(path: string): Promise<Date | null> {
-  const r = await request(`/api/notes/${encodeURI(path)}`, { method: 'HEAD', cache: 'no-store' })
+  const r = await request(`/api/notes/${encodePath(path)}`, { method: 'HEAD', cache: 'no-store' })
   const value = r.headers.get('last-modified')
   return value === null ? null : new Date(value)
 }
 
 /** 保存の前にいまの中身を確かめる。`revision` を writeNote に渡すと、その間の変更を検出できる */
 export async function readNoteWithRevision(path: string): Promise<{ text: string; revision: string | null }> {
-  const r = await request(`/api/notes/${encodeURI(path)}`, { cache: 'no-store' })
+  const r = await request(`/api/notes/${encodePath(path)}`, { cache: 'no-store' })
   return { text: await r.text(), revision: r.headers.get('etag') }
 }
 
 /** `revision` を渡すと、そこから変わっていたときに書かず 412 になる */
 export async function writeNote(path: string, body: string, revision: string | null = null): Promise<void> {
-  await request(`/api/notes/${encodeURI(path)}`, {
+  await request(`/api/notes/${encodePath(path)}`, {
     method: 'POST', body, ...(revision === null ? {} : { headers: { 'if-match': revision } }),
   })
 }
 
 /** 新規作成。既存があれば 409 (上書きしない) */
 export async function createNote(path: string, body = ''): Promise<void> {
-  await request(`/api/notes/${encodeURI(path)}`, { method: 'PUT', body })
+  await request(`/api/notes/${encodePath(path)}`, { method: 'PUT', body })
 }
 
 export async function createFolder(path: string): Promise<void> {
-  await request(`/api/folders/${encodeURI(path)}`, { method: 'POST' })
+  await request(`/api/folders/${encodePath(path)}`, { method: 'POST' })
 }
 
 /** リネームと移動は同じ操作。ノートでもフォルダでも使える */
@@ -138,12 +140,12 @@ export async function movePath(from: string, to: string): Promise<void> {
 
 export async function removePath(path: string, type: TreeNode['type']): Promise<void> {
   const base = type === 'folder' ? '/api/folders' : type === 'file' ? '/api/files' : '/api/notes'
-  await request(`${base}/${encodeURI(path)}`, { method: 'DELETE' })
+  await request(`${base}/${encodePath(path)}`, { method: 'DELETE' })
 }
 
 /** 添付をそのまま配る URL (ツリーから開くときに使う) */
 export function fileUrl(path: string): string {
-  return `/api/files/${path.split('/').map(encodeURIComponent).join('/')}`
+  return `/api/files/${encodePath(path)}`
 }
 
 

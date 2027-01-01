@@ -54,9 +54,9 @@ pi SDK(`@earendil-works/pi-coding-agent`)をサーバー内蔵し、エージェ
 
 ### CLI (`loamium`) (実装済 — S0c9a48)
 
-- **Responsibility**: REST API の薄いラッパー。エンドポイントと 1:1 のサブコマンド(read / write / append / patch / rename / search / query / backlinks / file / upload / files / journal / journal-append / list / tags — rename は S6fbf45、file は S9e5ca4、upload と files は Sf53ad6、query は Sb1593c で追加。file はバイト列を stdout に出すため --json なし。upload は `loamium upload <ローカル> [vault内パス]` で省略時 assets/<ファイル名>、--overwrite で上書き)。全コマンド `--json` で生 JSON 出力。成功 = exit 0 + stdout、失敗 = 非 0 + stderr に 1 行 JSON `{"error","message"}`(exit 1 = API/接続、exit 2 = 使い方)
-- **Location**: `packages/cli`(bin は `bin/loamium.js` — tsx ランタイム登録で TS ソースを直接実行、ビルド不要)
-- **Depends on**: Server(HTTP 経由)、shared(zod スキーマ・パス正規化)。サーバー URL は `LOAMIUM_URL` → portman (`portman port --name loamium`、無ければ `portman lease --name loamium`) → `http://127.0.0.1:3000` の順で解決
+- **Responsibility**: REST API の薄いラッパー。エンドポイントと 1:1 のサブコマンド(一覧は `loamium --help`。表は `src/run.ts` の `COMMANDS`)。全コマンド `--json` で REST の応答をそのまま出力。成功 = exit 0、失敗 = exit 1(API/接続)・2(使い方)、`--json` なら stderr に 1 行 JSON `{"error","message"}`。エンドポイントを足して CLI を足し忘れると `packages/cli/src/__tests__/cli.test.ts` が落ちる
+- **Location**: `packages/cli`(`make build` で `dist/loamium`)
+- **Depends on**: Server(HTTP 経由)、features の contract(URL と型)、shared。サーバー URL は `LOAMIUM_URL` → `http://127.0.0.1:${PORT:-8200}`
 
 ### UI (基盤 Sa704c3 + エディタ体験 S9ab6c3 + リンク機構 S6fbf45 実装済 — MVP スコープ完了)
 

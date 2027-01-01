@@ -31,6 +31,7 @@ gate: lint roundtrip test
 ## 本番ビルド: プラグインは静的登録。動的 import を持ち込まないこと
 build:
 	$(BUN) build --compile --target=bun-linux-x64 ./packages/server/src/index.ts --outfile dist/loamium-server
+	$(BUN) build --compile --target=bun-linux-x64 ./packages/cli/src/index.ts --outfile dist/loamium
 
 serve:
 	LOAMIUM_VAULT=./dev-vault PORT=$${PORT:-$$(portman lease --name loamium 2>/dev/null || echo 8200)} $(BUN) run packages/server/src/index.ts

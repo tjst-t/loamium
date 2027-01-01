@@ -31,6 +31,13 @@ afterEach(async () => {
 })
 
 describe('REST: files', () => {
+  it('名前に % があっても、入れて・読んで・消せる', async () => {
+    const url = `/api/files/assets/${encodeURIComponent('100%23.txt')}`
+    expect(await (await call(url, { method: 'POST', body: 'x' })).json()).toMatchObject({ path: 'assets/100%23.txt' })
+    expect(await (await call(url)).text()).toBe('x')
+    expect((await call(url, { method: 'DELETE' })).status).toBe(200)
+  })
+
   it('GET /api/files は .md 以外を返す', async () => {
     const body = (await (await call('/api/files')).json()) as { files: { path: string }[] }
     expect(body.files.map((f) => f.path)).toEqual(['assets/表.csv'])

@@ -30,3 +30,11 @@ export function normalizeVaultPath(relPath: string): string {
   if (segments.length === 0) throw new VaultPathError('パスが空です')
   return segments.join('/')
 }
+
+/**
+ * vault 相対パスを URL のパスに埋め込む形にする。**パスを URL に載せるときは必ずこれを使う。**
+ * `encodeURI` は `#` と `?` を残すので、`C#.md` が別のファイル `C` を指してしまう。
+ */
+export function encodePath(path: string): string {
+  return path.split('/').map(encodeURIComponent).join('/')
+}

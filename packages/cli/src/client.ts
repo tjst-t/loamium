@@ -1,7 +1,23 @@
+import { encodePath, type Property, type PropertyType } from '@loamium/shared'
+import { bookmarksApi, type Bookmark } from '@loamium/features/bookmarks/contract'
+import { dataviewApi, type QueryResponse } from '@loamium/features/dataview/contract'
+import { embedApi, type EmbedResult } from '@loamium/features/embed/contract'
+import { filesApi, type VaultFile } from '@loamium/features/files/contract'
+import { linksApi, type Backlink, type OutgoingLink } from '@loamium/features/links/contract'
+import { propertiesApi, type NoteProperties, type PropertyKeyCount } from '@loamium/features/properties/contract'
+import { smartFoldersApi, type SmartFolder, type SmartFolderResult } from '@loamium/features/smart-folders/contract'
+import { tagsApi, type TagCount } from '@loamium/features/tags/contract'
+import { tasksApi, type TaskItem, type TaskVocab } from '@loamium/features/tasks/contract'
+
 /** CLI は REST API を叩くだけの薄いラッパー。エンドポイントと 1:1 で対応させる。 */
 export class ApiError extends Error {
   override readonly name = 'ApiError'
-  constructor(message: string, readonly status: number) { super(message) }
+  constructor(message: string, readonly status: number, readonly code: string) { super(message) }
+}
+
+/** サーバーに届かない */
+export class UnreachableError extends Error {
+  override readonly name = 'UnreachableError'
 }
 
 export function baseUrl(): string {
@@ -9,17 +25,30 @@ export function baseUrl(): string {
 }
 
 async function request(path: string, init?: RequestInit): Promise<Response> {
-  const res = await fetch(`${baseUrl()}${path}`, init)
+  const res = await fetch(`${baseUrl()}${path}`, init).catch((error: unknown) => {
+    throw new UnreachableError(error instanceof Error ? error.message : String(error))
+  })
   if (!res.ok) {
-    let detail = ''
+    let body: { message?: string; error?: string } = {}
     try {
-      const body = (await res.json()) as { message?: string; error?: string }
-      detail = body.message ?? body.error ?? ''
+      body = (await res.json()) as typeof body
     } catch { /* 本文が JSON でないことはある */ }
-    throw new ApiError(`${init?.method ?? 'GET'} ${path} → ${res.status}${detail ? `: ${detail}` : ''}`, res.status)
+    const detail = body.message ?? body.error
+    throw new ApiError(
+      `${init?.method ?? 'GET'} ${path} → ${res.status}${detail === undefined ? '' : `: ${detail}`}`, res.status, body.error ?? 'http_error')
   }
   return res
 }
+
+/** 最後に受け取った JSON。`--json` はこれをそのまま出す (REST の応答と食い違わせない) */
+export const latest: { body: unknown } = { body: undefined }
+
+async function call<T>(path: string, init?: RequestInit): Promise<T> {
+  latest.body = await (await request(path, init)).json()
+  return latest.body as T
+}
+
+const noteUrl = (path: string): string => `/api/notes/${encodePath(path)}`
 
 export interface SearchHitDto {
   path: string
@@ -106,144 +135,95 @@ async function* dataLines(response: Response): AsyncGenerator<unknown> {
   }
 }
 
+interface Options { options: string[]; truncated: boolean }
+
 export const api = {
-  async agentConfig(): Promise<AgentConfigDto> {
-    return (await request('/api/agent/config')).json() as Promise<AgentConfigDto>
-  },
-  async setAgentConfig(change: Record<string, unknown>): Promise<AgentConfigDto> {
-    return (await request('/api/agent/config', json('PUT', change))).json() as Promise<AgentConfigDto>
-  },
-  async agentPrivacy(): Promise<{ deny: string[]; problem?: string }> {
-    return (await request('/api/agent/privacy')).json() as Promise<{ deny: string[]; problem?: string }>
-  },
-  async setAgentPrivacy(deny: readonly string[]): Promise<{ deny: string[]; problem?: string }> {
-    return (await request('/api/agent/privacy', json('PUT', { deny }))).json() as Promise<{ deny: string[]; problem?: string }>
-  },
-  async agentSessions(): Promise<Pick<AgentSessionDto, 'id' | 'title' | 'updatedAt'>[]> {
-    const r = await request('/api/agent/sessions')
-    return ((await r.json()) as { sessions: AgentSessionDto[] }).sessions
-  },
-  async newAgentSession(permissions?: string | string[]): Promise<AgentSessionDto> {
-    return (await request('/api/agent/sessions', json('POST', { permissions }))).json() as Promise<AgentSessionDto>
-  },
-  async agentSession(id: string): Promise<AgentSessionDto> {
-    return (await request(sessionUrl(id))).json() as Promise<AgentSessionDto>
-  },
-  async removeAgentSession(id: string): Promise<void> {
-    await request(sessionUrl(id), { method: 'DELETE' })
-  },
-  async allowAgent(id: string, permissions: string | string[]): Promise<AgentSessionDto> {
-    return (await request(`${sessionUrl(id)}/permissions`, json('PUT', { permissions }))).json() as Promise<AgentSessionDto>
-  },
-  async stopAgent(id: string): Promise<void> {
-    await request(`${sessionUrl(id)}/abort`, { method: 'POST' })
-  },
+  health: () => call<{ ok: boolean; notes: number; sseClients: number }>('/api/health'),
+
+  // ノート
+  listNotes: async () => (await call<{ paths: string[] }>('/api/notes')).paths,
+  tree: async () => (await call<{ tree: TreeNode[] }>('/api/tree')).tree,
+  readNote: async (path: string) => (await request(noteUrl(path))).text(),
+  writeNote: (path: string, body: string) => call(noteUrl(path), { method: 'POST', body }),
+  createNote: (path: string, body: string) => call(noteUrl(path), { method: 'PUT', body }),
+  append: (path: string, text: string, position: { at?: 'top'; section?: string }) =>
+    call('/api/append', json('POST', { path, text, ...position })),
+  patch: (path: string, old: string, next: string) => call('/api/patch', json('POST', { path, old, new: next })),
+  move: (from: string, to: string) => call<{ linksUpdated: string[] }>('/api/move', json('POST', { from, to })),
+  removeNote: (path: string) => call(noteUrl(path), { method: 'DELETE' }),
+  createFolder: (path: string) => call(`/api/folders/${encodePath(path)}`, { method: 'POST' }),
+  removeFolder: (path: string) => call(`/api/folders/${encodePath(path)}`, { method: 'DELETE' }),
+  journal: (date?: string) =>
+    call<{ date: string; path: string; content: string; created: boolean }>(`/api/journal${date === undefined ? '' : `?date=${encodeURIComponent(date)}`}`),
+  journalAppend: (text: string, date?: string, section?: string) =>
+    call<{ date: string; path: string }>('/api/journal/append', json('POST', { text, date, section })),
+  fmt: (dryRun: boolean) =>
+    call<{ scanned: number; changed: string[] }>(`/api/vault/fmt${dryRun ? '?dry-run=1' : ''}`, { method: 'POST' }),
+
+  // 調べる
+  search: (query: string, limit?: number) =>
+    call<{ hits: SearchHitDto[]; truncated: boolean }>(`/api/search?q=${encodeURIComponent(query)}${limit === undefined ? '' : `&limit=${limit}`}`),
+  query: (query: string) => call<QueryResponse>(dataviewApi.run(), json('POST', { query })),
+  backlinks: async (path: string) => (await call<{ backlinks: Backlink[] }>(linksApi.backlinks(path))).backlinks,
+  links: async (path: string) => (await call<{ links: OutgoingLink[] }>(linksApi.links(path))).links,
+  brokenLinks: async () => (await call<{ broken: { from: string; target: string; line: number }[] }>(linksApi.broken())).broken,
+  tags: async () => (await call<{ tags: TagCount[] }>(tagsApi.list())).tags,
+  taggedNotes: async (tag: string) => (await call<{ notes: { path: string }[] }>(tagsApi.notes(tag))).notes,
+  embed: (target: string, from: string) => call<EmbedResult>(embedApi.resolve(target, from)),
+
+  // プロパティ・ブックマーク・タスク
+  propertyKeys: async () => (await call<{ keys: PropertyKeyCount[] }>(propertiesApi.keys())).keys,
+  properties: async (path: string): Promise<Property[]> => (await call<NoteProperties>(propertiesApi.ofNote(path))).properties,
+  editProperty: (path: string, key: string, change: { type: PropertyType; value: string } | { remove: true } | { renameTo: string }) =>
+    call(propertiesApi.edit(), json('PUT', { path, key, ...change })),
+  bookmarks: async () => (await call<{ bookmarks: Bookmark[] }>(bookmarksApi.list())).bookmarks,
+  setBookmark: (path: string, bookmark: boolean) => call(bookmarksApi.toggle(), json('PUT', { path, bookmark })),
+  tasks: async (path?: string) => (await call<{ tasks: TaskItem[] }>(tasksApi.list(path))).tasks,
+  taskVocab: () => call<TaskVocab>(tasksApi.vocab()),
+  patchTask: (path: string, line: number, change: { checked: boolean } | { key: string; value: string | null }) =>
+    call(tasksApi.patch(), json('PATCH', { path, line, ...change })),
+
+  // スマートフォルダ・テンプレート・スマートコマンド
+  smartFolders: async () => (await call<{ folders: SmartFolder[] }>(smartFoldersApi.list())).folders,
+  runSmartFolder: (id: string) => call<SmartFolderResult>(smartFoldersApi.run(id)),
+  saveSmartFolder: (folder: { name: string; query: string; id?: string; icon?: string; order?: number }) =>
+    call<SmartFolder>(smartFoldersApi.save(), json('POST', folder)),
+  removeSmartFolder: (id: string) => call(smartFoldersApi.remove(id), { method: 'DELETE' }),
+  templates: async () => (await call<{ templates: TemplateDto[] }>('/api/templates')).templates,
+  templateOptions: (name: string, varName: string, vars: Record<string, string>) =>
+    call<Options>('/api/templates/options', json('POST', { name, var: varName, vars })),
+  instantiate: async (name: string, vars: Record<string, string>, date?: string) =>
+    (await call<{ path: string }>('/api/templates/instantiate', json('POST', { name, vars, date }))).path,
+  commands: async () => (await call<{ commands: CommandDto[] }>('/api/commands')).commands,
+  runCommand: (id: string, params: Record<string, string>) => call<CommandRunDto>('/api/commands/run', json('POST', { id, params })),
+  commandOptions: (id: string, param: string, params: Record<string, string>) =>
+    call<Options>('/api/commands/options', json('POST', { id, param, params })),
+
+  // 添付
+  files: async () => (await call<{ files: VaultFile[] }>(filesApi.list())).files,
+  readFile: async (path: string) => new Uint8Array(await (await request(filesApi.raw(path))).arrayBuffer()),
+  upload: (path: string, body: Uint8Array<ArrayBuffer>) => call<{ path: string; size: number }>(filesApi.upload(path), { method: 'POST', body }),
+
+  // エージェント
+  agentConfig: () => call<AgentConfigDto>('/api/agent/config'),
+  setAgentConfig: (change: Record<string, unknown>) => call<AgentConfigDto>('/api/agent/config', json('PUT', change)),
+  agentPrivacy: () => call<{ deny: string[]; problem?: string }>('/api/agent/privacy'),
+  setAgentPrivacy: (deny: readonly string[]) => call<{ deny: string[]; problem?: string }>('/api/agent/privacy', json('PUT', { deny })),
+  agentSessions: async () => (await call<{ sessions: Pick<AgentSessionDto, 'id' | 'title' | 'updatedAt'>[] }>('/api/agent/sessions')).sessions,
+  newAgentSession: (permissions?: string | string[]) => call<AgentSessionDto>('/api/agent/sessions', json('POST', { permissions })),
+  agentSession: (id: string) => call<AgentSessionDto>(sessionUrl(id)),
+  removeAgentSession: (id: string) => call(sessionUrl(id), { method: 'DELETE' }),
+  allowAgent: (id: string, permissions: string | string[]) => call<AgentSessionDto>(`${sessionUrl(id)}/permissions`, json('PUT', { permissions })),
+  stopAgent: (id: string) => call(`${sessionUrl(id)}/abort`, { method: 'POST' }),
   async* askAgent(id: string, text: string, currentPath?: string): AsyncGenerator<AgentEventDto> {
     yield* dataLines(await request(`${sessionUrl(id)}/messages`, json('POST', { text, currentPath }))) as AsyncGenerator<AgentEventDto>
   },
-  async listNotes(): Promise<string[]> {
-    const r = await request('/api/notes')
-    return ((await r.json()) as { paths: string[] }).paths
-  },
-  async readNote(path: string): Promise<string> {
-    return (await request(`/api/notes/${encodeURI(path)}`)).text()
-  },
-  async writeNote(path: string, body: string): Promise<void> {
-    await request(`/api/notes/${encodeURI(path)}`, { method: 'POST', body })
-  },
-  async append(path: string, text: string, position: { at?: 'top'; section?: string }): Promise<void> {
-    await request('/api/append', { method: 'POST', body: JSON.stringify({ path, text, ...position }) })
-  },
-  async patch(path: string, old: string, next: string): Promise<void> {
-    await request('/api/patch', { method: 'POST', body: JSON.stringify({ path, old, new: next }) })
-  },
-  async tree(): Promise<TreeNode[]> {
-    const r = await request('/api/tree')
-    return ((await r.json()) as { tree: TreeNode[] }).tree
-  },
-  async createNote(path: string, body: string): Promise<void> {
-    await request(`/api/notes/${encodeURI(path)}`, { method: 'PUT', body })
-  },
-  async templates(): Promise<TemplateDto[]> {
-    const r = await request('/api/templates')
-    return ((await r.json()) as { templates: TemplateDto[] }).templates
-  },
-  async templateOptions(name: string, varName: string, vars: Record<string, string>): Promise<{ options: string[]; truncated: boolean }> {
-    const r = await request('/api/templates/options', { method: 'POST', body: JSON.stringify({ name, var: varName, vars }) })
-    return (await r.json()) as { options: string[]; truncated: boolean }
-  },
-  async instantiate(name: string, vars: Record<string, string>, date?: string): Promise<string> {
-    const r = await request('/api/templates/instantiate', { method: 'POST', body: JSON.stringify({ name, vars, date }) })
-    return ((await r.json()) as { path: string }).path
-  },
-  async commands(): Promise<CommandDto[]> {
-    return ((await (await request('/api/commands')).json()) as { commands: CommandDto[] }).commands
-  },
-  async runCommand(id: string, params: Record<string, string>): Promise<CommandRunDto> {
-    const r = await request('/api/commands/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, params }) })
-    return (await r.json()) as CommandRunDto
-  },
-  async commandOptions(id: string, param: string, params: Record<string, string>): Promise<{ options: string[]; truncated: boolean }> {
-    const r = await request('/api/commands/options', { method: 'POST', body: JSON.stringify({ id, param, params }) })
-    return (await r.json()) as { options: string[]; truncated: boolean }
-  },
-  async move(from: string, to: string): Promise<void> {
-    await request('/api/move', { method: 'POST', body: JSON.stringify({ from, to }) })
-  },
-  async removeNote(path: string): Promise<void> {
-    await request(`/api/notes/${encodeURI(path)}`, { method: 'DELETE' })
-  },
-  async createFolder(path: string): Promise<void> {
-    await request(`/api/folders/${encodeURI(path)}`, { method: 'POST' })
-  },
-  async removeFolder(path: string): Promise<void> {
-    await request(`/api/folders/${encodeURI(path)}`, { method: 'DELETE' })
-  },
-  async journal(date?: string): Promise<{ date: string; path: string; content: string; created: boolean }> {
-    const q = date === undefined ? '' : `?date=${encodeURIComponent(date)}`
-    const r = await request(`/api/journal${q}`)
-    return (await r.json()) as { date: string; path: string; content: string; created: boolean }
-  },
-  async journalAppend(text: string, date?: string, section?: string): Promise<{ date: string; path: string }> {
-    const r = await request('/api/journal/append', {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: JSON.stringify({ text, date, section }),
-    })
-    return (await r.json()) as { date: string; path: string }
-  },
-  async search(query: string, limit?: number): Promise<{ hits: SearchHitDto[]; truncated: boolean }> {
-    const q = `?q=${encodeURIComponent(query)}${limit === undefined ? '' : `&limit=${limit}`}`
-    const r = await request(`/api/search${q}`)
-    return (await r.json()) as { hits: SearchHitDto[]; truncated: boolean }
-  },
-  async fmt(dryRun: boolean): Promise<{ scanned: number; changed: string[]; dryRun: boolean }> {
-    const r = await request(`/api/vault/fmt${dryRun ? '?dry-run=1' : ''}`, { method: 'POST' })
-    return (await r.json()) as { scanned: number; changed: string[]; dryRun: boolean }
-  },
-  async tools(): Promise<{ name: string; description: string; capability: string }[]> {
-    const r = await request('/api/agent/tools')
-    return ((await r.json()) as { tools: { name: string; description: string; capability: string }[] }).tools
-  },
-  async helpTopics(): Promise<string[]> {
-    const r = await request('/api/agent/help')
-    return ((await r.json()) as { topics: string[] }).topics
-  },
-  async help(topic: string): Promise<string> {
-    return (await request(`/api/agent/help/${encodeURIComponent(topic)}`)).text()
-  },
+  tools: async () => (await call<{ tools: { name: string; description: string; capability: string }[] }>('/api/agent/tools')).tools,
+  helpTopics: async () => (await call<{ topics: string[] }>('/api/agent/help')).topics,
+  help: async (topic: string) => (await request(`/api/agent/help/${encodeURIComponent(topic)}`)).text(),
+
   /** vault の変更を届いた順に流す (サーバーが止まるまで終わらない) */
-  async *events(): AsyncGenerator<{ op: string; path: string }> {
-    const r = await request('/api/events')
-    if (r.body === null) return
-    const decoder = new TextDecoder()
-    let rest = ''
-    for await (const chunk of r.body) {
-      const lines = (rest + decoder.decode(chunk, { stream: true })).split('\n')
-      rest = lines.pop() ?? ''
-      for (const line of lines) {
-        if (line.startsWith('data: ')) yield JSON.parse(line.slice('data: '.length)) as { op: string; path: string }
-      }
-    }
+  async* events(): AsyncGenerator<{ op: string; path: string }> {
+    yield* dataLines(await request('/api/events')) as AsyncGenerator<{ op: string; path: string }>
   },
 }

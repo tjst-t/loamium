@@ -49,7 +49,7 @@ export const filesFeature = defineFeature({
     app.get('/api/files', async (c) => c.json({ files: await listFiles(ctx) }))
 
     app.post('/api/files/:path{.+}', async (c) => {
-      const requested = decodeURIComponent(c.req.param('path'))
+      const requested = c.req.param('path')
       if (requested.endsWith('.md')) return c.json({ error: 'md_not_allowed' }, 400)
       const body = new Uint8Array(await c.req.arrayBuffer())
       if (body.byteLength === 0) return c.json({ error: 'empty_body' }, 400)
@@ -58,14 +58,14 @@ export const filesFeature = defineFeature({
     })
 
     app.delete('/api/files/:path{.+}', async (c) => {
-      const path = decodeURIComponent(c.req.param('path'))
+      const path = c.req.param('path')
       if (path.endsWith('.md')) return c.json({ error: 'md_not_allowed' }, 400)
       await ctx.vault.remove(path)
       return c.json({ path, removed: true })
     })
 
     app.get('/api/files/:path{.+}', async (c) => {
-      const path = decodeURIComponent(c.req.param('path'))
+      const path = c.req.param('path')
       try {
         const bytes = await ctx.vault.readBytes(path)
         // ⚠️ 拡張子から決めた型で配る。分からないものは octet-stream にして

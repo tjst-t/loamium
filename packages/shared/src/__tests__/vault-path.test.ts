@@ -1,6 +1,6 @@
 /** @vitest-environment node */
 import { describe, it, expect } from 'vitest'
-import { normalizeVaultPath, VaultPathError } from '../vault-path'
+import { encodePath, normalizeVaultPath, VaultPathError } from '../vault-path'
 import { resolveVaultPath } from '../vault-path.node'
 
 describe('normalizeVaultPath', () => {
@@ -54,5 +54,13 @@ describe('resolveVaultPath', () => {
     ['%2e%2e/x.md'.replace(/%2e/g, '.')], // URL デコード後の形
   ])('脱出を拒否する: %s', (p) => {
     expect(() => resolveVaultPath(ROOT, p)).toThrow(VaultPathError)
+  })
+})
+
+describe('encodePath', () => {
+  it.each(['C#.md', '何?/a b.md', '100%.md', 'a%23.md', "x&y=z+(1)'.md"])('URL に載せて戻しても同じ名前: %s', (path) => {
+    const { pathname, hash, search } = new URL(`http://h/api/notes/${encodePath(path)}`)
+    expect(pathname.slice('/api/notes/'.length).split('/').map(decodeURIComponent).join('/')).toBe(path)
+    expect([hash, search]).toEqual(['', ''])
   })
 })

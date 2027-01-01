@@ -3,6 +3,7 @@ import {
   type PropertyEdit, type PropertyType,
 } from '@loamium/shared'
 import { defineFeature } from '@loamium/server/src/feature'
+import { VaultConflictError, VaultNotFoundError } from '@loamium/server/src/errors'
 import type { Context } from 'cordis'
 import type { PropertyKeyCount } from './contract'
 
@@ -31,7 +32,15 @@ async function keysOfVault(ctx: Context): Promise<PropertyKeyCount[]> {
 }
 
 async function edit(ctx: Context, path: string, change: PropertyEdit): Promise<{ path: string }> {
-  await ctx.vault.update(path, (content) => applyPropertyEdit(content, change))
+  await ctx.vault.update(path, (content) => {
+    // 同じ名前が 2 つあると YAML として壊れる。元が無いのに「変えた」とも言わない
+    if (change.renameTo !== undefined && change.renameTo !== change.key) {
+      const keys = readProperties(content).map((property) => property.key)
+      if (!keys.includes(change.key)) throw new VaultNotFoundError(`プロパティがありません: ${change.key}`)
+      if (keys.includes(change.renameTo)) throw new VaultConflictError(`同じ名前のプロパティがあります: ${change.renameTo}`)
+    }
+    return applyPropertyEdit(content, change)
+  })
   return { path }
 }
 

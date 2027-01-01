@@ -65,4 +65,9 @@ export class HttpService extends Service {
   get fetch(): Hono['fetch'] {
     return this.app.fetch
   }
+
+  /** テスト用: 登録されている経路 (CLI と 1:1 かを確かめる) */
+  get routes(): readonly { method: string; path: string }[] {
+    return this.app.routes
+  }
 }

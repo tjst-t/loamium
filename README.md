@@ -96,11 +96,13 @@ LOAMIUM_UI_ALLOWED_HOSTS=".example.com" make serve-ui HOST=0.0.0.0
 ### CLI
 
 ```sh
-export LOAMIUM_URL=http://127.0.0.1:3000   # 省略時もこの値にフォールバック
-node packages/cli/bin/loamium.js journal-append "はじめてのメモ"
+make build                                 # dist/loamium (サーバーは dist/loamium-server)
+export LOAMIUM_URL=http://127.0.0.1:8200   # 省略時もこの値
+dist/loamium journal-append "はじめてのメモ"
+dist/loamium --help
 ```
 
-コマンド: `read` / `write` / `append` / `patch` / `rename` / `journal` / `journal-append` / `search` / `query`(dataview 風 DQL) / `backlinks` / `list` / `tags` / `file`(バイト取得) / `upload` / `files` / `new`(テンプレートから作成)。すべて `--json` で生 JSON 出力、失敗時は非 0 終了 + stderr に 1 行 JSON(`{"error","message"}`)を返すため、スクリプトやエージェントから扱いやすくなっています。内容が `-` で始まるとき(リスト・frontmatter)は `--` 区切りを使ってください: `loamium write note.md -- "---\ntags: [x]\n---"`。
+ビルドせずに使うなら `bun packages/cli/src/index.ts <コマンド>`。REST と 1:1 で、どのコマンドも `--json` で応答の JSON をそのまま出します。失敗時は非 0 終了で、`--json` なら stderr に 1 行 JSON(`{"error","message"}`)を返します。`--` で始まる文字を渡すときは `--` で区切ってください: `loamium append note.md -- "--json の説明"`。旧版の名前 `read` / `list` / `rename` も使えます。
 
 ## REST API 概要
 
