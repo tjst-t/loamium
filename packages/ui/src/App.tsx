@@ -413,7 +413,8 @@ export function App(): JSX.Element {
           canOpenInfo={infoPath !== null}
           onOpenNav={() => { setNavOpen(true) }}
           onOpenInfo={() => { setInfoOpen(true) }}
-          onSearch={openSearchPage}
+          // パレットから詳細検索にもコマンドにも行ける。検索の機能が無ければ、その画面だけ開く
+          onSearch={commands.find((command) => command.id === 'search.palette')?.run ?? openSearchPage}
         />
       )}
       {!isMobile && (
