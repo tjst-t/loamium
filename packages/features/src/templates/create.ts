@@ -1,0 +1,49 @@
+import {
+  fillTemplate, missingVars, parseTemplate, templateScope, TEMPLATE_DIR, type Template, type TemplateInput,
+} from '@loamium/shared'
+import { InputError, VaultNotFoundError } from '@loamium/server/src/errors'
+import { checkOptions, optionsOf } from '@loamium/server/src/field-options'
+import type { Context } from 'cordis'
+import type { OptionsResponse } from './contract'
+
+/**
+ * テンプレートからのノート作成 (task #23)。
+ * 中身の解決は shared の `template.ts` にあり、ここは vault との橋渡しだけをする。
+ * REST・エージェントツール・CLI・スマートコマンドはすべてここを通る。
+ */
+
+async function load(ctx: Context, name: string): Promise<{ template: Template; content: string }> {
+  const wanted = `${TEMPLATE_DIR}/${name}.md`.normalize('NFC')
+  // 索引から選ぶ。名前に `..` を書いて、ほかのノートを読ませない
+  const path = ctx.noteIndex.paths().find((item) => item.normalize('NFC') === wanted)
+  if (path === undefined) throw new VaultNotFoundError(`テンプレートが見つかりません: ${name}`)
+  const content = await ctx.vault.read(path)
+  return { template: parseTemplate(name, content), content }
+}
+
+export async function list(ctx: Context): Promise<Template[]> {
+  const names = ctx.noteIndex.paths()
+    .filter((path) => path.startsWith(`${TEMPLATE_DIR}/`))
+    .map((path) => path.slice(TEMPLATE_DIR.length + 1).replace(/\.md$/, ''))
+    .sort((a, b) => a.localeCompare(b, 'ja'))
+  const templates = await Promise.all(names.map((name) => load(ctx, name).then((found) => found.template, () => null)))
+  // ジャーナル用は、その日を開いたときに自動で使われる。選んで作るものではない
+  return templates.filter((item) => item !== null).filter((item) => item.name !== 'journal' || item.target !== null)
+}
+
+export async function options(ctx: Context, name: string, varName: string, input: TemplateInput): Promise<OptionsResponse> {
+  const { template } = await load(ctx, name)
+  return optionsOf(ctx, template.vars, varName, templateScope(template, input, new Date()))
+}
+
+export async function instantiate(ctx: Context, name: string, input: TemplateInput): Promise<{ path: string }> {
+  const { template, content } = await load(ctx, name)
+  const scope = templateScope(template, input, new Date())
+  const missing = missingVars(template, scope.vars)
+  if (missing.length > 0) {
+    throw new InputError('missing_vars', `値が要る変数があります: ${missing.join('、')}`, missing)
+  }
+  await checkOptions(ctx, template.vars, scope)
+  const filled = fillTemplate(template, content, scope)
+  return { path: await ctx.vault.createNumbered(filled.path, filled.content) }
+}

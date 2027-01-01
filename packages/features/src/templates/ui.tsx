@@ -1,10 +1,11 @@
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type FormEvent, type JSX, type KeyboardEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type JSX } from 'react'
 import { Command } from 'cmdk'
-import { LayoutTemplate, X } from 'lucide-react'
+import { LayoutTemplate } from 'lucide-react'
 import { apiJson } from '@loamium/ui/src/api'
 import { Dialog } from '@loamium/ui/src/components/Dialog'
+import { Fields } from '@loamium/ui/src/components/Fields'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
-import { missingVars, previewTarget, templateScope, type TemplateVar } from '@loamium/shared'
+import { missingVars, previewTarget, templateScope } from '@loamium/shared'
 import {
   templatesApi, type CreateRequest, type CreateResponse, type OptionsRequest, type OptionsResponse, type Template,
   type TemplateListResponse,
@@ -129,6 +130,14 @@ function FillDialog({ template }: { template: Template }): JSX.Element {
 
   const scope = templateScope(template, { vars: values }, new Date())
   const missing = missingVars(template, values)
+  // テンプレートの text は 1 行 (スマートコマンドの text は複数行)
+  const fields = template.vars.map((item) => ({ ...item, type: item.type === 'text' ? 'string' as const : item.type }))
+  const onChange = useCallback((name: string, value: string) => {
+    setError(null)
+    setValues((now) => ({ ...now, [name]: value }))
+  }, [])
+  const loadOptions = useCallback((name: string, vars: Record<string, string>) =>
+    post<OptionsResponse>(templatesApi.options(), { name: template.name, var: name, vars }), [template.name])
 
   const create = (event: FormEvent): void => {
     event.preventDefault()
@@ -148,17 +157,13 @@ function FillDialog({ template }: { template: Template }): JSX.Element {
     <Dialog title={template.name} onClose={close} {...(template.description === undefined ? {} : { sub: template.description })}>
       <form onSubmit={create} noValidate>
         <p className="template-target" aria-label="保存先">→ {previewTarget(template, scope)}</p>
-        {template.vars.map((item, index) => (
-          <VarField
-            key={item.name}
-            template={template}
-            index={index}
-            item={item}
-            values={values}
-            invalid={checked && missing.includes(item.name)}
-            onChange={(value) => { setError(null); setValues((now) => ({ ...now, [item.name]: value })) }}
-          />
-        ))}
+        <Fields
+          fields={fields}
+          values={values}
+          problems={checked ? Object.fromEntries(missing.map((name) => [name, `${fields.find((item) => item.name === name)?.label ?? name}を入れてください`])) : {}}
+          loadOptions={loadOptions}
+          onChange={onChange}
+        />
         {error !== null && <p className="dialog-error" role="alert">{error}</p>}
         <div className="dialog-actions">
           <button type="button" className="btn" onClick={close}>キャンセル</button>
@@ -166,154 +171,6 @@ function FillDialog({ template }: { template: Template }): JSX.Element {
         </div>
       </form>
     </Dialog>
-  )
-}
-
-type Found = { state: 'none' | 'loading' } | ({ state: 'ready' } & OptionsResponse) | { state: 'failed'; message: string }
-
-/** `optionsQuery` の候補。手前の変数が変わったら取り直す */
-function useOptions(template: Template, index: number, values: Readonly<Record<string, string>>): Found {
-  const item = template.vars[index]
-  const name = item?.optionsQuery === undefined ? null : item.name
-  const [found, setFound] = useState<Found>({ state: name === null ? 'none' : 'loading' })
-  // クエリが `{{…}}` を含まなければ、ほかの欄を打っても結果は変わらない
-  const before = item?.optionsQuery?.includes('{{') === true
-    ? JSON.stringify(Object.fromEntries(template.vars.slice(0, index).map((other) => [other.name, values[other.name] ?? ''])))
-    : '{}'
-
-  useEffect(() => {
-    if (name === null) return undefined
-    let live = true
-    const timer = setTimeout(() => {
-      const vars = JSON.parse(before) as Record<string, string>
-      post<OptionsResponse>(templatesApi.options(), { name: template.name, var: name, vars }).then(
-        (body) => { if (live) setFound({ state: 'ready', ...body }) },
-        (cause: unknown) => { if (live) setFound({ state: 'failed', message: messageOf(cause, '候補を取れませんでした') }) })
-    }, before === '{}' ? 0 : 150)
-    return () => { live = false; clearTimeout(timer) }
-  }, [template.name, name, before])
-  return found
-}
-
-function VarField({ template, index, item, values, invalid, onChange }: {
-  template: Template
-  index: number
-  item: TemplateVar
-  values: Readonly<Record<string, string>>
-  invalid: boolean
-  onChange: (value: string) => void
-}): JSX.Element {
-  const id = useId()
-  const found = useOptions(template, index, values)
-  const value = values[item.name] ?? ''
-  const options = found.state === 'ready' ? found.options : []
-  const pickOnly = item.type === 'select' && options.length > 0
-  const gone = pickOnly && value !== '' && !options.includes(value)
-
-  // 手前の変数を変えて選択肢が入れ替わったら、もう無い値を残さない
-  useEffect(() => { if (gone) onChange('') }, [gone, onChange])
-
-  const label = <>{item.label ?? item.name}{item.required && <span className="is-required" title="必須">*</span>}</>
-  const notes = (
-    <>
-      {found.state === 'loading' && <p className="dialog-hint">候補を探しています…</p>}
-      {found.state === 'failed' && <p className="dialog-hint">候補を出せません ({found.message})。直接入力してください</p>}
-      {found.state === 'ready' && options.length === 0 && <p className="dialog-hint">候補はありません。直接入力してください</p>}
-      {found.state === 'ready' && found.truncated && <p className="dialog-hint">候補が多いため、{options.length} 件だけ出しています</p>}
-      {invalid && <p className="dialog-error" role="alert">{item.label ?? item.name}を入れてください</p>}
-    </>
-  )
-
-  if (item.type === 'select' && item.optionsQuery === undefined && item.options !== undefined) {
-    return (
-      <div className="dialog-field" role="radiogroup" aria-labelledby={id}>
-        <span id={id}>{label}</span>
-        <div className="dialog-choices">
-          {item.options.map((option) => (
-            <label key={option}>
-              <input type="radio" name={id} checked={option === value} onChange={() => { onChange(option) }} />{option}
-            </label>
-          ))}
-        </div>
-        {notes}
-      </div>
-    )
-  }
-
-  return (
-    <div className="dialog-field">
-      <span><label htmlFor={id}>{label}</label></span>
-      {item.type === 'tags' ? <TagsInput id={id} value={value} onChange={onChange} />
-        : pickOnly ? (
-          <select id={id} value={value} onChange={(event) => { onChange(event.target.value) }}>
-            <option value="">選んでください</option>
-            {options.map((option) => <option key={option}>{option}</option>)}
-          </select>
-        ) : (
-          <input
-            id={id}
-            type={item.type === 'date' ? 'date' : 'text'}
-            autoComplete="off"
-            value={value}
-            aria-invalid={invalid}
-            {...(options.length === 0 ? {} : { list: `${id}-options` })}
-            onChange={(event) => { onChange(event.target.value) }}
-          />
-        )}
-      {!pickOnly && options.length > 0 && (
-        <datalist id={`${id}-options`}>{options.map((option) => <option key={option} value={option} />)}</datalist>
-      )}
-      {notes}
-    </div>
-  )
-}
-
-/** いくつでも足せる欄。値は `a, b` の形で持つ。候補は vault のタグ */
-function TagsInput({ id, value, onChange }: { id: string; value: string; onChange: (value: string) => void }): JSX.Element {
-  const { tags: known } = useShell()
-  const [draft, setDraft] = useState('')
-  const tags = useMemo(() => value.split(',').map((tag) => tag.trim()).filter((tag) => tag !== ''), [value])
-
-  const add = (): void => {
-    const added = draft.split(',').map((tag) => tag.trim()).filter((tag) => tag !== '')
-    if (added.length > 0) onChange([...new Set([...tags, ...added])].join(', '))
-    setDraft('')
-  }
-  const onKeyDown = (event: KeyboardEvent): void => {
-    if (event.nativeEvent.isComposing) return
-    // 打ちかけがあれば足すだけ。空なら、ほかの欄と同じく Enter で作成する
-    if (event.key === 'Enter' && draft.trim() !== '') { event.preventDefault(); add() }
-    if (event.key === 'Backspace' && draft === '' && tags.length > 0) onChange(tags.slice(0, -1).join(', '))
-  }
-
-  return (
-    <div className="dialog-tags">
-      {tags.map((tag) => (
-        <span key={tag} className="property-chip">
-          {tag}
-          <button
-            type="button"
-            className="property-chip-remove"
-            aria-label={`${tag} を外す`}
-            onClick={() => { onChange(tags.filter((other) => other !== tag).join(', ')) }}
-          >
-            <X size={11} />
-          </button>
-        </span>
-      ))}
-      <input
-        id={id}
-        type="text"
-        autoComplete="off"
-        list={`${id}-tags`}
-        value={draft}
-        placeholder="入力して Enter で追加"
-        onChange={(event) => { setDraft(event.target.value) }}
-        onKeyDown={onKeyDown}
-        onBlur={add}
-      />
-      <datalist id={`${id}-tags`}>{known.map((tag) => <option key={tag} value={tag} />)}</datalist>
-    </div>
   )
 }
 

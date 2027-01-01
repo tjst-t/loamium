@@ -1,4 +1,5 @@
 import { parse as parseYaml } from 'yaml'
+import { isRecord, missingFields, readField, textOf, type FieldSpec } from './field'
 import { formatJournalDate, JournalDateError, parseJournalDate } from './journal'
 import { joinFrontmatter, splitFrontmatter } from './markdown/frontmatter'
 import { parseQuery, runQuery, QueryError, type QueryNote } from './dql'
@@ -19,15 +20,8 @@ const CONFIG_KEY = 'loamium-template'
 
 export type TemplateVarType = 'text' | 'select' | 'date' | 'tags'
 
-export interface TemplateVar {
-  name: string
+export interface TemplateVar extends FieldSpec {
   type: TemplateVarType
-  required: boolean
-  label?: string
-  default?: string
-  options?: string[]
-  /** 選択肢を集める `LIST` のクエリ (ADR-0031)。select なら候補だけ、text なら自由入力も可 */
-  optionsQuery?: string
 }
 
 export interface Template {
@@ -84,10 +78,10 @@ function referenceOf(inner: string): { name: string; fallback?: string } | null 
 
 /**
  * `{{…}}` を置き換える。値の無い変数はそのまま残す (`unresolved` に名前が入る)。
- * `encode` は差し込む値の書き方を変える (パスや YAML の引用符の中)。
+ * `encode` は差し込む値の書き方を変える (パスや YAML の引用符の中)。2 つ目の引数は変数の名前。
  */
 export function resolveTemplate(
-  text: string, scope: TemplateScope, encode: (value: string) => string = (value) => value,
+  text: string, scope: TemplateScope, encode: (value: string, name: string) => string = (value) => value,
 ): { text: string; unresolved: string[] } {
   const unresolved = new Set<string>()
   const out = text.replace(TOKEN, (whole, raw: string) => {
@@ -101,8 +95,8 @@ export function resolveTemplate(
     if (reference === null) return whole // `{{}}` は記法ではない
     const value = scope.vars !== undefined && Object.hasOwn(scope.vars, reference.name)
       ? scope.vars[reference.name] : undefined
-    if (reference.fallback !== undefined && (value ?? '') === '') return encode(reference.fallback)
-    if (value !== undefined) return encode(value)
+    if (reference.fallback !== undefined && (value ?? '') === '') return encode(reference.fallback, reference.name)
+    if (value !== undefined) return encode(value, reference.name)
     unresolved.add(reference.name)
     return whole
   })
@@ -110,7 +104,7 @@ export function resolveTemplate(
 }
 
 /** 値が無いと困る (代わりの書いていない) 変数の名前 */
-function requiredNames(text: string): string[] {
+export function requiredNames(text: string): string[] {
   return [...text.matchAll(TOKEN)].flatMap((match) => {
     const reference = referenceOf(innerOf(match[1] ?? ''))
     return reference === null || reference.fallback !== undefined ? [] : [reference.name]
@@ -160,31 +154,13 @@ function splitConfig(content: string): { config: string; rest: string } {
   }
 }
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
-  typeof value === 'object' && value !== null && !Array.isArray(value)
-
-/** YAML が数や真偽に読んだものも文字に戻す。それ以外は無いものとして扱う */
-const textOf = (value: unknown): string | undefined =>
-  (typeof value === 'string' ? value
-    : typeof value === 'number' || typeof value === 'boolean' ? String(value) : undefined)
-
 const isVarType = (value: unknown): value is TemplateVarType =>
   value === 'text' || value === 'select' || value === 'date' || value === 'tags'
 
 function toVar(raw: unknown): TemplateVar | null {
-  if (!isRecord(raw)) return null
-  const name = textOf(raw['name'])?.trim() ?? ''
-  if (name === '') return null
-  const found: TemplateVar = { name, type: isVarType(raw['type']) ? raw['type'] : 'text', required: raw['required'] === true }
-  const label = textOf(raw['label'])
-  if (label !== undefined) found.label = label
-  const initial = textOf(raw['default'])
-  if (initial !== undefined) found.default = initial
-  const options = Array.isArray(raw['options']) ? raw['options'].map(textOf).filter((item) => item !== undefined) : []
-  if (options.length > 0) found.options = options
-  const query = textOf(raw['optionsQuery'])?.trim() ?? ''
-  if (query !== '') found.optionsQuery = query
-  return found
+  const field = readField(raw)
+  if (field === null || !isRecord(raw)) return null
+  return { ...field, type: isVarType(raw['type']) ? raw['type'] : 'text' }
 }
 
 function readConfig(config: string): Omit<Template, 'name'> {
@@ -243,7 +219,7 @@ export function templateScope(template: Template, input: TemplateInput, now: Dat
 
 /** 必須なのに空の変数 */
 export const missingVars = (template: Template, vars: Readonly<Record<string, string>>): string[] =>
-  template.vars.filter((item) => item.required && (vars[item.name] ?? '').trim() === '').map((item) => item.name)
+  missingFields(template.vars, vars)
 
 /** 保存先。`.md` を付けた文字列で返し、まだ埋まっていない変数は `{{…}}` のまま見せる */
 export function previewTarget(template: Template, scope: Required<TemplateScope>): string {
@@ -253,17 +229,25 @@ export function previewTarget(template: Template, scope: Required<TemplateScope>
 
 const withExtension = (path: string): string => (/\.md$/i.test(path) ? path : `${path}.md`)
 
-/** 保存先と中身を決める。必須の変数が埋まっているかは、先に `missingVars` で確かめる */
-export function fillTemplate(
-  template: Template, content: string, scope: Required<TemplateScope>,
-): { path: string; content: string } {
-  const target = resolveTemplate(template.target ?? template.name, scope, asSegment).text.trim()
+/**
+ * 書き込む先を決める。差し込む値は 1 区間に収め、`pathNames` の変数だけはパスとしてそのまま入れる。
+ * vault の外や、名前の決まらない場所になるなら VaultPathError。
+ */
+export function resolveTarget(pattern: string, scope: TemplateScope, pathNames: readonly string[] = []): string {
+  const target = resolveTemplate(pattern, scope, (value, name) => (pathNames.includes(name) ? value.trim() : asSegment(value))).text.trim()
   // 空の変数で `議事録/` や `.md` になると、隠しファイルやフォルダ名だけのノートができる
   const parts = target.split('/')
   if ((parts.at(-1) ?? '').trim() === '' || parts.some((part) => part.startsWith('.'))) {
     throw new VaultPathError(`保存先のファイル名が決まりません: ${target}`)
   }
-  return { path: normalizeVaultPath(withExtension(target)), content: fillBody(content, scope) }
+  return normalizeVaultPath(withExtension(target))
+}
+
+/** 保存先と中身を決める。必須の変数が埋まっているかは、先に `missingVars` で確かめる */
+export function fillTemplate(
+  template: Template, content: string, scope: Required<TemplateScope>,
+): { path: string; content: string } {
+  return { path: resolveTarget(template.target ?? template.name, scope), content: fillBody(content, scope) }
 }
 
 function fillBody(content: string, scope: TemplateScope): string {

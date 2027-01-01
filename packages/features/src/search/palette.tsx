@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState, type JSX } from 'react'
+import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import { Command } from 'cmdk'
-import { FileText, Search, SlidersHorizontal } from 'lucide-react'
+import { FileText, Search, SlidersHorizontal, SquareTerminal } from 'lucide-react'
 import { apiJson, type SearchHit } from '@loamium/ui/src/api'
+import type { UiCommand } from '@loamium/ui/src/feature'
 import { searchApi } from './contract'
 
 export interface SearchPaletteProps {
@@ -11,13 +12,26 @@ export interface SearchPaletteProps {
   onPick: (path: string, needle: string) => void
   /** 詳細検索の画面へ移る */
   onAdvanced: (query: string) => void
+  /** すぐ出せるコマンド */
+  commands: () => UiCommand[]
+  /** vault から読むコマンド (スマートコマンド) も足したもの */
+  loadCommands: () => Promise<UiCommand[]>
 }
 
 /** 入力のたびに投げない。打ち終わりを待ってから 1 回だけ問い合わせる */
 const DEBOUNCE_MS = 120
 
+const fold = (text: string): string => text.normalize('NFC').toLowerCase()
+
+/** 打った語が全部、名前か説明に入っているもの。空なら全部 */
+export function matchCommands(commands: readonly UiCommand[], query: string): UiCommand[] {
+  const words = fold(query).split(/\s+/).filter((word) => word !== '')
+  return commands.filter((command) => command.hidden !== true
+    && words.every((word) => fold(`${command.title} ${command.description ?? ''}`).includes(word)))
+}
+
 /**
- * Cmd/Ctrl+K の検索パレット。ノート名と本文を横断する。
+ * Cmd/Ctrl+K のパレット。ノート名・本文・コマンドを横断する。`>` で始めるとコマンドだけになる (ADR-0019)。
  * 一覧の絞り込みは**サーバー側の検索結果をそのまま使う** (cmdk 側の
  * フィルタは切る)。スニペットやランキングを二重に持たないため。
  */
@@ -25,11 +39,24 @@ export function SearchPalette(props: SearchPaletteProps): JSX.Element | null {
   const [query, setQuery] = useState('')
   const [hits, setHits] = useState<SearchHit[]>([])
   const [loading, setLoading] = useState(false)
+  const [commands, setCommands] = useState<UiCommand[]>([])
   const seq = useRef(0)
+  const commandOnly = /^[>＞]/.test(query)
+  const found = useMemo(() => matchCommands(commands, query.replace(/^[>＞]/, '')), [commands, query])
 
   // 開くたびに入力を空に戻す (前回の検索語が残っていると意図しない結果を開きやすい)
   useEffect(() => {
     if (props.open) { setQuery(''); setHits([]) }
+  }, [props.open])
+
+  const sources = useRef(props)
+  sources.current = props
+  useEffect(() => {
+    if (!props.open) return undefined
+    let live = true
+    setCommands(sources.current.commands())
+    void sources.current.loadCommands().then((all) => { if (live) setCommands(all) })
+    return () => { live = false }
   }, [props.open])
 
   // Command.Dialog を使わず自前で重ねているので、Escape も自前で拾う
@@ -44,7 +71,7 @@ export function SearchPalette(props: SearchPaletteProps): JSX.Element | null {
 
   useEffect(() => {
     if (!props.open) return undefined
-    if (query.trim() === '') { setHits([]); setLoading(false); return undefined }
+    if (query.trim() === '' || commandOnly) { seq.current += 1; setHits([]); setLoading(false); return undefined }
 
     setLoading(true)
     const mine = ++seq.current
@@ -59,36 +86,35 @@ export function SearchPalette(props: SearchPaletteProps): JSX.Element | null {
         .catch(() => { if (mine === seq.current) { setHits([]); setLoading(false) } })
     }, DEBOUNCE_MS)
     return () => { clearTimeout(timer) }
-  }, [props.open, query])
+  }, [props.open, query, commandOnly])
 
   if (!props.open) return null
 
   return (
     <div className="palette-backdrop" onPointerDown={props.onClose}>
       <div className="palette" onPointerDown={(e) => { e.stopPropagation() }}>
-        <Command shouldFilter={false} loop label="ノートを検索">
+        <Command shouldFilter={false} loop label="ノートとコマンドを検索">
           <div className="palette-input">
             <Search size={16} />
             <Command.Input
               autoFocus
               value={query}
               onValueChange={setQuery}
-              placeholder="ノート名と本文を検索…"
+              placeholder="ノート・本文・コマンドを検索…"
             />
             <kbd>Esc</kbd>
           </div>
 
           <Command.List className="palette-list">
-            {query.trim() === '' ? (
-              <Command.Empty className="palette-empty">検索語を入力してください</Command.Empty>
-            ) : loading ? (
-              <Command.Loading className="palette-empty">検索中…</Command.Loading>
-            ) : hits.length === 0 ? (
-              <Command.Empty className="palette-empty">一致するノートはありません</Command.Empty>
-            ) : (
+            {/* 検索中はコマンドも出さない。先に出すとそちらが選ばれ、Enter でノートの代わりに実行してしまう */}
+            {loading ? <Command.Loading className="palette-empty">検索中…</Command.Loading> : (
               <>
+                {hits.length + found.length === 0 && (
+                  <div className="palette-empty">{commandOnly ? '当てはまるコマンドはありません' : '一致するノートもコマンドもありません'}</div>
+                )}
                 <HitGroup label="ノート" hits={hits.filter((hit) => hit.kind === 'title')} onPick={(path) => { props.onPick(path, query) }} />
                 <HitGroup label="全文" hits={hits.filter((hit) => hit.kind === 'body')} onPick={(path) => { props.onPick(path, query) }} />
+                <CommandGroup commands={found} onPick={(command) => { props.onClose(); command.run() }} />
               </>
             )}
           </Command.List>
@@ -98,6 +124,7 @@ export function SearchPalette(props: SearchPaletteProps): JSX.Element | null {
             </button>
             <span className="palette-keys"><kbd>↑</kbd><kbd>↓</kbd> 選ぶ</span>
             <span className="palette-keys"><kbd>Enter</kbd> 開く</span>
+            <span className="palette-keys"><kbd>&gt;</kbd> コマンドだけ</span>
           </div>
         </Command>
       </div>
@@ -130,6 +157,30 @@ function HitGroup({ label, hits, onPick }: {
               : <span className="palette-item-snippet">{highlight(hit.snippet, hit.match)}</span>}
           </span>
           {hit.line > 0 && <span className="palette-item-line">L{hit.line}</span>}
+        </Command.Item>
+      ))}
+    </Command.Group>
+  )
+}
+
+function CommandGroup({ commands, onPick }: { commands: UiCommand[]; onPick: (command: UiCommand) => void }): JSX.Element | null {
+  if (commands.length === 0) return null
+  return (
+    <Command.Group heading={<><span>コマンド</span><span>{commands.length} 件</span></>} className="palette-group">
+      {commands.map((command) => (
+        <Command.Item
+          key={command.id}
+          value={`command:${command.id}`}
+          disabled={command.disabled !== undefined}
+          onSelect={() => { onPick(command) }}
+          className="palette-item"
+        >
+          <SquareTerminal size={14} />
+          <span className="palette-item-body">
+            <span className="palette-item-title">{command.title}</span>
+            {command.description !== undefined && <span className="palette-item-snippet">{command.description}</span>}
+            {command.disabled !== undefined && <span className="palette-item-problem">{command.disabled}</span>}
+          </span>
         </Command.Item>
       ))}
     </Command.Group>

@@ -833,6 +833,21 @@ button.property-chip-label:hover { text-decoration: underline; }
 .dialog .dialog-tags input[type='text'] { flex: 1; width: auto; min-width: 120px; }
 /* 保存先。長いパスでもファイル名 (右端) まで読めるように折り返す */
 .template-target { margin: 0; padding: 9px 12px; border-radius: 8px; background: var(--accent-soft); font-family: var(--mono); font-size: 12.5px; color: var(--accent-strong); overflow-wrap: anywhere; }
+/* スマートコマンドの手順ごとの結果 */
+.step-list { margin: 12px 0 0; padding: 0; list-style: none; font-size: 12.5px; }
+.step-list li { display: flex; gap: 8px; padding: 6px 0; border-top: 1px solid var(--rule); overflow-wrap: anywhere; }
+.step-list li > svg { flex: none; margin-top: 3px; color: var(--ink-3); }
+.step-list .is-done > svg { color: var(--accent); }
+.step-list .is-failed > svg, .step-list .is-failed small { color: var(--flag); }
+.step-list small { display: block; font-size: 11.5px; color: var(--ink-2); }
+/* 終わったことの知らせ。操作を止めず、しばらくすると消える */
+.notice {
+  position: fixed; left: 50%; bottom: calc(24px + env(safe-area-inset-bottom)); z-index: 80; translate: -50% 0;
+  display: flex; align-items: center; gap: 10px; max-width: calc(100vw - 32px); padding: 8px 10px 8px 16px;
+  border-radius: 10px; background: var(--paper); box-shadow: var(--shadow-lg); font-size: 13px; animation: fade .12s ease;
+}
+.notice > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.notice .btn { flex: none; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 @keyframes fade { from { opacity: 0 } }
 
@@ -925,6 +940,9 @@ button.outgoing-link:hover svg { opacity: 1; }
 .palette-item-title { font-size: 13.5px; font-weight: 600; }
 .palette-item-path { font-size: 11px; color: var(--ink-3); }
 .palette-item-snippet { font-size: 12.5px; color: var(--ink-2); }
+.palette-item[data-disabled='true'] { cursor: default; }
+.palette-item[data-disabled='true'] .palette-item-title { color: var(--ink-3); }
+.palette-item-body > .palette-item-problem { font-size: 12px; white-space: normal; color: color-mix(in srgb, var(--warn) 70%, var(--ink)); }
 .palette-item-line { flex: none; margin-top: 2px; padding: 1px 7px; border-radius: 4px; background: var(--hover); font-family: var(--mono); font-size: 11px; color: var(--ink-2); }
 .palette-item[data-selected='true'] .palette-item-line { background: var(--paper); }
 .palette-footer { display: flex; align-items: center; gap: 16px; padding: 7px 14px; border-top: 1px solid var(--rule); background: var(--panel); font-size: 11.5px; color: var(--ink-3); }

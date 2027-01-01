@@ -137,6 +137,17 @@ export class VaultService extends Service {
     })
   }
 
+  /** 新しく作る。同じ名前があれば `_2` `_3` … を付ける。上書きはしない */
+  async createNumbered(path: string, body: string): Promise<string> {
+    for (let n = 1; ; n += 1) {
+      try {
+        return await this.create(n === 1 ? path : path.replace(/\.md$/i, `_${String(n)}.md`), body)
+      } catch (error: unknown) {
+        if (!(error instanceof VaultConflictError)) throw error
+      }
+    }
+  }
+
   async remove(path: string): Promise<string> {
     const rel = normalizeVaultPath(path)
     return this.lock.run([rel], () => this.removeLocked(rel))

@@ -65,6 +65,8 @@ OS の書体だけを使う (CDN も同梱もしない。オフラインでも�
 | `components/PanelSection.tsx` | 右パネルの 1 節 |
 | `components/ContextMenu.tsx` | 右クリックと `…` のメニュー (↑↓ / Enter / Escape) |
 | `components/Dialog.tsx` | 名前を聞く・確かめる。`window.confirm` / `prompt` は使わない |
+| `components/Fields.tsx` | ダイアログの中で値を聞く欄 (文字・日付・選択肢・ノート・タグ …) |
+| `.notice` | 終わったことの知らせ。操作を止めず、数秒で消える。**失敗はこれで出さない** (ダイアログに残す) |
 | `.icon-button` `.btn` `.segments` `.check` | アイコン・ボタン・切り替え・丸いチェック |
 
 アイコンは lucide-react。自前の SVG はロゴ (`LogoMark.tsx`) と callout の印だけ。

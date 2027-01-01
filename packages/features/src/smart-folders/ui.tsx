@@ -331,6 +331,7 @@ export default defineUiFeature({
     {
       id: 'smart-folders.close',
       title: 'スマートフォルダを閉じる',
+      hidden: opened === null,
       run: () => { open(null); shell.openFeatureView(null); shell.dismiss() },
     },
   ],

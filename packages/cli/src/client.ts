@@ -42,6 +42,20 @@ export interface TemplateDto {
   vars: { name: string; type: string; required: boolean; options?: string[]; default?: string }[]
 }
 
+export interface CommandDto {
+  id: string
+  name: string
+  description?: string
+  problem?: string
+  params: { name: string; type: string; required: boolean; options?: string[] }[]
+}
+
+export interface CommandRunDto {
+  ok: boolean
+  open?: string
+  results: { kind: string; status: 'done' | 'skipped' | 'failed' | 'waiting'; path?: string; message?: string }[]
+}
+
 export const api = {
   async listNotes(): Promise<string[]> {
     const r = await request('/api/notes')
@@ -77,6 +91,17 @@ export const api = {
   async instantiate(name: string, vars: Record<string, string>, date?: string): Promise<string> {
     const r = await request('/api/templates/instantiate', { method: 'POST', body: JSON.stringify({ name, vars, date }) })
     return ((await r.json()) as { path: string }).path
+  },
+  async commands(): Promise<CommandDto[]> {
+    return ((await (await request('/api/commands')).json()) as { commands: CommandDto[] }).commands
+  },
+  async runCommand(id: string, params: Record<string, string>): Promise<CommandRunDto> {
+    const r = await request('/api/commands/run', { method: 'POST', body: JSON.stringify({ id, params }) })
+    return (await r.json()) as CommandRunDto
+  },
+  async commandOptions(id: string, param: string, params: Record<string, string>): Promise<{ options: string[]; truncated: boolean }> {
+    const r = await request('/api/commands/options', { method: 'POST', body: JSON.stringify({ id, param, params }) })
+    return (await r.json()) as { options: string[]; truncated: boolean }
   },
   async move(from: string, to: string): Promise<void> {
     await request('/api/move', { method: 'POST', body: JSON.stringify({ from, to }) })

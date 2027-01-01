@@ -14,6 +14,9 @@ const USAGE = `loamium — ローカル Markdown ノート
   loamium new --template <名前>  テンプレートから作る (--var 変数=値 を必要なだけ / --date YYYY-MM-DD)
   loamium templates              テンプレートと、埋める変数の一覧
   loamium template-options <名前> <変数>  動く選択肢 (optionsQuery) の候補 (--var 変数=値)
+  loamium commands               スマートコマンドと、聞く値の一覧
+  loamium command run <id>       スマートコマンドを実行する (--param 名前=値 を必要なだけ)
+  loamium command options <id> <名前>  動く選択肢 (optionsQuery) の候補 (--param 名前=値)
   loamium mv <from> <to>         ノート/フォルダをリネーム・移動する
   loamium rm <path>              ノート/フォルダを削除する (フォルダは中身ごと)
   loamium mkdir <path>           フォルダを作る
@@ -158,6 +161,42 @@ async function main(argv: string[]): Promise<number> {
       for (const option of options) process.stdout.write(`${option}\n`)
       if (truncated) process.stderr.write('(件数が多いため打ち切りました)\n')
       return 0
+    }
+
+    case 'commands': {
+      for (const { id, name, description, params, problem } of await api.commands()) {
+        process.stdout.write(`${id} — ${name}${description === undefined ? '' : `: ${description}`}\n`)
+        if (problem !== undefined) process.stdout.write(`  ⚠ ${problem}\n`)
+        for (const item of params) {
+          const notes = [item.type, ...(item.required ? ['必須'] : []), ...(item.options === undefined ? [] : [item.options.join(' / ')])]
+          process.stdout.write(`  ${item.name} (${notes.join('、')})\n`)
+        }
+      }
+      return 0
+    }
+
+    case 'command': {
+      const { values, rest: [action, id, param] } = takeOptions(rest, ['param'])
+      const params = varsOf(values['param'] ?? [])
+      if (params === null) { process.stderr.write('--param は 名前=値 の形で指定してください\n'); return 2 }
+      if (action === 'run' && id !== undefined) {
+        const { ok, results, open } = await api.runCommand(id, params)
+        // 1 手順 1 行 (タブ区切り)
+        const marks = { done: 'ok', skipped: 'skip', failed: 'fail', waiting: 'wait' }
+        for (const item of results) {
+          process.stdout.write(`${[marks[item.status], item.kind, item.path ?? item.message ?? ''].join('\t').trimEnd()}\n`)
+        }
+        if (open !== undefined) process.stdout.write(`open\t${open}\n`)
+        return ok ? 0 : 1
+      }
+      if (action === 'options' && id !== undefined && param !== undefined) {
+        const { options, truncated } = await api.commandOptions(id, param, params)
+        for (const option of options) process.stdout.write(`${option}\n`)
+        if (truncated) process.stderr.write('(件数が多いため打ち切りました)\n')
+        return 0
+      }
+      process.stderr.write('command run <id> か command options <id> <名前> の形で指定してください\n')
+      return 2
     }
 
     case 'mv': {

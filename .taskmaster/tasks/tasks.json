@@ -301,15 +301,16 @@
         "id": "24",
         "title": "テンプレート/コマンドの動的選択肢 (optionsQuery)",
         "description": "テンプレート変数やコマンドパラメータの選択肢を DQL クエリから動的に生成する。",
-        "details": "旧実装: ADR-0031 / POST /api/options-query / ドロップダウン + オートコンプリート + 依存パラメータ。",
+        "details": "旧実装: ADR-0031 / POST /api/options-query / ドロップダウン + オートコンプリート + 依存パラメータ。 【2027-01-01 完了】テンプレート (#23) とスマートコマンド (#26) の両方で動く。共通部分は server/field-options.ts と ui/components/Fields.tsx。",
         "testStrategy": "クエリ由来の候補が出る。依存する別パラメータの変更で候補が変わる。",
         "priority": "low",
         "dependencies": [
           "23",
           "20"
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2027-01-01T10:00:00.000Z"
       },
       {
         "id": "25",
@@ -328,7 +329,7 @@
         "id": "26",
         "title": "スマートコマンド (ユーザー定義のワークフロー実行)",
         "description": "vault 内の YAML で定義したコマンド (追記/プロパティ更新/パッチ/条件分岐/エージェント実行) をパラメータ入力して実行する。",
-        "details": "旧実装: ADR-0020〜0024, 0028 / commands API / ParamFormModal / DSL v2 (when/prop-set/note-patch/append/param 型) / agent-run ステップ / CLI `commands`。 【2026-12-31 追記】note-patch / append ステップは #55 のサービス層を使う。置き場所は #58 に合わせる。",
+        "details": "旧実装: ADR-0020〜0024, 0028 / commands API / ParamFormModal / DSL v2 (when/prop-set/note-patch/append/param 型) / agent-run ステップ / CLI `commands`。 【2026-12-31 追記】note-patch / append ステップは #55 のサービス層を使う。置き場所は #58 に合わせる。 【2027-01-01 完了】shared/command.ts (読み取りと計画) + features/commands。agent-run だけは本体 (#29) が無いので、実行前に断る (→ #70)。",
         "testStrategy": "パラメータ入力→実行→対象ノートが更新される。条件分岐と agent-run が動く。",
         "priority": "medium",
         "dependencies": [
@@ -337,36 +338,38 @@
           "55",
           "58"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2027-01-01T10:00:00.000Z"
       },
       {
         "id": "27",
         "title": "スマートコマンド定義エディタ",
         "description": "YAML を正本にしたスプリットビューの定義エディタ (補完付き)。",
-        "details": "旧実装: CommandEditor + commandDslCompletion (ADR-0023/0024)。",
+        "details": "旧実装: CommandEditor + commandDslCompletion (ADR-0023/0024)。 【2027-01-01 追記】#26 で GET /api/commands が書き間違いの理由 (problem) を返すようになった。検証は shared の parseCommand を使う。",
         "testStrategy": "補完が効き、不正な定義はエラー表示。保存すると vault の YAML が更新される。",
         "priority": "low",
         "dependencies": [
           "26"
         ],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2027-01-01T10:00:00.000Z"
       },
       {
         "id": "28",
         "title": "統合コマンドパレット (Ctrl-K)",
         "description": "ノート名・全文・コマンドを 1 つのパレットから横断し、`>` でコマンド専用モードに入る。",
-        "details": "旧実装: ADR-0019 / commandRegistry / builtinCommands / palettePrefix。",
+        "details": "旧実装: ADR-0019 / commandRegistry / builtinCommands / palettePrefix。 【2027-01-01 完了】Ctrl+K のパレットにノート・全文・コマンドを並べ、`>` でコマンドだけにした。vault から読むコマンドは UiFeature.loadCommands。",
         "testStrategy": "3 セクションが出る。`>` でコマンドのみに絞られ、実行できる。",
         "priority": "medium",
         "dependencies": [
           "7",
           "26"
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2027-01-01T10:00:00.000Z"
       },
       {
         "id": "29",
@@ -904,6 +907,22 @@
         "status": "done",
         "subtasks": [],
         "updatedAt": "2026-12-31T07:10:00.000Z"
+      },
+      {
+        "id": "70",
+        "title": "スマートコマンドの agent-run ステップ",
+        "description": "スマートコマンドの手順から AI に仕事を任せる (サンプルの「議事録まとめ」)。",
+        "details": "#26 で定義は読めるが、実行は断っている (features/commands/run.ts の AGENT_PROBLEM)。旧実装: ADR-0028 / commands-service.ts の agent-run。既定は読み取りだけで、permissions を書いたときだけ書き込みを許す。maxTurns (既定 20)・timeoutSec (既定 120) も読む。時間がかかるので、実行中の表示と中止が要る。",
+        "testStrategy": "「議事録まとめ」を実行すると、今日のジャーナルに要約が入る。permissions が無ければ書き込めない。",
+        "priority": "medium",
+        "dependencies": [
+          "26",
+          "29",
+          "30"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2027-01-01T10:00:00.000Z"
       }
     ],
     "metadata": {

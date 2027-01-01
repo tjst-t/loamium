@@ -354,6 +354,12 @@ export function App(): JSX.Element {
     openFeatureView: setFeatureView,
     setSearch: (next) => { navigateSearch(next) },
     dismiss,
+    commands: () => features.flatMap((feature) => feature.commands?.(shell) ?? []),
+    // 1 つの機能が読めなくても、ほかのコマンドは出す
+    loadCommands: async () => [
+      ...shell.commands(),
+      ...(await Promise.all(features.map((feature) => feature.loadCommands?.(shell).catch(() => []) ?? []))).flat(),
+    ],
     openJournal,
     createEntry: onCreate,
     newNoteWays: features.flatMap((feature) => feature.newNote ?? []),
@@ -370,7 +376,7 @@ export function App(): JSX.Element {
     ? [view.view.title]
     : current === null ? [] : current.replace(/\.md$/i, '').split('/')
   const title = crumbs.at(-1) ?? 'Loamium'
-  const commands = features.flatMap((feature) => feature.commands?.(shell) ?? [])
+  const commands = shell.commands()
 
   /**
    * 機能が宣言したキーバインドを張る。**シェルは何のキーかを知らない。**

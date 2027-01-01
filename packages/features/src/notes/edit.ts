@@ -14,11 +14,13 @@ export function positionOf(at: unknown, section: unknown): InsertPosition {
   return at === 'top' ? { at } : {}
 }
 
+/** `create` なら、無いノートは作ってから足す */
 export async function appendToNote(
-  ctx: Context, path: string, text: string, position: InsertPosition,
+  ctx: Context, path: string, text: string, position: InsertPosition, options: { create?: boolean } = {},
 ): Promise<string> {
   assertNote(path)
-  return (await ctx.vault.update(path, (content) => insertMarkdown(content, text, position))).path
+  const initial = options.create === true ? { initial: '' } : {}
+  return (await ctx.vault.update(path, (content) => insertMarkdown(content, text, position), initial)).path
 }
 
 /** `old` がちょうど 1 か所にあるときだけ置き換える。あいまいなら何も変えない */

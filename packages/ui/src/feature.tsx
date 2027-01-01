@@ -73,6 +73,8 @@ export interface UiFeature {
    * 表記は `Mod+k` / `Mod+Shift+f` (`Mod` = Ctrl / macOS では Cmd)。
    */
   commands?: (shell: Shell) => UiCommand[]
+  /** vault から読むコマンド (スマートコマンド)。コマンドの一覧を開くたびに呼ばれる */
+  loadCommands?: (shell: Shell) => Promise<UiCommand[]>
 }
 
 /** 左サイドバーのタブ。notes = ディスクの並びのまま、smart = 条件で集めたもの */
@@ -89,6 +91,12 @@ export interface UiCommand {
   title: string
   /** 何も開いていない画面に、最初の一歩のボタンとして出す */
   welcome?: boolean
+  /** 名前の下に出す説明。絞り込みの対象にもなる */
+  description?: string
+  /** いま実行できない理由。一覧には出すが選べない */
+  disabled?: string
+  /** コマンドの一覧に出さない (一覧そのものを開くコマンドなど) */
+  hidden?: boolean
   /** 例: `Mod+k` / `Mod+Shift+f`。省略するとキーバインドは張られない */
   keys?: string
   run: () => void
@@ -148,6 +156,10 @@ export interface Shell {
    * どこに置かれているかを機能が知らなくても、モバイルで正しく畳める。
    */
   dismiss: () => void
+  /** 全部の機能のコマンド */
+  commands: () => UiCommand[]
+  /** `commands` に、vault から読むコマンドを足したもの */
+  loadCommands: () => Promise<UiCommand[]>
   /** その日のジャーナルを開く (省略時は今日) */
   openJournal: (date?: string) => void
   /** ノート / フォルダを作る */

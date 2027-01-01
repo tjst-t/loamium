@@ -228,7 +228,7 @@ describe('REST: agent', () => {
     const body = (await (await call('/api/agent/tools')).json()) as { tools: { name: string }[] }
     expect(body.tools.map((t) => t.name).sort()).toEqual(
       [
-        'delete_file', 'delete_smart_folder', 'find_broken_links', 'fmt_vault', 'folder_create',
+        'command_options', 'command_run', 'commands_list', 'delete_file', 'delete_smart_folder', 'find_broken_links', 'fmt_vault', 'folder_create',
         'get_properties', 'help', 'journal_append', 'journal_read', 'list_backlinks',
         'list_bookmarks', 'list_files', 'list_links', 'list_notes', 'list_property_keys',
         'list_smart_folders', 'list_tags', 'list_tasks', 'list_tree',
@@ -244,7 +244,7 @@ describe('REST: agent', () => {
     const body = (await (await call('/api/agent/tools?capability=read')).json()) as { tools: { name: string }[] }
     expect(body.tools.map((t) => t.name).sort()).toEqual(
       [
-        'find_broken_links', 'get_properties', 'help', 'journal_read', 'list_backlinks',
+        'command_options', 'commands_list', 'find_broken_links', 'get_properties', 'help', 'journal_read', 'list_backlinks',
         'list_bookmarks', 'list_files', 'list_links', 'list_notes', 'list_property_keys',
         'list_smart_folders', 'list_tags', 'list_tasks', 'list_tree', 'notes_by_tag', 'read_embed',
         'read_file', 'read_note', 'run_query', 'run_smart_folder', 'search', 'task_vocab',
@@ -255,7 +255,7 @@ describe('REST: agent', () => {
   it('help トピックが機能ごとに登録されている (ADR-0014)', async () => {
     const body = (await (await call('/api/agent/help')).json()) as { topics: string[] }
     expect(body.topics.sort()).toEqual([
-      'bookmarks', 'dataview', 'embed', 'files', 'fmt', 'help', 'journal', 'links', 'notes',
+      'bookmarks', 'commands', 'dataview', 'embed', 'files', 'fmt', 'help', 'journal', 'links', 'notes',
       'properties', 'search', 'smart-folders', 'tags', 'tasks', 'templates',
     ])
   })

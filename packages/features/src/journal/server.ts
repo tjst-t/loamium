@@ -1,44 +1,7 @@
-import {
-  fillJournalTemplate, flatJournalPath, insertMarkdown, journalInitialContent, JOURNAL_TEMPLATE, journalPath,
-  resolveJournalDate,
-} from '@loamium/shared'
+import { resolveJournalDate } from '@loamium/shared'
 import { defineFeature } from '@loamium/server/src/feature'
-import type { Context } from 'cordis'
-
-/** その日のファイル。年月フォルダに無く、直下にあるならそちら (同じ日を 2 つ作らない) */
-async function locate(ctx: Context, date: string): Promise<string> {
-  const path = journalPath(date)
-  const flat = flatJournalPath(date)
-  return !(await ctx.vault.exists(path)) && await ctx.vault.exists(flat) ? flat : path
-}
-
-/** 新しい日の中身。`system/templates/journal.md` があればそれを使う */
-async function initialContent(ctx: Context, date: string): Promise<string> {
-  return await ctx.vault.exists(JOURNAL_TEMPLATE)
-    ? fillJournalTemplate(await ctx.vault.read(JOURNAL_TEMPLATE), date)
-    : journalInitialContent(date)
-}
-
-/**
- * ジャーナルを取得する。**無ければその場で作る (遅延生成)。**
- * 「今日のページを開く」がワークフローの起点なので、開いた時点で存在させる。
- */
-async function openJournal(
-  ctx: Context, date: string, edit: (content: string) => string = (content) => content,
-): Promise<{ date: string; path: string; content: string; created: boolean }> {
-  const { path, content, created } =
-    await ctx.vault.update(await locate(ctx, date), edit, { initial: await initialContent(ctx, date) })
-  return { date, path, content, created }
-}
-
-/** 追記する。無い日は作ってから足す */
-async function appendJournal(
-  ctx: Context, text: string, date: string | undefined, section: string | undefined,
-): Promise<{ date: string; path: string }> {
-  const position = section === undefined || section.trim() === '' ? {} : { section }
-  const journal = await openJournal(ctx, resolveJournalDate(date), (content) => insertMarkdown(content, text, position))
-  return { date: journal.date, path: journal.path }
-}
+import { positionOf } from '../notes/edit'
+import { appendJournal, locate, openJournal } from './journal'
 
 /**
  * デイリージャーナル。`journals/YYYY/MM/YYYY-MM-DD.md` が正本で、独自の索引は持たない。
@@ -54,7 +17,7 @@ export const journalFeature = defineFeature({
     app.post('/api/journal/append', async (c) => {
       const { text, date, section } = await c.req.json<{ text?: string; date?: string; section?: string }>()
       if (typeof text !== 'string' || text.trim() === '') return c.json({ error: 'text_required' }, 400)
-      return c.json({ ok: true, ...(await appendJournal(ctx, text, date, section)) })
+      return c.json({ ok: true, ...(await appendJournal(ctx, text, date, positionOf(undefined, section))) })
     })
   },
 
@@ -85,7 +48,7 @@ export const journalFeature = defineFeature({
       run: (ctx, args) => appendJournal(
         ctx, String(args['text']),
         args['date'] === undefined ? undefined : String(args['date']),
-        args['section'] === undefined ? undefined : String(args['section'])),
+        positionOf(undefined, args['section'])),
     },
   ],
 

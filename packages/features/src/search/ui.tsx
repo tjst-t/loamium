@@ -163,9 +163,9 @@ const subscribe = (listener: () => void): (() => void) => {
 /** Ctrl+K のパレット。思い出したノートへ「飛ぶ」ためのもの */
 function Palette(): JSX.Element {
   const open = useSyncExternalStore(subscribe, () => paletteOpen)
-  const { openHit, openSearch, setSearch } = useShell()
+  const { openHit, openSearch, setSearch, commands, loadCommands } = useShell()
   const close = useCallback(() => { setPaletteOpen(false) }, [])
-  return <SearchPalette open={open} onClose={close} onPick={(path, needle) => { close(); openHit(path, needle) }} onAdvanced={(q) => { close(); openSearch(); setSearch({ q }) }} />
+  return <SearchPalette open={open} onClose={close} onPick={(path, needle) => { close(); openHit(path, needle) }} onAdvanced={(q) => { close(); openSearch(); setSearch({ q }) }} commands={commands} loadCommands={loadCommands} />
 }
 
 /** ロゴの右の虫めがね。Ctrl+K と同じ */
@@ -185,7 +185,7 @@ export default defineUiFeature({
   sidebarAction: () => <PaletteButton />,
   overlay: () => <Palette />,
   commands: (shell) => [
-    { id: 'search.palette', title: '検索パレット', keys: 'Mod+k', run: () => { setPaletteOpen(!paletteOpen) } },
+    { id: 'search.palette', title: '検索パレット', keys: 'Mod+k', hidden: true, run: () => { setPaletteOpen(!paletteOpen) } },
     { id: 'search.page', title: '詳細検索', keys: 'Mod+Shift+f', run: () => { setPaletteOpen(false); shell.openSearch() } },
   ],
 })

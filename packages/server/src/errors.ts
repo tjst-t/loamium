@@ -9,3 +9,9 @@ export class VaultConflictError extends Error {
 export class VaultNotFoundError extends Error {
   override readonly name = 'VaultNotFoundError'
 }
+
+/** 渡された値では実行できない。何が足りないか・違うかを `message` と、項目の名前 (`vars`) で伝える */
+export class InputError extends Error {
+  override readonly name = 'InputError'
+  constructor(readonly code: string, message: string, readonly vars: readonly string[] = []) { super(message) }
+}
