@@ -7,7 +7,7 @@ export interface AppBarProps {
   onOpenNav: () => void
   onOpenInfo: () => void
   onSearch: () => void
-  /** 情報の面を出せるか (ノートを開いていないときは出さない) */
+  /** 右の面を出せるか (ノートを開いていなくて、足されたタブも無いときは出さない) */
   canOpenInfo: boolean
 }
 
@@ -27,7 +27,7 @@ export function AppBar({ title, onOpenNav, onOpenInfo, onSearch, canOpenInfo }: 
         <Search size={18} />
       </button>
       {canOpenInfo && (
-        <button type="button" className="appbar-button" onClick={onOpenInfo} aria-label="このノートの情報">
+        <button type="button" className="appbar-button" onClick={onOpenInfo} aria-label="情報パネルを開く">
           <PanelRight size={18} />
         </button>
       )}

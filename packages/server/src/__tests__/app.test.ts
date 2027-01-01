@@ -257,7 +257,7 @@ describe('REST: agent', () => {
     const body = (await (await call('/api/agent/help')).json()) as { topics: string[] }
     expect(body.topics.sort()).toEqual([
       'bookmarks', 'commands', 'dataview', 'embed', 'files', 'fmt', 'help', 'journal', 'links', 'notes',
-      'properties', 'search', 'smart-folders', 'tags', 'tasks', 'templates',
+      'permissions', 'properties', 'search', 'smart-folders', 'tags', 'tasks', 'templates',
     ])
   })
 

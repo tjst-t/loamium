@@ -1,8 +1,58 @@
+import { parseGrants, type Capability } from '@loamium/shared'
+import { InputError, VaultConflictError } from '@loamium/server/src/errors'
 import { defineFeature } from '@loamium/server/src/feature'
+import type { Context as HttpContext } from 'hono'
+import { streamSSE } from 'hono/streaming'
+import type { AgentConfigRequest, ChatEvent, SendRequest } from './contract'
+import { AgentRunner } from './runner'
+import { createSession, listSessions, readConfig, readSession, removeSession, saveSession, writeConfig } from './store'
 
-/** エージェント向けの自己記述 API。ツール一覧と help をエージェントが引ける。 */
+/** 途中のプロキシに、黙っている接続を切らせない (考えている間は何も流れない) */
+const KEEPALIVE_MS = 15_000
+
+/**
+ * 本文を読む。**JSON と名乗らない要求は断る** — ほかのサイトのページは、確認なしで `text/plain` の
+ * POST を送れる。それでエージェントを動かされないようにする。
+ */
+async function bodyOf(c: HttpContext): Promise<Record<string, unknown>> {
+  if (c.req.header('content-type')?.toLowerCase().startsWith('application/json') !== true) {
+    throw new InputError('json_required', 'content-type: application/json で送ってください')
+  }
+  const text = await c.req.text()
+  try {
+    const value: unknown = text.trim() === '' ? {} : JSON.parse(text)
+    if (typeof value === 'object' && value !== null && !Array.isArray(value)) return value as Record<string, unknown>
+  } catch { /* 下で断る */ }
+  throw new InputError('invalid_json', '本文が JSON として読めません')
+}
+
+function grantsOf(raw: unknown): Capability[] {
+  const grants = parseGrants(raw)
+  if (grants === null) throw new InputError('invalid_permissions', '権限は、プリセットの名前か権限の名前の配列で指定してください')
+  return grants
+}
+
+function sendRequestOf(body: Record<string, unknown>): SendRequest {
+  const { text, currentPath, replaceFrom } = body
+  if (typeof text !== 'string' || text.trim() === '') throw new InputError('text_required', '送る文がありません')
+  if (replaceFrom !== undefined && (typeof replaceFrom !== 'number' || !Number.isInteger(replaceFrom) || replaceFrom < 0)) {
+    throw new InputError('invalid_index', 'replaceFrom は 0 以上の整数で指定してください')
+  }
+  return {
+    text,
+    ...(typeof currentPath === 'string' && currentPath !== '' ? { currentPath } : {}),
+    ...(replaceFrom === undefined ? {} : { replaceFrom }),
+  }
+}
+
+/**
+ * エージェント。ツールと help の自己記述 API と、アプリの中での対話 (task #29)。
+ *
+ * 権限と接続の設定を変える口は REST にだけある。**ツールにはしない** (エージェントが自分の権限を広げられる)。
+ */
 export const agentFeature = defineFeature({
   name: 'agent',
+  inject: ['vault'],
 
   routes: (app, ctx) => {
     /**
@@ -27,6 +77,61 @@ export const agentFeature = defineFeature({
     app.get('/api/agent/help/:name', (c) => {
       const topic = ctx.tools.help(c.req.param('name'))
       return topic ? c.text(topic.body) : c.json({ error: 'not_found' }, 404)
+    })
+
+    const runner = new AgentRunner(ctx)
+    ctx.effect(() => () => runner.abortAll())
+
+    app.get('/api/agent/config', async (c) => c.json(await readConfig(ctx)))
+    app.put('/api/agent/config', async (c) => c.json(await writeConfig(ctx, await bodyOf(c) as AgentConfigRequest)))
+
+    app.get('/api/agent/sessions', async (c) => c.json({ sessions: await listSessions(ctx) }))
+
+    /** 権限を省くと、設定してある既定になる */
+    app.post('/api/agent/sessions', async (c) => {
+      const { permissions } = await bodyOf(c)
+      const granted = permissions === undefined ? (await readConfig(ctx)).permissions : grantsOf(permissions)
+      return c.json(runner.detail(await createSession(ctx, granted)))
+    })
+
+    app.get('/api/agent/sessions/:id', async (c) => c.json(runner.detail(await readSession(ctx, c.req.param('id')))))
+
+    app.delete('/api/agent/sessions/:id', async (c) => {
+      const id = c.req.param('id')
+      await runner.abort(id)
+      await removeSession(ctx, id)
+      return c.json({ ok: true })
+    })
+
+    app.put('/api/agent/sessions/:id/permissions', async (c) => {
+      const id = c.req.param('id')
+      const granted = grantsOf((await bodyOf(c))['permissions'])
+      const session = await readSession(ctx, id)
+      if (runner.isRunning(id)) throw new VaultConflictError('応答の途中は権限を変えられません。中断してから変えてください')
+      session.permissions = granted
+      await saveSession(ctx, session)
+      return c.json(runner.detail(session))
+    })
+
+    app.post('/api/agent/sessions/:id/abort', async (c) => {
+      await runner.abort(c.req.param('id'))
+      return c.json({ ok: true })
+    })
+
+    /** 話しかける。応答は途中経過を流す (`ChatEvent`)。**接続が切れても応答は続き、会話に残る** */
+    app.post('/api/agent/sessions/:id/messages', async (c) => {
+      const start = await runner.accept(c.req.param('id'), sendRequestOf(await bodyOf(c)))
+      c.header('cache-control', 'no-cache, no-transform')
+      c.header('x-accel-buffering', 'no')
+      return streamSSE(c, async (sse) => {
+        // 順番に流す。切れたあとの書き込みは捨てる
+        let tail: Promise<unknown> = Promise.resolve()
+        const write = (chunk: string): void => { tail = tail.then(() => sse.write(chunk)).catch(() => { /* 切れただけ */ }) }
+        const timer = setInterval(() => { write(': keepalive\n\n') }, KEEPALIVE_MS)
+        await start((event: ChatEvent) => { write(`data: ${JSON.stringify(event)}\n\n`) })
+        clearInterval(timer)
+        await tail
+      })
     })
   },
 
@@ -60,6 +165,34 @@ export const agentFeature = defineFeature({
 
 機能ごとの詳しい使い方は base プロンプトではなくこの知識ベースにあります (ADR-0014)。
 迷ったらまず \`help\` を引いてください。
+`,
+    },
+    {
+      name: 'permissions',
+      body: `# エージェントの権限
+
+使えるツールは、会話ごとに人が付けた権限で決まります。権限の無いツールは一覧に出ず、呼んでも断られます。
+
+| 権限 | できること |
+| --- | --- |
+| \`read\` | ノート・タグ・検索・クエリの結果を読む |
+| \`journal_append\` | ジャーナルに追記する |
+| \`note_create\` | ノートとフォルダを作る (上書きはしない) |
+| \`note_edit\` | 既存のノートを直す・移動する |
+| \`note_delete\` | ノートとフォルダを消す |
+| \`template_write\` | テンプレートから新しいノートを作る |
+| \`file_write\` | 添付ファイルを動かす・消す |
+| \`smartfolder_write\` | スマートフォルダの定義を変える |
+| \`command_run\` | スマートコマンドを実行する |
+| \`vault_format\` | vault 全体を整形する |
+
+## 権限があっても変えられない場所
+
+- \`.\` で始まる名前 (\`.loamium\` など) は、読むことも書くこともできません
+- \`system/\` は設定の置き場です。スマートフォルダの定義だけ、専用のツールで変えられます
+
+**権限が足りないときは、別の方法を探さず、どの権限が要るかを人に伝えてください。** 人はチャットの上の
+盾のボタンで付けられます。エージェントが自分で権限を変える方法はありません。
 `,
     },
   ],

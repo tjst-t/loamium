@@ -56,7 +56,85 @@ export interface CommandRunDto {
   results: { kind: string; status: 'done' | 'skipped' | 'failed' | 'waiting'; path?: string; message?: string }[]
 }
 
+export interface AgentConfigDto {
+  ready: boolean
+  problem?: string
+  api: string
+  baseUrl: string
+  model: string
+  hasKey: boolean
+  permissions: string[]
+}
+
+export interface AgentSessionDto {
+  id: string
+  title: string
+  updatedAt: string
+  permissions: string[]
+  running: boolean
+  notice?: string
+  messages: {
+    role: 'user' | 'assistant'
+    text: string
+    tools?: { name: string; summary: string; status: string; message?: string }[]
+    error?: string
+    stopped?: boolean
+  }[]
+}
+
+export type AgentEventDto =
+  | { type: 'assistant' | 'done' }
+  | { type: 'text' | 'reasoning'; text: string }
+  | { type: 'tool'; id: string; name: string; summary: string }
+  | { type: 'tool_end'; id: string; message?: string }
+  | { type: 'error'; message: string }
+
+const json = (method: string, body: unknown): RequestInit =>
+  ({ method, headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
+const sessionUrl = (id: string): string => `/api/agent/sessions/${encodeURIComponent(id)}`
+
+/** `data:` の行を 1 つずつ JSON として流す */
+async function* dataLines(response: Response): AsyncGenerator<unknown> {
+  if (response.body === null) return
+  const decoder = new TextDecoder()
+  let rest = ''
+  for await (const chunk of response.body) {
+    rest += decoder.decode(chunk as Uint8Array, { stream: true })
+    const lines = rest.split('\n')
+    rest = lines.pop() ?? ''
+    for (const line of lines) if (line.startsWith('data: ')) yield JSON.parse(line.slice(6))
+  }
+}
+
 export const api = {
+  async agentConfig(): Promise<AgentConfigDto> {
+    return (await request('/api/agent/config')).json() as Promise<AgentConfigDto>
+  },
+  async setAgentConfig(change: Record<string, unknown>): Promise<AgentConfigDto> {
+    return (await request('/api/agent/config', json('PUT', change))).json() as Promise<AgentConfigDto>
+  },
+  async agentSessions(): Promise<Pick<AgentSessionDto, 'id' | 'title' | 'updatedAt'>[]> {
+    const r = await request('/api/agent/sessions')
+    return ((await r.json()) as { sessions: AgentSessionDto[] }).sessions
+  },
+  async newAgentSession(permissions?: string | string[]): Promise<AgentSessionDto> {
+    return (await request('/api/agent/sessions', json('POST', { permissions }))).json() as Promise<AgentSessionDto>
+  },
+  async agentSession(id: string): Promise<AgentSessionDto> {
+    return (await request(sessionUrl(id))).json() as Promise<AgentSessionDto>
+  },
+  async removeAgentSession(id: string): Promise<void> {
+    await request(sessionUrl(id), { method: 'DELETE' })
+  },
+  async allowAgent(id: string, permissions: string | string[]): Promise<AgentSessionDto> {
+    return (await request(`${sessionUrl(id)}/permissions`, json('PUT', { permissions }))).json() as Promise<AgentSessionDto>
+  },
+  async stopAgent(id: string): Promise<void> {
+    await request(`${sessionUrl(id)}/abort`, { method: 'POST' })
+  },
+  async* askAgent(id: string, text: string, currentPath?: string): AsyncGenerator<AgentEventDto> {
+    yield* dataLines(await request(`${sessionUrl(id)}/messages`, json('POST', { text, currentPath }))) as AsyncGenerator<AgentEventDto>
+  },
   async listNotes(): Promise<string[]> {
     const r = await request('/api/notes')
     return ((await r.json()) as { paths: string[] }).paths

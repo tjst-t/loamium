@@ -165,7 +165,7 @@ TypeScript (strict), Node.js 22, npm workspaces モノレポ。
 ## References
 
 - **ADR-0035** — 本ファイルの「2 つの不変条件」の根拠 ADR。作り直しの起点となる判断 (不変条件の再定義 / 行単位 Raw 表示の不採用 / ProseMirror 採用)。**迷ったらまずこれを読む**
-- Architecture Decision Records (ADR): `docs/DESIGN/adr/` — **35 本すべて有効な資産**。エージェント統合 (ADR-0014/0015/0016/0018)、sync (ADR-0030/0032)、スマートコマンド (ADR-0020〜0024) 等
+- Architecture Decision Records (ADR): `docs/DESIGN/adr/` — **36 本すべて有効な資産**。エージェント統合 (ADR-0014/0015/0016/0018。実装の組み方は ADR-0036)、sync (ADR-0030/0032)、スマートコマンド (ADR-0020〜0024) 等
 - Product vision: `docs/VISION.json`
 - Design principles: `docs/DESIGN_PRINCIPLES.json`
 - 旧実装: `git show main:<path>` / `git grep <pattern> main -- packages/`

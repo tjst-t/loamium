@@ -375,14 +375,15 @@
         "id": "29",
         "title": "エージェントチャット (右サイドバー)",
         "description": "アプリ内でエージェントと対話し、開いているノートを文脈として渡してノートを操作させる。",
-        "details": "旧実装: AgentPane / MobileAgentSheet / セッション API (作成・一覧・削除・中断・切り詰め) / メッセージ編集 / 開いている文書との連携。",
+        "details": "旧実装: AgentPane / MobileAgentSheet / セッション API (作成・一覧・削除・中断・切り詰め) / メッセージ編集 / 開いている文書との連携。 【2027-01-01 完了】ADR-0036。対話ループは pi-agent-core + pi-ai、会話は .loamium/agent-sessions/<id>.json、接続先と既定の権限は .loamium/agent.json。右パネルの「Agent」タブ (UiFeature.panelTab) と loamium agent。実モデルでの確認はまだ (模擬の LLM で確認)。作っていないもの: 会話の自動要約 (古い道具の結果を省くだけ)、旧版の会話の取り込み、画像を渡すこと。起動は +30ms / +13MB。",
         "testStrategy": "会話が続き、中断・メッセージ編集・セッション切替が動く。",
         "priority": "high",
         "dependencies": [
           "2"
         ],
-        "status": "pending",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2027-01-01T13:00:00.000Z"
       },
       {
         "id": "30",
@@ -400,27 +401,29 @@
         "id": "31",
         "title": "エージェントの機密領域 deny リスト",
         "description": "指定したフォルダ/ファイルをエージェントから読み書き不可にする。",
-        "details": "旧実装: ADR-0018 / agent-privacy.ts + 設定 UI。",
+        "details": "旧実装: ADR-0018 / agent-privacy.ts + 設定 UI。 【2027-01-01 追記】#29 で対話ができ、ノートの中身が外部の LLM に出るようになった。効かせる場所は ctx.tools.invoke の中 (vault の読み取り側)。検索・DQL・バックリンクの抜粋からも漏らさないこと。ADR-0033 の注入対策は、いまは system プロンプトの注意書きと権限だけ。",
         "testStrategy": "deny 配下のノートは検索結果にも出ず、読み取りも拒否される。",
         "priority": "medium",
         "dependencies": [
           "30"
         ],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2027-01-01T13:00:00.000Z"
       },
       {
         "id": "32",
         "title": "エージェントの Web アクセス (opt-in)",
         "description": "明示的に許可した場合のみ web_search / web_fetch を使えるようにする。",
-        "details": "旧実装: ADR-0017 / agent-web-tools + egress-guard (許可ドメイン制御)。",
+        "details": "旧実装: ADR-0017 / agent-web-tools + egress-guard (許可ドメイン制御)。 【2027-01-01 追記】設定は .loamium/agent.json に足す (知らない欄は残る)。権限を新しく足し、既定では付けない。",
         "testStrategy": "既定では拒否。許可すると取得でき、遮断対象への通信はブロックされる。",
         "priority": "low",
         "dependencies": [
           "30"
         ],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2027-01-01T13:00:00.000Z"
       },
       {
         "id": "33",
@@ -517,12 +520,13 @@
         "id": "40",
         "title": "統一設定画面",
         "description": "全体設定・AI 接続・エージェント権限・プライバシー・タスク語彙・同期・テンプレ/スマートフォルダ/コマンド管理を 1 つの設定画面に集約する。",
-        "details": "旧実装: ADR-0010/0026 / SettingsView + 型付き設定 API (zod・REST↔CLI 1:1・監査ログ)。設定は vault の system/ を正本にする。設定書込 API はエージェントの allowlist から除外 (自己昇格防止)。",
+        "details": "旧実装: ADR-0010/0026 / SettingsView + 型付き設定 API (zod・REST↔CLI 1:1・監査ログ)。設定は vault の system/ を正本にする。設定書込 API はエージェントの allowlist から除外 (自己昇格防止)。 【2027-01-01 追記】エージェントの接続先と既定の権限は #29 の画面 (.loamium/agent.json)。system/ へ移さない (ADR-0036)。",
         "testStrategy": "各セクションの保存が system/ のファイルに反映され、再起動後も保持される。",
         "priority": "medium",
         "dependencies": [],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2027-01-01T13:00:00.000Z"
       },
       {
         "id": "41",
@@ -913,7 +917,7 @@
         "id": "70",
         "title": "スマートコマンドの agent-run ステップ",
         "description": "スマートコマンドの手順から AI に仕事を任せる (サンプルの「議事録まとめ」)。",
-        "details": "#26 で定義は読めるが、実行は断っている (features/commands/run.ts の AGENT_PROBLEM)。旧実装: ADR-0028 / commands-service.ts の agent-run。既定は読み取りだけで、permissions を書いたときだけ書き込みを許す。maxTurns (既定 20)・timeoutSec (既定 120) も読む。時間がかかるので、実行中の表示と中止が要る。",
+        "details": "#26 で定義は読めるが、実行は断っている (features/commands/run.ts の AGENT_PROBLEM)。旧実装: ADR-0028 / commands-service.ts の agent-run。既定は読み取りだけで、permissions を書いたときだけ書き込みを許す。maxTurns (既定 20)・timeoutSec (既定 120) も読む。時間がかかるので、実行中の表示と中止が要る。 【2027-01-01 追記】#29 の features/agent/runner.ts (AgentRunner) を使い回せる。",
         "testStrategy": "「議事録まとめ」を実行すると、今日のジャーナルに要約が入る。permissions が無ければ書き込めない。",
         "priority": "medium",
         "dependencies": [
@@ -923,7 +927,19 @@
         ],
         "status": "pending",
         "subtasks": [],
-        "updatedAt": "2027-01-01T10:00:00.000Z"
+        "updatedAt": "2027-01-01T13:00:00.000Z"
+      },
+      {
+        "id": "71",
+        "title": "依存パッケージの脆弱性の更新",
+        "description": "npm audit が出す警告を、動作を確かめながら更新して消す。",
+        "details": "2027-01-01 時点: vite (critical)、dompurify・vue・es-toolkit・prosemirror-view など (high)、hono・@hono/node-server・vitest (moderate)。#29 で入れた pi-ai が使う undici (high) は更新済み。npm audit fix をかけたら、gate と実ブラウザでエディタ (prosemirror) を確かめる。",
+        "testStrategy": "npm audit で high 以上が 0 件。gate が通り、エディタの基本操作が動く。",
+        "priority": "high",
+        "dependencies": [],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2027-01-01T13:00:00.000Z"
       }
     ],
     "metadata": {

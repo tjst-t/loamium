@@ -66,7 +66,7 @@ export function defineFeature(feature: Feature): (ctx: Context) => void {
   const plugin = (ctx: Context): void => {
     ctx.tools.registerFeature(feature.name)
     if (feature.routes) ctx.http.mount((app) => feature.routes?.(app, ctx))
-    for (const tool of feature.tools ?? []) ctx.tools.registerTool(tool)
+    for (const tool of feature.tools ?? []) ctx.tools.registerTool(tool, ctx)
     for (const topic of feature.help ?? []) ctx.tools.registerHelp(topic)
     ctx.logger('feature').info(
       'registered: %s (tools=%d, help=%d)',

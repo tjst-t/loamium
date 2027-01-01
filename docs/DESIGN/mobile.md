@@ -30,7 +30,7 @@
 
 - 上部バー: 左 = ナビを開く / 中央 = **いまどこにいるか** / 右 = 検索 (`Ctrl+K` と同じパレット。コマンドの実行と詳細検索もここから)・情報
 - 左ドロワーは一覧だけがスクロールする。ジャーナルと「ノート｜スマート」は上に残す
-- ドロワー: 幅 `min(86vw, 360px)`、背景 (scrim) をタップか `Escape` で閉じる
+- ドロワー: 幅 `min(86vw, 360px)`、背景 (scrim) をタップか `Escape` で閉じる。チャット (`panelTab`) を出しているときだけ、文字を打つので画面の幅いっぱいに使う
 
 ## ドロワーが必ず守ること (`components/Drawer.tsx`)
 
@@ -45,7 +45,7 @@
 ## 機能を書くときの規約
 
 - **モバイル用の分岐を機能に書かない。** 機能は `defineUiFeature` のスロット
-  (`sidebarItem` / `sidebarView` / `panelSection` / `noteHeader` / `view` / `overlay` / `commands`) を宣言するだけで、
+  (`sidebarItem` / `sidebarView` / `panelSection` / `panelTab` / `noteHeader` / `view` / `overlay` / `commands`) を宣言するだけで、
   どこに置かれるか (サイドバーかドロワーか) はシェルが決める
 - **画面遷移や本文内ジャンプを起こしたら `shell.dismiss()` を呼ぶ。**
   モバイルでは自分が本文に重なっているので、そのままだと結果が見えない
@@ -57,6 +57,8 @@
 - **下端は `env(safe-area-inset-bottom)` を足す。** 本文・検索ページ・ドロワーの下端が対象
 - **本文の文字は小さくしない** (15px / 行間 1.75。`.md` の表示は入力欄なので 16px)。入力欄は 16px 以上
   (iOS は 16px 未満の入力欄で自動ズームする)
+
+- **Enter で送る入力欄は、指で触る画面では Enter を改行にする。** ソフトキーボードには Shift+Enter が無い
 
 ## 重なりの順序 (z-index)
 

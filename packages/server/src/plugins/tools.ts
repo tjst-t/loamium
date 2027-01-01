@@ -11,6 +11,8 @@ import type { AgentTool, HelpTopic } from '../feature'
 export class ToolsService extends Service {
   static readonly inject = []
   private toolMap = new Map<string, AgentTool>()
+  /** ツールを登録した機能の文脈。その機能が `inject` したサービスは、ここからしか触れない */
+  private owners = new Map<string, Context>()
   private helpMap = new Map<string, HelpTopic>()
   /** 登録されている機能の名前。UI 側の有効・無効判定に使う (/api/features) */
   private featureNames = new Set<string>()
@@ -27,9 +29,10 @@ export class ToolsService extends Service {
     return [...this.featureNames].sort()
   }
 
-  registerTool(tool: AgentTool): void {
+  registerTool(tool: AgentTool, owner: Context): void {
     if (this.toolMap.has(tool.name)) throw new Error(`ツール名が重複しています: ${tool.name}`)
     this.toolMap.set(tool.name, tool)
+    this.owners.set(tool.name, owner)
   }
 
   registerHelp(topic: HelpTopic): void {
@@ -65,6 +68,8 @@ export class ToolsService extends Service {
       const label = CAPABILITIES.find((item) => item.id === tool.capability)?.label ?? tool.capability
       throw new CapabilityError(`権限がありません: ${name} には「${label}」(${tool.capability}) が要ります`)
     }
-    return runAsAgent(granted, () => tool.run(this.ctx, args))
+    // 呼んだ側 (`this.ctx`) ではなく、登録した機能の文脈で動かす。どこから呼んでも同じに動く
+    const owner = this.owners.get(name) ?? this.ctx
+    return runAsAgent(granted, () => tool.run(owner, args))
   }
 }

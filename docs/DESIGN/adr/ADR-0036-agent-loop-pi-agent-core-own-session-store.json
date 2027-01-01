@@ -1,0 +1,28 @@
+{
+  "id": "ADR-0036",
+  "title": "エージェントの対話は pi-agent-core + pi-ai だけで組み、セッション・権限・設定の保存は Loamium が持つ",
+  "status": "accepted",
+  "date": "2027-01-01",
+  "context": "ADR-0011 は pi-coding-agent の createAgentSession() をサーバーに組み込むと決めた。rebuild で作り直す時点 (pi 1.12.0) で pi は対話ループだけの pi-agent-core と LLM 接続の pi-ai に分かれており、pi-coding-agent を使うとシェルやファイルの組み込みツール・拡張の動的読み込み・独自の設定ファイルも付いてくる。rebuild は `bun build --compile` の単一バイナリで配るので動的 import を使えず、エージェントの操作は監査済みのサービス層 (ADR-0016) だけを通したい。",
+  "alternatives": [
+    {
+      "name": "pi-coding-agent をそのまま使う",
+      "tradeoff": "使わない組み込みツールと動的読み込みが付いてきて、単一バイナリと相性が悪い"
+    },
+    {
+      "name": "対話ループを自前で書く",
+      "tradeoff": "ストリーミング・道具呼び出し・中断の扱いを 2 つの API ぶん保守することになる"
+    }
+  ],
+  "decision": "依存は pi-agent-core と pi-ai の 2 つ (版は固定)。LLM のアダプタは OpenAI 互換 (openai-completions) と Anthropic 互換 (anthropic-messages) を静的に import し、ほかは使わない。道具は defineFeature で登録したものだけを渡し、実行は必ず ctx.tools.invoke を通す (権限の確認・書ける場所の制限・監査がそこにある)。会話は `.loamium/agent-sessions/<id>.json` に 1 件 1 ファイルで自前で保存する。接続先・鍵・新しい会話の既定の権限は `.loamium/agent.json` に置く。発言のたびに保存した会話から組み立て直すので、権限と設定の変更は次の発言から効く。権限の名前は ADR-0015 のケーパビリティを rebuild の操作に合わせて分け直した (packages/shared/src/capability.ts)。",
+  "consequences": "シェルや任意のファイルに触るツールは、消し忘れではなく最初から入っていない。旧版は既定の権限を system/settings.yaml に置いていたが、ノートと同じ場所にあると git 同期で別のマシンから・エージェント自身から広げられる。`.loamium/` はエージェントからも REST のノート API からも届かない。設定・権限・会話を変える操作は REST と CLI だけにあり、エージェントのツールにはしない (自分の権限を広げられる)。旧版の会話 (JSONL) は引き継がない。自動の要約 (compaction) は無い。古い道具の結果から省いて長さを抑える。会話そのものが長くなりすぎたら新しい会話にする。",
+  "reversibility_cost": "medium",
+  "affects": [
+    "packages/features/src/agent",
+    "packages/server/src/plugins/tools.ts",
+    "packages/shared/src/capability.ts"
+  ],
+  "supersedes": null,
+  "superseded_by": null,
+  "notes": "ADR-0011 の「pi をサーバーに組み込む」は維持し、使うパッケージと保存の持ち主を変えた。関連: ADR-0014 / 0015 / 0016"
+}

@@ -64,6 +64,8 @@ export function App(): JSX.Element {
   const isMobile = useIsMobile()
   const [navOpen, setNavOpen] = useState(false)
   const [infoOpen, setInfoOpen] = useState(false)
+  /** 右パネルの前に出ているタブ (機能の名前)。null = インフォ */
+  const [panelTab, setPanelTab] = useState<string | null>(null)
   const [sidebarWidth, setSidebarWidth] = useState(
     () => storedWidth(SIDEBAR_W_KEY, SIDEBAR_W.default, SIDEBAR_W.min, SIDEBAR_W.max))
   const [panelWidth, setPanelWidth] = useState(
@@ -352,6 +354,12 @@ export function App(): JSX.Element {
     openTag,
     openSearch: openSearchPage,
     openFeatureView: setFeatureView,
+    openPanel: (name) => {
+      setPanelTab(name)
+      setNavOpen(false)
+      if (isMobile) setInfoOpen(true)
+      else setPanelOpen(true)
+    },
     setSearch: (next) => { navigateSearch(next) },
     dismiss,
     commands: () => features.flatMap((feature) => feature.commands?.(shell) ?? []),
@@ -410,7 +418,7 @@ export function App(): JSX.Element {
       {isMobile && (
         <AppBar
           title={title}
-          canOpenInfo={infoPath !== null}
+          canOpenInfo={infoPath !== null || features.some((feature) => feature.panelTab !== undefined)}
           onOpenNav={() => { setNavOpen(true) }}
           onOpenInfo={() => { setInfoOpen(true) }}
           // パレットから詳細検索にもコマンドにも行ける。検索の機能が無ければ、その画面だけ開く
@@ -511,6 +519,8 @@ export function App(): JSX.Element {
           onToggle={() => { setPanelOpen((v) => !v) }}
           path={infoPath}
           features={features}
+          tab={panelTab}
+          onTab={setPanelTab}
         />
       )}
     </div>
@@ -522,7 +532,7 @@ export function App(): JSX.Element {
     )}
     {isMobile && (
       <Drawer open={infoOpen} onClose={() => { setInfoOpen(false) }} side="right" title="情報">
-        <InfoPanel open onToggle={() => { setInfoOpen(false) }} path={infoPath} features={features} />
+        <InfoPanel open onToggle={() => { setInfoOpen(false) }} path={infoPath} features={features} tab={panelTab} onTab={setPanelTab} />
       </Drawer>
     )}
     {/* 重ねるものはグリッドの外に出す。中に置くと余分な行ができて本文の高さが縮む */}

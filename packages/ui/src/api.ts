@@ -32,6 +32,11 @@ export async function apiJson<T>(path: string, init?: RequestInit): Promise<T> {
   return (await request(path, init)).json() as Promise<T>
 }
 
+/** 応答を少しずつ読むとき (`apiJson` は全部届くまで待つ) */
+export async function apiResponse(path: string, init?: RequestInit): Promise<Response> {
+  return request(path, init)
+}
+
 /** サーバーに登録されている機能の名前 (UI 機能の有効・無効に使う) */
 export async function fetchServerFeatures(): Promise<string[]> {
   const r = await request('/api/features')

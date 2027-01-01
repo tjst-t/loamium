@@ -11,9 +11,12 @@ export interface InfoPanelProps {
   path: string | null
   /** 有効な機能。パネルの節はここから生える */
   features: readonly UiFeature[]
+  /** 前に出ているタブ (機能の名前)。null = インフォ */
+  tab: string | null
+  onTab: (tab: string | null) => void
 }
 
-export function InfoPanel({ open, onToggle, path, features }: InfoPanelProps): JSX.Element {
+export function InfoPanel({ open, onToggle, path, features, tab, onTab }: InfoPanelProps): JSX.Element {
   const [menu, setMenu] = useState<MenuPoint | null>(null)
 
   if (!open) {
@@ -30,11 +33,32 @@ export function InfoPanel({ open, onToggle, path, features }: InfoPanelProps): J
     .filter((feature) => feature.panelSection !== undefined)
     .sort((a, b) => (a.panelOrder ?? 100) - (b.panelOrder ?? 100))
 
+  const tabs = features.filter((feature) => feature.panelTab !== undefined)
+  const shown = tabs.find((feature) => feature.name === tab)
+
   return (
-    <aside className="panel">
+    <aside className={`panel${shown === undefined ? '' : ' is-fill'}`}>
       <div className="panel-header">
-        <span className="panel-title"><Info size={13} /> インフォ</span>
-        {path !== null && (
+        {tabs.length === 0 ? <span className="panel-title"><Info size={13} /> インフォ</span> : (
+          <div className="panel-tabs" role="tablist" aria-label="右パネル">
+            <button type="button" role="tab" className="panel-title" aria-selected={shown === undefined} onClick={() => { onTab(null) }}>
+              <Info size={13} /> インフォ
+            </button>
+            {tabs.map((feature) => (
+              <button
+                key={feature.name}
+                type="button"
+                role="tab"
+                className="panel-title"
+                aria-selected={feature === shown}
+                onClick={() => { onTab(feature.name) }}
+              >
+                {feature.panelTab?.icon} {feature.panelTab?.label}
+              </button>
+            ))}
+          </div>
+        )}
+        {shown === undefined && path !== null && (
           <button
             type="button"
             className="icon-button"
@@ -51,11 +75,13 @@ export function InfoPanel({ open, onToggle, path, features }: InfoPanelProps): J
           <ChevronRight size={16} />
         </button>
       </div>
-      <div className="panel-body">
-        {path === null
-          ? <p className="panel-empty">ノートを開くと、目次やバックリンクがここに出ます。</p>
-          : sections.map((feature) => <div key={feature.name}>{feature.panelSection?.({ path })}</div>)}
-      </div>
+      {shown !== undefined ? shown.panelTab?.render() : (
+        <div className="panel-body">
+          {path === null
+            ? <p className="panel-empty">ノートを開くと、目次やバックリンクがここに出ます。</p>
+            : sections.map((feature) => <div key={feature.name}>{feature.panelSection?.({ path })}</div>)}
+        </div>
+      )}
       {menu !== null && path !== null && (
         <ContextMenu
           at={menu}

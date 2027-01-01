@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { CAPABILITIES, PRESETS } from '@loamium/shared'
 import { api, ApiError, baseUrl, type TreeNode } from './client'
 
 const USAGE = `loamium — ローカル Markdown ノート
@@ -25,6 +26,13 @@ const USAGE = `loamium — ローカル Markdown ノート
   loamium search <query>         ノート名と本文を全文検索する (--limit=N)
   loamium watch                  vault の変更を 1 行ずつ流す (Ctrl+C で終了)
   loamium fmt [--dry-run]        vault 全体を標準 Markdown へ正規化する
+  loamium agent                  エージェントとの会話の一覧
+  loamium agent ask <text>       エージェントに頼む (--session <id> で続きから / --allow 権限 / --note <path> で対象のノート)
+  loamium agent show <id>        会話を表示する
+  loamium agent allow <id> <権限>  会話の権限を変える (read-only / notes-rw / full か、権限の名前をカンマ区切りで)
+  loamium agent stop <id>        応答を中断する
+  loamium agent rm <id>          会話を削除する
+  loamium agent config           接続先を表示・変更する (--api openai|anthropic --url --model --key --allow 新しい会話の権限)
   loamium tools                  エージェント操作ツールの一覧
   loamium help [topic]           help 知識ベースを引く
 
@@ -60,6 +68,106 @@ function takeOptions(args: string[], names: readonly string[]): { values: Record
 function varsOf(pairs: readonly string[]): Record<string, string> | null {
   if (pairs.some((pair) => pair.indexOf('=') < 1)) return null
   return Object.fromEntries(pairs.map((pair) => [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)]))
+}
+
+/** 権限の指定を読む。プリセットの名前か、権限の名前のカンマ区切り。知らない名前があれば投げる */
+function grantsOf(text: string): string | string[] {
+  if (PRESETS.some((preset) => preset.id === text)) return text
+  const names = text.split(',').map((name) => name.trim()).filter((name) => name !== '')
+  const unknown = names.find((name) => !CAPABILITIES.some((item) => item.id === name))
+  if (unknown !== undefined) {
+    throw new Error(`権限「${unknown}」はありません。使えるもの: ${[...PRESETS, ...CAPABILITIES].map((item) => item.id).join(' ')}`)
+  }
+  return names
+}
+
+/** 応答を流す。答えだけを標準出力へ、途中経過は標準エラーへ (パイプで受けられるように) */
+async function ask(id: string, text: string, note: string | undefined): Promise<number> {
+  const stop = (): void => { void api.stopAgent(id).catch(() => { process.exit(130) }) }
+  process.once('SIGINT', stop)
+  const names = new Map<string, string>()
+  let failed = false
+  let open = false
+  const line = (): void => { if (open) process.stdout.write('\n'); open = false }
+  try {
+    for await (const event of api.askAgent(id, text, note)) {
+      if (event.type === 'text') { process.stdout.write(event.text); open = !event.text.endsWith('\n') }
+      else if (event.type === 'assistant') line()
+      else if (event.type === 'tool') {
+        line()
+        names.set(event.id, event.name)
+        process.stderr.write(`  › ${event.name} ${event.summary}\n`)
+      } else if (event.type === 'tool_end' && event.message !== undefined) {
+        process.stderr.write(`  ✗ ${names.get(event.id) ?? ''}: ${event.message}\n`)
+      } else if (event.type === 'error') {
+        line()
+        failed = true
+        process.stderr.write(`エラー: ${event.message}\n`)
+      }
+    }
+  } finally {
+    process.off('SIGINT', stop)
+  }
+  line()
+  const { notice } = await api.agentSession(id)
+  if (notice !== undefined) process.stderr.write(`${notice}\n`)
+  return failed ? 1 : 0
+}
+
+async function agent(args: string[]): Promise<number> {
+  const { values, rest: [action, ...rest] } = takeOptions(args, ['session', 'allow', 'note', 'api', 'url', 'model', 'key'])
+  const option = (name: string): string | undefined => values[name]?.at(-1)
+  const allow = option('allow')
+
+  if (action === undefined) {
+    for (const { id, title, updatedAt } of await api.agentSessions()) process.stdout.write(`${id}  ${updatedAt}  ${title}\n`)
+    return 0
+  }
+  if (action === 'config') {
+    const change = Object.fromEntries(Object.entries({
+      api: option('api'), baseUrl: option('url'), model: option('model'), apiKey: option('key'),
+      permissions: allow === undefined ? undefined : grantsOf(allow),
+    }).filter(([, value]) => value !== undefined))
+    const config = Object.keys(change).length === 0 ? await api.agentConfig() : await api.setAgentConfig(change)
+    process.stdout.write(`接続先: ${config.baseUrl === '' ? '(未設定)' : `${config.baseUrl} (${config.api})`}\n`)
+    process.stdout.write(`モデル: ${config.model === '' ? '(未設定)' : config.model}\nAPI キー: ${config.hasKey ? 'あり' : 'なし'}\n`)
+    process.stdout.write(`新しい会話の権限: ${config.permissions.join(' ')}\n`)
+    if (config.problem !== undefined) process.stderr.write(`${config.problem}\n`)
+    return 0
+  }
+  if (action === 'ask') {
+    const text = rest.length > 0 ? rest.join(' ') : process.stdin.isTTY === true ? '' : await readStdin()
+    if (text.trim() === '') { process.stderr.write('頼むことを書いてください\n'); return 2 }
+    const grants = allow === undefined ? undefined : grantsOf(allow)
+    let id = option('session')
+    if (id === undefined) {
+      id = (await api.newAgentSession(grants)).id
+      process.stderr.write(`会話: ${id}\n`)
+    } else if (grants !== undefined) await api.allowAgent(id, grants)
+    return ask(id, text, option('note'))
+  }
+
+  const [id, grants] = rest
+  if (!['show', 'allow', 'stop', 'rm'].includes(action)) { process.stderr.write(`未知の操作: agent ${action}\n`); return 2 }
+  if (id === undefined) { process.stderr.write('会話の id を指定してください (`loamium agent` で一覧)\n'); return 2 }
+  if (action === 'stop') { await api.stopAgent(id); process.stdout.write('中断しました\n'); return 0 }
+  if (action === 'rm') { await api.removeAgentSession(id); process.stdout.write(`削除しました: ${id}\n`); return 0 }
+  if (action === 'allow') {
+    if (grants === undefined) { process.stderr.write('権限を指定してください\n'); return 2 }
+    process.stdout.write(`この会話の権限: ${(await api.allowAgent(id, grantsOf(grants))).permissions.join(' ')}\n`)
+    return 0
+  }
+  const session = await api.agentSession(id)
+  process.stdout.write(`# ${session.title}\n\n権限: ${session.permissions.join(' ')}${session.running ? ' (応答の途中)' : ''}\n`)
+  for (const message of session.messages) {
+    process.stdout.write(`\n${message.role === 'user' ? '> ' : ''}${message.text.replace(/\n/g, message.role === 'user' ? '\n> ' : '\n')}\n`)
+    for (const tool of message.tools ?? []) {
+      process.stdout.write(`  › ${tool.name} ${tool.summary}${tool.status === 'done' ? '' : ` [${tool.message ?? tool.status}]`}\n`)
+    }
+    if (message.error !== undefined) process.stdout.write(`エラー: ${message.error}\n`)
+    if (message.stopped === true) process.stdout.write('(中断しました)\n')
+  }
+  return 0
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -277,6 +385,8 @@ async function main(argv: string[]): Promise<number> {
       return 0
     }
 
+    case 'agent': return agent(rest)
+
     case 'tools': {
       for (const t of await api.tools()) {
         process.stdout.write(`  ${t.name.padEnd(14)} [${t.capability}] ${t.description}\n`)
@@ -300,6 +410,9 @@ async function main(argv: string[]): Promise<number> {
   }
 }
 
+// `| head` などで受け手が先に閉じただけなら、黙って終わる
+process.stdout.on('error', (error: NodeJS.ErrnoException) => { process.exit(error.code === 'EPIPE' ? 0 : 1) })
+
 try {
   process.exitCode = await main(process.argv.slice(2))
 } catch (err: unknown) {
@@ -311,7 +424,7 @@ try {
   } else if (err instanceof Error && err.message.includes('fetch failed')) {
     process.stderr.write(`サーバに接続できません (${baseUrl()})。\`make serve\` で起動してください。\n`)
   } else {
-    process.stderr.write(`エラー: ${String(err)}\n`)
+    process.stderr.write(`エラー: ${err instanceof Error ? err.message : String(err)}\n`)
   }
   process.exitCode = 1
 }

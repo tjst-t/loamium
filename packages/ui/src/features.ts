@@ -1,5 +1,6 @@
 import type { MilkdownPlugin } from '@milkdown/kit/ctx'
 import type { UiFeature } from './feature'
+import agent from '@loamium/features/agent/ui'
 import journal from '@loamium/features/journal/ui'
 import notes from '@loamium/features/notes/ui'
 import search from '@loamium/features/search/ui'
@@ -33,7 +34,7 @@ import tags from '@loamium/features/tags/ui'
  *
  * **並び順がそのままサイドバーの並び順**になる。
  */
-export const uiFeatures: UiFeature[] = [journal, notes, templates, commands, smartFolders, bookmarks, search, properties, outline, toc, slash, format, links, tags, emoji, callout, embed, code, math, diagram, table, files, tasks, dataview]
+export const uiFeatures: UiFeature[] = [journal, notes, templates, commands, smartFolders, bookmarks, search, properties, outline, toc, slash, format, links, tags, emoji, callout, embed, code, math, diagram, table, files, tasks, dataview, agent]
 
 /**
  * サーバー側に無い機能は UI からも消す (リロードで反映される)。

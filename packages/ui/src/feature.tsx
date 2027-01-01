@@ -30,6 +30,12 @@ export interface UiFeature {
   panelSection?: (props: { path: string }) => JSX.Element | null
   /** 情報パネルの並び (小さいほど上)。登録順はエディタの都合で決まるので別に持つ */
   panelOrder?: number
+  /**
+   * 右パネルに足すタブ (「インフォ」の隣)。ノートを開いていなくても出る。
+   * ⚠️ **隠れている間は外される**ので、残したい状態は機能のストアに置く。
+   * 高さはタブがいっぱいに使う。スクロールする場所は機能が決める
+   */
+  panelTab?: { label: string; icon: JSX.Element; render: () => JSX.Element }
   /** 本文の上に出すもの (プロパティ)。**エディタの外**なので doc には入らない */
   noteHeader?: (props: { path: string }) => JSX.Element | null
   /**
@@ -148,6 +154,8 @@ export interface Shell {
   openSearch: () => void
   /** 機能の画面を前に出す (閉じるときは null)。**どの機能か**だけを持つ */
   openFeatureView: (name: string | null) => void
+  /** 右パネルを開いて、その機能のタブを前に出す (`panelTab`) */
+  openPanel: (name: string) => void
   /** 検索条件を変える */
   setSearch: (next: Partial<SearchParams>) => void
   /**
