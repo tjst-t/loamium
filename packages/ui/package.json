@@ -10,8 +10,8 @@
   "dependencies": {
     "@loamium/features": "*",
     "@loamium/shared": "*",
-    "@milkdown/kit": "^7.22.1",
-    "@milkdown/react": "^7.22.1",
+    "@milkdown/kit": "^7.28.1",
+    "@milkdown/react": "^7.28.1",
     "cmdk": "^1.1.1",
     "lucide-react": "^1.33.0",
     "react": "^19.2.0",

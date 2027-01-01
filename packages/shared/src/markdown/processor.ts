@@ -54,6 +54,8 @@ export const stringifyOptions: ToMarkdownOptions = {
     // よって既定のエスケープを通したうえで、`\[` だけを選択的に復元する。
     text: (node: Text, parent, state, info): string => {
       const escaped = defaultHandlers.text(node, parent, state, info)
+      // `<https://…>` の中はエスケープされない。そこにある `\\` は URL の一部なので触らない。
+      if (state.stack.includes('autolink')) return escaped
       // `\[` `\#` `\==` だけを戻す。`\|` `\*` `\_` などの構造的エスケープには触れない。
       //
       // `\#` は **後ろが空白でないときだけ** 戻す。CommonMark の ATX 見出しは

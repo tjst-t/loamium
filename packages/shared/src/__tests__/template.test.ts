@@ -28,9 +28,11 @@ describe('{{…}} の解決', () => {
   })
 
   it('エディタが保存で付けた \\ があっても読める', () => {
-    const saved = normalizeForSave('{{a_b}}\n\n| a |\n| - |\n| {{x\\|代わり}} |\n')
-    expect(saved).toContain('\\_')
-    expect(resolve(saved, { a_b: '値' })).toBe('値\n\n| a |\n| - |\n| 代わり |\n')
+    // `\\_` は 2027-01 より前の版が保存で付けていたもの。その頃のノートも読めること
+    const old = '{{a\\_b}}\n\n| a |\n| - |\n| {{x\\|代わり}} |\n'
+    for (const text of [old, normalizeForSave(old)]) {
+      expect(resolve(text, { a_b: '値' })).toBe('値\n\n| a |\n| - |\n| 代わり |\n')
+    }
   })
 })
 

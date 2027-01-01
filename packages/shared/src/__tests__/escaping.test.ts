@@ -19,12 +19,17 @@ describe('エスケープを戻すべきもの (記法を壊さない)', () => {
     ['[[WikiLink]] を書く', 'WikiLink'],
     ['> [!tip] callout', 'callout'],
     ['詳細は [[読書メモ 失敗の科学]] を参照', '日本語 WikiLink'],
+    ['note_edit と {{a_b}}', '単語の中の _'],
   ])('%s は原文のまま (%s)', (src) => {
     expect(trip(src)).toBe(src.trim())
   })
 })
 
 describe('エスケープを維持すべきもの (意味を壊さない)', () => {
+  it('URL に含まれる \\ は消さない', () => {
+    expect(trip('https://例.jp\\[[メモ')).toBe('<https://例.jp\\[[メモ>')
+  })
+
   it('表セル内の \\| は剥がさない (剥がすと列が増える)', () => {
     const src = '| a | b |\n| - | - |\n| x \\| y | z |\n'
     const out = roundTrip(src)
