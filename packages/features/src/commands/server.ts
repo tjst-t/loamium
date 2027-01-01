@@ -1,6 +1,11 @@
 import { defineFeature } from '@loamium/server/src/feature'
 import { valuesOf } from '@loamium/server/src/field-options'
-import { list, options, run } from './run'
+import { InputError } from '@loamium/server/src/errors'
+import { stream } from 'hono/streaming'
+import { list, options, prepare } from './run'
+
+/** 途中のプロキシに、黙っている接続を切らせない */
+const KEEPALIVE_MS = 10_000
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -16,10 +21,38 @@ export const commandsFeature = defineFeature({
   routes: (app, ctx) => {
     app.get('/api/commands', async (c) => c.json({ commands: await list(ctx) }))
 
+    // 止まるときに、動いている AI も止める
+    const closing = new AbortController()
+    ctx.effect(() => () => { closing.abort() })
+
+    /**
+     * AI に任せる手順は分単位でかかるので、待つ間は空白を送り続け、終わったら結果の JSON を送る
+     * (JSON の前の空白は読み飛ばされるので、呼ぶ側はどちらも同じに読める)。**呼んだ側が接続を切ると中止する。**
+     */
     app.post('/api/commands/run', async (c) => {
+      // ほかのサイトのページは、確認なしで text/plain の POST を送れる。それで AI を動かされないようにする
+      if (c.req.header('content-type')?.toLowerCase().startsWith('application/json') !== true) {
+        throw new InputError('json_required', 'content-type: application/json で送ってください')
+      }
       const body: unknown = await c.req.json()
       if (!isRecord(body) || typeof body['id'] !== 'string') return c.json({ error: 'id_required' }, 400)
-      return c.json(await run(ctx, body['id'], valuesOf(body['params'])))
+      const { slow, start } = await prepare(ctx, body['id'], valuesOf(body['params']))
+      if (!slow) return c.json(await start())
+      c.header('content-type', 'application/json; charset=utf-8')
+      c.header('cache-control', 'no-cache, no-transform')
+      c.header('x-accel-buffering', 'no')
+      return stream(c, async (out) => {
+        const gone = new AbortController()
+        out.onAbort(() => { gone.abort() })
+        const wait = (): void => { out.write(' ').catch(() => { /* 切れただけ */ }) }
+        wait()
+        const timer = setInterval(wait, KEEPALIVE_MS)
+        try {
+          await out.write(JSON.stringify(await start(AbortSignal.any([gone.signal, closing.signal]))))
+        } finally {
+          clearInterval(timer)
+        }
+      })
     })
 
     app.post('/api/commands/options', async (c) => {
@@ -53,13 +86,13 @@ export const commandsFeature = defineFeature({
       name: 'command_run',
       description:
         'スマートコマンドを実行する。手順ごとの結果を返し、失敗したところで止まる (ok が false)。終わった手順は元に戻らない。'
-        + '足りない値・違う値があれば、何も書かずに失敗する。',
+        + '足りない値・違う値があれば、何も書かずに失敗する。AI に任せる手順 (agent-run) があるものは、人だけが実行できる。',
       capability: 'command_run',
       parameters: {
         id: { type: 'string', description: 'スマートコマンドの id (commands_list で確かめる)', required: true },
         params: { type: 'object', description: '値の名前 → 値。省いたものは既定値になる' },
       },
-      run: (ctx, args) => run(ctx, String(args['id']), valuesOf(args['params'])),
+      run: async (ctx, args) => (await prepare(ctx, String(args['id']), valuesOf(args['params']))).start(),
     },
   ],
 
@@ -105,12 +138,15 @@ steps:
 | \`template-instantiate\` | テンプレートから作る | \`template\` / \`vars\` |
 | \`prop-set\` | プロパティを変える | \`target\` / \`set\` \`unset\` |
 | \`note-patch\` | 1 か所だけ置き換える | \`target\` \`old\` \`new\` |
+| \`agent-run\` | AI に任せる | \`prompt\` / \`permissions\` \`maxTurns\` \`timeoutSec\` |
 
 - \`position\` は \`top\` / \`bottom\` / \`section\`。\`create: true\` なら無いノートを作ってから足します
 - \`open: true\` を付けた手順のノートは、画面から実行したとき最後に開きます
 - \`when\` は値が空・\`false\`・\`0\` なら飛ばします。\`when-not\` はその逆です
 - 失敗したらそこで止まり、終わった手順は元に戻しません
-- \`agent-run\` (AI に任せる手順) はまだ実行できません
+- \`agent-run\` の \`permissions\` は \`read-only\` (省略時) / \`notes-rw\` / \`full\` か権限の名前の一覧。書き込ませるなら必ず書きます。
+  書き込む先は \`prompt\` で指示します。\`maxTurns\` は 1〜50 (既定 20)、\`timeoutSec\` は 10〜600 (既定 120) です
+- **\`agent-run\` があるコマンドは、エージェントからは実行できません。** 人に実行してもらってください
 `,
     },
   ],

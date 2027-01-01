@@ -4,7 +4,7 @@ import { CAPABILITIES, type Capability } from '@loamium/shared'
  * 役割と守ることだけを書く。機能の使い方は `help` で引かせる (ADR-0014)。
  * 権限も書く — 書かないと、できないことを「できます」と答える。
  */
-export function systemPrompt(granted: readonly Capability[], today: string): string {
+export function systemPrompt(granted: readonly Capability[], today: string, mode: 'chat' | 'command' = 'chat'): string {
   const allowed = CAPABILITIES.filter((item) => granted.includes(item.id))
   const denied = CAPABILITIES.filter((item) => !granted.includes(item.id))
   const list = (items: readonly { label: string }[]): string => (items.length === 0 ? 'なし' : items.map((item) => item.label).join('、'))
@@ -25,7 +25,14 @@ export function systemPrompt(granted: readonly Capability[], today: string): str
 - できること: ${list(allowed)}
 - できないこと: ${list(denied)}
 
-できないことを頼まれたら、チャットの上の盾のボタンから権限を付けられると伝えます。
+${mode === 'chat'
+    ? 'できないことを頼まれたら、チャットの上の盾のボタンから権限を付けられると伝えます。'
+    : `できないことを頼まれたら、その手順の permissions に権限が要ると伝えます。
+
+## いまの動き方
+
+スマートコマンドの手順として動いています。**人は途中で答えられません。** 聞き返さず、頼まれたことを最後までやります。
+最後の返事は結果として人に見せます。できなかったことがあれば、必ずそこに書きます。`}
 
 ## 答え方
 

@@ -2,9 +2,12 @@ import {
   applyPropertyEdit, COMMAND_DIR, commandValues, invalidParams, parseCommand, planCommand, CommandError,
   type Command, type CommandAction, type PropertyInput,
 } from '@loamium/shared'
+import { isAgent } from '@loamium/server/src/agent-scope'
 import { InputError, VaultNotFoundError } from '@loamium/server/src/errors'
 import { checkOptions, optionsOf } from '@loamium/server/src/field-options'
 import type { Context } from 'cordis'
+import { readConfig } from '../agent/store'
+import { runTask } from '../agent/task'
 import { appendJournal } from '../journal/journal'
 import { appendToNote, patchNote } from '../notes/edit'
 import { instantiate } from '../templates/create'
@@ -14,9 +17,6 @@ import type { CommandSummary, RunResponse, StepResult } from './contract'
  * スマートコマンドの実行 (task #26)。定義の読み取りと値の差し込みは shared の `command.ts` にあり、
  * ここは決まった手順を、ほかの機能と同じ入口で上から行うだけ。独自の書き込みは持たない。
  */
-
-/** エージェントの本体が入るまでは動かせない (task #70) */
-const AGENT_PROBLEM = 'AI に任せる手順 (agent-run) はまだ使えません'
 
 async function filesOf(ctx: Context): Promise<{ id: string; path: string }[]> {
   const found = new Map<string, string>()
@@ -29,8 +29,17 @@ async function filesOf(ctx: Context): Promise<{ id: string; path: string }[]> {
   return [...found].map(([id, path]) => ({ id, path }))
 }
 
-const problemOf = (command: Command): string | undefined =>
-  (command.steps.some(({ action }) => action.kind === 'agent-run') ? AGENT_PROBLEM : undefined)
+const usesAgent = (command: Command): boolean => command.steps.some(({ action }) => action.kind === 'agent-run')
+
+/** 定義は正しいのに、いまは実行できない理由 */
+async function problemOf(ctx: Context, command: Command): Promise<string | undefined> {
+  if (!usesAgent(command)) return undefined
+  // 手順に書いた権限は人が実行するためのもの。エージェントが呼ぶと自分より強い権限で動かせて、入れ子にもなる
+  if (isAgent()) return 'AI に任せる手順 (agent-run) があるので、エージェントからは実行できません。人に実行してもらってください'
+  if (!ctx.tools.features().includes('agent')) return 'エージェントの機能が無効です'
+  const { ready, problem } = await readConfig(ctx)
+  return ready ? undefined : problem ?? 'エージェントの接続先が設定されていません (右のパネルの Agent で設定できます)'
+}
 
 /** 壊れているものも、理由をつけて出す (黙って消えると、直し方が分からない) */
 export async function list(ctx: Context): Promise<CommandSummary[]> {
@@ -44,8 +53,8 @@ export async function list(ctx: Context): Promise<CommandSummary[]> {
     try {
       const command = parseCommand(id, content)
       const { name, description, params } = command
-      const problem = problemOf(command)
-      return { id, name, path, params, ...(description === undefined ? {} : { description }), ...(problem === undefined ? {} : { problem }) }
+      const problem = await problemOf(ctx, command)
+      return { id, name, path, params, ...(usesAgent(command) ? { agent: true } : {}), ...(description === undefined ? {} : { description }), ...(problem === undefined ? {} : { problem }) }
     } catch (error: unknown) {
       if (!(error instanceof CommandError)) throw error
       return { id, name: id, path, params: [], problem: error.message }
@@ -89,7 +98,7 @@ const propertyValue = (key: string, value: PropertyInput): NonNullable<Parameter
   return { type: typeof value === 'number' ? 'number' : typeof value === 'boolean' ? 'boolean' : 'text', value }
 }
 
-async function act(ctx: Context, action: CommandAction): Promise<{ path: string }> {
+async function act(ctx: Context, action: CommandAction, signal: AbortSignal): Promise<{ path?: string; message?: string }> {
   const position = 'section' in action && action.section !== undefined ? { section: action.section }
     : 'top' in action && action.top ? { at: 'top' as const } : {}
   switch (action.kind) {
@@ -110,15 +119,21 @@ async function act(ctx: Context, action: CommandAction): Promise<{ path: string 
       return { path }
     }
     case 'note-patch': return { path: await patchNote(ctx, existing(ctx, action.target), action.old, action.new) }
-    case 'agent-run': throw new Error(AGENT_PROBLEM)
+    case 'agent-run': return runTask(ctx, action, signal)
   }
 }
 
-/** 上から順に行い、失敗したらそこで止まる。終わった手順は元に戻さない */
-export async function run(ctx: Context, id: string, given: Readonly<Record<string, string>>): Promise<RunResponse> {
+export interface Prepared {
+  /** AI に任せる手順があり、分単位でかかることがある */
+  slow: boolean
+  /** 上から順に行い、失敗したらそこで止まる。終わった手順は元に戻さない。**投げない** */
+  start: (signal?: AbortSignal) => Promise<RunResponse>
+}
+
+/** 何も書かないうちに、分かっていることを全部確かめる。**受けられないものはここで投げる** */
+export async function prepare(ctx: Context, id: string, given: Readonly<Record<string, string>>): Promise<Prepared> {
   const command = await load(ctx, id)
-  // 途中まで書いてから止まらないように、分かっていることは先に全部確かめる
-  const problem = problemOf(command)
+  const problem = await problemOf(ctx, command)
   if (problem !== undefined) throw new InputError('unsupported_step', problem)
   const now = new Date()
   const values = commandValues(command.params, given, now)
@@ -128,7 +143,13 @@ export async function run(ctx: Context, id: string, given: Readonly<Record<strin
   }
   await checkOptions(ctx, command.params, { vars: values, date: now, now })
   const plan = planCommand(command, values, now)
+  return {
+    slow: plan.some((action) => action?.kind === 'agent-run'),
+    start: (signal = new AbortController().signal) => perform(ctx, command, plan, signal),
+  }
+}
 
+async function perform(ctx: Context, command: Command, plan: readonly (CommandAction | null)[], signal: AbortSignal): Promise<RunResponse> {
   const results: StepResult[] = []
   let open: string | undefined
   let stopped = false
@@ -137,8 +158,9 @@ export async function run(ctx: Context, id: string, given: Readonly<Record<strin
     if (stopped) { results.push({ kind, status: 'waiting' }); continue }
     if (action === null) { results.push({ kind, status: 'skipped' }); continue }
     try {
-      const { path } = await act(ctx, action)
-      results.push({ kind, status: 'done', path })
+      if (signal.aborted) throw new Error('中止しました')
+      const { path, message } = await act(ctx, action, signal)
+      results.push({ kind, status: 'done', ...(path === undefined ? {} : { path }), ...(message === undefined ? {} : { message }) })
       if ('open' in action && action.open) open = path
     } catch (error: unknown) {
       results.push({ kind, status: 'failed', message: error instanceof Error ? error.message : String(error) })

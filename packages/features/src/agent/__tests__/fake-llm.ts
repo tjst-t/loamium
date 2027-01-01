@@ -17,6 +17,8 @@ export class FakeLlm {
   script: (Reply | ((seen: Seen) => Reply))[] = []
   private server: Server | null = null
   private ids = 0
+  /** 黙っている応答を、呼んだ側が切った数 */
+  dropped = 0
 
   async start(): Promise<string> {
     const server = createServer((request, response) => {
@@ -57,7 +59,7 @@ export class FakeLlm {
     }
     if (reply.reasoning !== undefined) send({ reasoning_content: reply.reasoning })
     for (const part of reply.text?.match(/[\s\S]{1,4}/g) ?? []) send({ content: part })
-    if (reply.hang === true) return
+    if (reply.hang === true) { response.on('close', () => { this.dropped += 1 }); return }
     if (reply.tool !== undefined) {
       this.ids += 1
       const { name, args } = reply.tool

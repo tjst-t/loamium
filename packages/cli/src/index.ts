@@ -292,7 +292,9 @@ async function main(argv: string[]): Promise<number> {
         // 1 手順 1 行 (タブ区切り)
         const marks = { done: 'ok', skipped: 'skip', failed: 'fail', waiting: 'wait' }
         for (const item of results) {
-          process.stdout.write(`${[marks[item.status], item.kind, item.path ?? item.message ?? ''].join('\t').trimEnd()}\n`)
+          process.stdout.write(`${[marks[item.status], item.kind, item.path ?? (item.status === 'done' ? '' : item.message ?? '')].join('\t').trimEnd()}\n`)
+          // AI の返事。何行にもなるので、次の行から出す
+          if (item.status === 'done' && item.message !== undefined) process.stdout.write(`${item.message}\n`)
         }
         if (open !== undefined) process.stdout.write(`open\t${open}\n`)
         return ok ? 0 : 1

@@ -104,3 +104,20 @@ steps:
       .toEqual([{ kind: 'journal-append', content: '09:30', date: '2027-01-06', section: 'メモ', top: false, open: false }])
   })
 })
+
+describe('agent-run', () => {
+  const action = (extra: string): unknown => parseCommand('a', `steps: [{ kind: agent-run, prompt: x${extra} }]`).steps[0]?.action
+
+  it('権限を書かなければ読み取りだけ。上限にも既定がある', () => {
+    expect(action('')).toEqual({ kind: 'agent-run', prompt: 'x', permissions: ['read'], maxTurns: 20, timeoutSec: 120 })
+    expect(action(', permissions: notes-rw, maxTurns: 5, timeoutSec: 600')).toMatchObject({
+      permissions: ['read', 'journal_append', 'note_create', 'note_edit'], maxTurns: 5, timeoutSec: 600,
+    })
+    // 旧版の定義にある、まだ無い権限は捨てる
+    expect(action(', permissions: [read, web]')).toMatchObject({ permissions: ['read'] })
+  })
+
+  it.each([', permissions: everything', ', maxTurns: 51', ', timeoutSec: 5', ', timeoutSec: 1.5'])('書き間違いは断る:%s', (extra) => {
+    expect(() => action(extra)).toThrow(CommandError)
+  })
+})

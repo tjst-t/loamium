@@ -1,4 +1,5 @@
 import { parse as parseYaml } from 'yaml'
+import { parseGrants, type Capability } from './capability'
 import { isRecord, missingFields, readField, textOf, type FieldSpec } from './field'
 import { formatJournalDate, resolveJournalDate } from './journal'
 import { requiredNames, resolveTarget, resolveTemplate, type TemplateScope } from './template'
@@ -27,7 +28,14 @@ type Action =
   | { kind: 'template-instantiate'; template: string; vars: Record<string, string>; open: boolean }
   | { kind: 'prop-set'; target: string; set: Record<string, PropertyInput>; unset: string[] }
   | { kind: 'note-patch'; target: string; old: string; new: string }
-  | { kind: 'agent-run'; prompt: string }
+  | {
+    kind: 'agent-run'; prompt: string
+    /** AI に許す操作。**書かなければ読み取りだけ** (エージェントの既定の権限は引き継がない) */
+    permissions: Capability[]
+    /** モデルを呼ぶ回数の上限 */
+    maxTurns: number
+    timeoutSec: number
+  }
 
 export type CommandAction = Action
 export type CommandStepKind = Action['kind']
@@ -92,6 +100,19 @@ class StepReader {
     return text
   }
 
+  /** 整数。書かなければ `initial` */
+  count(key: string, initial: number, min: number, max: number): number {
+    const value = this.raw[key] ?? initial
+    if (typeof value === 'number' && Number.isInteger(value) && value >= min && value <= max) return value
+    throw new CommandError(`${this.at}の ${key} は ${String(min)}〜${String(max)} の整数で書いてください`)
+  }
+
+  grants(key: string): Capability[] {
+    const grants = parseGrants(this.raw[key] ?? undefined)
+    if (grants === null) throw new CommandError(`${this.at}の ${key} は read-only / notes-rw / full か、権限の名前の一覧で書いてください`)
+    return grants
+  }
+
   flag(key: string): boolean {
     return this.raw[key] === true
   }
@@ -148,7 +169,11 @@ function toAction(kind: unknown, read: StepReader, at: string): Action {
     case 'template-instantiate': return { kind, template: read.filled('template'), vars: read.record('vars', textOf), open }
     case 'prop-set': return { kind, target: read.filled('target'), set: read.record('set', propertyOf), unset: read.names('unset') }
     case 'note-patch': return { kind, target: read.filled('target'), old: read.filled('old'), new: read.text('new') }
-    case 'agent-run': return { kind, prompt: read.filled('prompt') }
+    case 'agent-run':
+      return {
+        kind, prompt: read.filled('prompt'), permissions: read.grants('permissions'),
+        maxTurns: read.count('maxTurns', 20, 1, 50), timeoutSec: read.count('timeoutSec', 120, 10, 600),
+      }
     default: throw new CommandError(`${at}の kind が違います: ${String(kind)}`)
   }
 }

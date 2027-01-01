@@ -16,7 +16,7 @@ let ctx: Context
 const call = (path: string, init?: RequestInit): Promise<Response> =>
   ctx.http.fetch(new Request(`http://test${path}`, init)) as Promise<Response>
 const post = async (path: string, body: unknown): Promise<{ status: number; body: unknown }> => {
-  const response = await call(path, { method: 'POST', body: JSON.stringify(body) })
+  const response = await call(path, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
   return { status: response.status, body: await response.json() }
 }
 const run = (id: string, params: Record<string, unknown> = {}): ReturnType<typeof post> => post('/api/commands/run', { id, params })
@@ -43,7 +43,7 @@ describe('REST: commands', () => {
     expect(commands.map((item) => item.id).sort()).toEqual(['broken', 'log-memo', 'meeting-summary', 'todo-add'])
     const problem = (id: string): string | undefined => commands.find((item) => item.id === id)?.problem
     expect(problem('broken')).toContain('kind が違います')
-    expect(problem('meeting-summary')).toContain('agent-run')
+    expect(problem('meeting-summary')).toContain('接続先が設定されていません')
     expect(problem('todo-add')).toBeUndefined()
   })
 
@@ -107,8 +107,10 @@ steps:
     await expect(file('一.md')).rejects.toThrow()
   })
 
-  it('agent-run を含むものは、何も書かずに断る', async () => {
-    expect(await run('meeting-summary', { source: 'projects/alpha' })).toMatchObject({ status: 400, body: { error: 'unsupported_step' } })
+  it('JSON と名乗らない要求は断る (ほかのサイトのページから送れてしまう)', async () => {
+    const res = await call('/api/commands/run', { method: 'POST', body: '{"id":"log-memo","params":{"text":"x"}}' })
+    expect(res.status).toBe(400)
+    await expect(file(today())).rejects.toThrow()
   })
 
   it('id に .. を書いても、ほかのファイルは読めない', async () => {

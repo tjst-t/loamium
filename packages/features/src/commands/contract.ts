@@ -11,6 +11,8 @@ export interface CommandSummary {
   params: CommandParam[]
   /** 実行できない理由 (書き間違い・まだ無い機能を使っている)。無ければ実行できる */
   problem?: string
+  /** AI に任せる手順がある。時間がかかるので、画面は待たせずに進める */
+  agent?: true
 }
 export interface CommandListResponse { commands: CommandSummary[] }
 
@@ -20,6 +22,7 @@ export interface StepResult {
   /** skipped = 条件に合わなかった / failed = ここで止まった / waiting = 止まったので行っていない */
   status: 'done' | 'skipped' | 'failed' | 'waiting'
   path?: string
+  /** 失敗した理由。`agent-run` が終わったときは AI の返事 (Markdown) */
   message?: string
 }
 export interface RunResponse {

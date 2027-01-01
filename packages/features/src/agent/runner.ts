@@ -82,7 +82,7 @@ const textIn = (content: Message['content']): string => (typeof content === 'str
 const failureOf = (text: string): string => (/^Tool \S+ not found$/.test(text) ? '権限が無いか、存在しないツールです' : text)
 
 /** 接続先のエラーに、どこを直せばよいかを添える。元の文は残す */
-function errorOf(message: string | undefined): string {
+export function errorOf(message: string | undefined): string {
   if (message === undefined || message === '') return '応答を受け取れませんでした'
   const status = /^(\d{3})\b/.exec(message)?.[1]
   const hint = /connection error|fetch failed|unable to connect|ECONNREFUSED/i.test(message) ? '接続先につながりません。URL と、LLM のサーバーが動いているかを確かめてください'
@@ -133,6 +133,27 @@ export function viewMessages(messages: readonly Message[], running: boolean): Ch
   const results = new Map(messages.flatMap((item) => (item.role === 'toolResult' ? [[item.toolCallId, item] as const] : [])))
   return messages.flatMap((item): ChatMessage[] => (item.role === 'user' ? [{ role: 'user', text: userText(item) }]
     : item.role === 'assistant' ? [assistantView(item, results, running)] : []))
+}
+
+/** 対話 (`AgentRunner`) とスマートコマンド (`task.ts`) で同じものを使う */
+export function createAgent(
+  ctx: Context, connection: Connection, granted: readonly Capability[], prompt: string, messages: Message[] = [],
+): Agent {
+  return new Agent({
+    initialState: {
+      systemPrompt: prompt,
+      model: modelOf(connection),
+      tools: ctx.tools.list(granted).map((tool) => loopTool(ctx, tool, granted)),
+      messages,
+    },
+    streamFn: stream,
+    getApiKey: () => connection.apiKey,
+    // 接続先に、使っているアプリの名前を知らせない
+    identity: { attribution: null },
+    // 同じノートへの書き込みの順番を、頼まれた順に保つ
+    toolExecution: 'sequential',
+    transformContext: (items) => Promise.resolve(trimResults(items)),
+  })
 }
 
 /**
@@ -196,7 +217,7 @@ export class AgentRunner {
       }
       delete session.notice
       if (session.messages.length === 0) session.title = request.text.replace(/\s+/g, ' ').trim().slice(0, 60)
-      const agent = this.build(connection, session)
+      const agent = createAgent(this.ctx, connection, session.permissions, systemPrompt(session.permissions, resolveJournalDate(undefined)), session.messages)
       entry.agent = agent
       const note = request.currentPath === undefined ? [] : [{
         type: 'text' as const, text: `(いま開いているノート: ${normalizeVaultPath(request.currentPath)})\n\n`,
@@ -216,25 +237,6 @@ export class AgentRunner {
       entry.finish()
       throw error
     }
-  }
-
-  private build(connection: Connection, session: Session): Agent {
-    const granted = session.permissions
-    return new Agent({
-      initialState: {
-        systemPrompt: systemPrompt(granted, resolveJournalDate(undefined)),
-        model: modelOf(connection),
-        tools: this.ctx.tools.list(granted).map((tool) => loopTool(this.ctx, tool, granted)),
-        messages: session.messages,
-      },
-      streamFn: stream,
-      getApiKey: () => connection.apiKey,
-      // 接続先に、使っているアプリの名前を知らせない
-      identity: { attribution: null },
-      // 同じノートへの書き込みの順番を、頼まれた順に保つ
-      toolExecution: 'sequential',
-      transformContext: (messages) => Promise.resolve(trimResults(messages)),
-    })
   }
 
   private async run(

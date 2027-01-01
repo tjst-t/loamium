@@ -174,7 +174,7 @@ export const api = {
     return ((await (await request('/api/commands')).json()) as { commands: CommandDto[] }).commands
   },
   async runCommand(id: string, params: Record<string, string>): Promise<CommandRunDto> {
-    const r = await request('/api/commands/run', { method: 'POST', body: JSON.stringify({ id, params }) })
+    const r = await request('/api/commands/run', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, params }) })
     return (await r.json()) as CommandRunDto
   },
   async commandOptions(id: string, param: string, params: Record<string, string>): Promise<{ options: string[]; truncated: boolean }> {
