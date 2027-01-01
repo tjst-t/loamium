@@ -737,13 +737,13 @@
         "id": "58",
         "title": "既存 vault の引き継ぎと設定の置き場所の統一 (system/)",
         "description": "main で使っていた vault をそのまま開いて、スマートフォルダ・テンプレート・コマンド・設定が使える。",
-        "details": "main は ADR-0010 に従い system/smart-folders/ ・system/commands/ ・system/templates/ ・system/settings.yaml が正本。rebuild はタスク語彙だけ system/settings.yaml で、スマートフォルダは smart-folders/ を見るため、main の vault のスマートフォルダが 1 件も出ない。YAML の形 (id / name / icon / query / order) は互換。置き場所を system/ に揃え、rebuild で既に作った smart-folders/ も読める (または移す) ようにする。.loamium/smart-folders.json の pin と .loamium/property-types.json は #59 / #60 で読む。main のさらに前の旧形式からの移行 (migrate.ts) は持ち込まない。#23 / #26 の置き場所を決める前にやる。",
+        "details": "main は ADR-0010 に従い system/smart-folders/ ・system/commands/ ・system/templates/ ・system/settings.yaml が正本。rebuild はタスク語彙だけ system/settings.yaml で、スマートフォルダは smart-folders/ を見るため、main の vault のスマートフォルダが 1 件も出ない。YAML の形 (id / name / icon / query / order) は互換。置き場所を system/ に揃え、rebuild で既に作った smart-folders/ も読める (または移す) ようにする。.loamium/smart-folders.json の pin と .loamium/property-types.json は #59 / #60 で読む。main のさらに前の旧形式からの移行 (migrate.ts) は持ち込まない。#23 / #26 の置き場所を決める前にやる。 【2027-01-01 完了】(1) スマートフォルダの正本を system/smart-folders/ に。YAML の表示名は旧版が `title` で、上の「name で互換」は誤りだった。title / name の両方を読み、書くのは title。id はファイル名。保存は YAML を部分的に直すので icon・order・コメント・未知のキーが残る。直下の smart-folders/ は読むだけで、直したときに移す (起動時に勝手に動かさない)。(2) ジャーナルも旧版と同じ journals/YYYY/MM/ に変更。直下にある日はそちらを使う。(3) テンプレートとコマンドは system/templates/・system/commands/ だけを見る (#23 / #26)。旧版の journal テンプレートの適用は #23。",
         "testStrategy": "main が作った system/ 入りの vault を開き、スマートフォルダが並び順どおりに出る。書き戻しても main 形式のまま。",
         "priority": "high",
         "dependencies": [],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2027-01-01T07:30:00.000Z"
       },
       {
         "id": "59",

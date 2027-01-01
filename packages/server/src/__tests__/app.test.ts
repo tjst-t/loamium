@@ -4,6 +4,7 @@ import { mkdtemp, rm, writeFile, readFile, mkdir } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Context } from 'cordis'
+import { journalPath } from '@loamium/shared'
 import { createApp } from '../app'
 
 let root: string
@@ -190,7 +191,7 @@ describe('REST: 部分編集 (task #55)', () => {
   it('新しい日のジャーナルへの同時の追記がどれも残る', async () => {
     await Promise.all([1, 2, 3].map((n) =>
       post('/api/journal/append', { text: `- ${n}`, date: '2026-02-01' })))
-    expect(await readFile(join(root, 'journals/2026-02-01.md'), 'utf8')).toBe('# 2026-02-01\n\n- 1\n- 2\n- 3\n')
+    expect(await readFile(join(root, 'journals/2026/02/2026-02-01.md'), 'utf8')).toBe('# 2026-02-01\n\n- 1\n- 2\n- 3\n')
   })
 
   it('同じ名前の同時アップロードが上書きし合わない', async () => {
@@ -361,7 +362,7 @@ describe('REST: journal', () => {
     const body = (await (await call('/api/journal')).json()) as
       { date: string; path: string; content: string; created: boolean }
     expect(body.date).toBe(today())
-    expect(body.path).toBe(`journals/${today()}.md`)
+    expect(body.path).toBe(journalPath(today()))
     expect(body.created).toBe(true)
     expect(body.content).toBe(`# ${today()}\n`)
     expect(await readFile(join(root, body.path), 'utf8')).toBe(`# ${today()}\n`)
@@ -369,10 +370,21 @@ describe('REST: journal', () => {
 
   it('二度目は作り直さない (created=false)', async () => {
     await call('/api/journal')
-    await call(`/api/notes/${encodeURI(`journals/${today()}.md`)}`, { method: 'POST', body: '# 書いた\n' })
+    await call(`/api/notes/${encodeURI(journalPath(today()))}`, { method: 'POST', body: '# 書いた\n' })
     const body = (await (await call('/api/journal')).json()) as { created: boolean; content: string }
     expect(body.created).toBe(false)
     expect(body.content).toBe('# 書いた\n')
+  })
+
+  it('journals/ の直下にもうあれば、それを使う (同じ日を 2 つ作らない)', async () => {
+    await mkdir(join(root, 'journals'))
+    await writeFile(join(root, 'journals/2026-03-04.md'), '# 前からある\n')
+    const body = (await (await call('/api/journal?date=2026-03-04')).json()) as { path: string; created: boolean }
+    expect(body).toMatchObject({ path: 'journals/2026-03-04.md', created: false })
+    await call('/api/journal/append', { method: 'POST', body: JSON.stringify({ text: '足す', date: '2026-03-04' }) })
+    expect(await readFile(join(root, 'journals/2026-03-04.md'), 'utf8')).toBe('# 前からある\n\n足す\n')
+    const read = await ctx.tools.invoke('journal_read', { date: '2026-03-04' }, ['read'])
+    expect(read).toMatchObject({ exists: true, path: 'journals/2026-03-04.md' })
   })
 
   it('date で相対指定できる', async () => {
@@ -393,7 +405,7 @@ describe('REST: journal', () => {
     await call('/api/journal')
     await call('/api/journal/append', { method: 'POST', body: JSON.stringify({ text: '- 1 件目' }) })
     await call('/api/journal/append', { method: 'POST', body: JSON.stringify({ text: '- 2 件目' }) })
-    expect(await readFile(join(root, `journals/${today()}.md`), 'utf8'))
+    expect(await readFile(join(root, journalPath(today())), 'utf8'))
       .toBe(`# ${today()}\n\n- 1 件目\n- 2 件目\n`)
   })
 
@@ -404,7 +416,7 @@ describe('REST: journal', () => {
     await append('- a', 'Todo')
     await append('- x', 'Log')
     await append('- b', 'Todo')
-    expect(await readFile(join(root, 'journals/2026-01-05.md'), 'utf8'))
+    expect(await readFile(join(root, 'journals/2026/01/2026-01-05.md'), 'utf8'))
       .toBe('# 2026-01-05\n\n## Todo\n\n- a\n- b\n\n## Log\n\n- x\n')
   })
 
@@ -412,7 +424,7 @@ describe('REST: journal', () => {
     await call('/api/journal/append', {
       method: 'POST', body: JSON.stringify({ text: '- メモ', date: '2026-01-05' }),
     })
-    expect(await readFile(join(root, 'journals/2026-01-05.md'), 'utf8'))
+    expect(await readFile(join(root, 'journals/2026/01/2026-01-05.md'), 'utf8'))
       .toBe('# 2026-01-05\n\n- メモ\n')
   })
 

@@ -1,14 +1,11 @@
 import type { TreeNode } from '@loamium/ui/src/api'
 
-/**
- * 設定を置くフォルダ。`system/` が本来の置き場所 (ADR-0010) で、
- * 直下の 3 つは置き場所を揃えるまで (#58) のもの。
- */
-const SETTINGS_FOLDERS = new Set(['system', 'templates', 'smart-folders', 'commands'])
+/** 設定 (スマートフォルダ・テンプレート・コマンド) を置くフォルダ (ADR-0010) */
+const SYSTEM_FOLDER = 'system'
 
 const isShown = (node: TreeNode): boolean => {
   if (node.type !== 'folder') return node.type === 'note'
-  if (SETTINGS_FOLDERS.has(node.path)) return false
+  if (node.path === SYSTEM_FOLDER) return false
   // 空のフォルダは出す (作った直後に消えたように見せない)。添付しか無いフォルダは出さない
   const children = node.children ?? []
   return children.length === 0 || children.some(isShown)

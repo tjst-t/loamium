@@ -2,7 +2,7 @@
 import { describe, it, expect } from 'vitest'
 import {
   formatJournalDate, parseJournalDate, resolveJournalDate, shiftDays,
-  journalPath, journalInitialContent, JournalDateError,
+  journalPath, flatJournalPath, journalDateOf, journalInitialContent, JournalDateError,
 } from '../journal'
 
 // 固定の「今」。ローカル時刻の 0:30 — UTC 換算だと前日になる時刻をあえて選ぶ
@@ -48,12 +48,16 @@ describe('ジャーナルの日付解決', () => {
 })
 
 describe('ジャーナルのパスと初期内容', () => {
-  it('既定は journals/YYYY-MM-DD.md', () => {
-    expect(journalPath('2026-08-22')).toBe('journals/2026-08-22.md')
+  it('年と月のフォルダに分ける (旧版と同じ)', () => {
+    expect(journalPath('2026-08-22')).toBe('journals/2026/08/2026-08-22.md')
   })
 
-  it('フォルダを差し替えられる', () => {
-    expect(journalPath('2026-08-22', '日誌')).toBe('日誌/2026-08-22.md')
+  it('どちらの置き場所からも日付を取り出せる。よその日付ファイルは違う', () => {
+    expect(journalDateOf(journalPath('2026-08-22'))).toBe('2026-08-22')
+    expect(journalDateOf(flatJournalPath('2026-08-22'))).toBe('2026-08-22')
+    for (const path of ['議事録/2026-08-22.md', 'journals/2026/07/2026-08-22.md', 'journals/メモ.md']) {
+      expect(journalDateOf(path)).toBeNull()
+    }
   })
 
   it('初期内容は日付の見出しだけ (独自記法を書き込まない)', () => {

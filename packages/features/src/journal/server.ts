@@ -1,6 +1,13 @@
-import { insertMarkdown, journalInitialContent, journalPath, resolveJournalDate } from '@loamium/shared'
+import { flatJournalPath, insertMarkdown, journalInitialContent, journalPath, resolveJournalDate } from '@loamium/shared'
 import { defineFeature } from '@loamium/server/src/feature'
 import type { Context } from 'cordis'
+
+/** その日のファイル。年月フォルダに無く、直下にあるならそちら (同じ日を 2 つ作らない) */
+async function locate(ctx: Context, date: string): Promise<string> {
+  const path = journalPath(date)
+  const flat = flatJournalPath(date)
+  return !(await ctx.vault.exists(path)) && await ctx.vault.exists(flat) ? flat : path
+}
 
 /**
  * ジャーナルを取得する。**無ければその場で作る (遅延生成)。**
@@ -10,7 +17,7 @@ async function openJournal(
   ctx: Context, date: string, edit: (content: string) => string = (content) => content,
 ): Promise<{ date: string; path: string; content: string; created: boolean }> {
   const { path, content, created } =
-    await ctx.vault.update(journalPath(date), edit, { initial: journalInitialContent(date) })
+    await ctx.vault.update(await locate(ctx, date), edit, { initial: journalInitialContent(date) })
   return { date, path, content, created }
 }
 
@@ -24,7 +31,7 @@ async function appendJournal(
 }
 
 /**
- * デイリージャーナル。`journals/YYYY-MM-DD.md` が正本で、独自の索引は持たない。
+ * デイリージャーナル。`journals/YYYY/MM/YYYY-MM-DD.md` が正本で、独自の索引は持たない。
  * REST と CLI (`loamium journal` / `journal-append`) が 1:1 で対応する。
  */
 export const journalFeature = defineFeature({
@@ -50,7 +57,7 @@ export const journalFeature = defineFeature({
       parameters: { date: { type: 'string', description: '日付。省略時は今日' } },
       run: async (ctx, args) => {
         const date = resolveJournalDate(args['date'] === undefined ? undefined : String(args['date']))
-        const path = journalPath(date)
+        const path = await locate(ctx, date)
         const exists = await ctx.vault.exists(path)
         return { date, path, exists, content: exists ? await ctx.vault.read(path) : '' }
       },
@@ -77,8 +84,9 @@ export const journalFeature = defineFeature({
       name: 'journal',
       body: `# デイリージャーナル
 
-1 日 1 ファイルの作業ログです。実体は \`journals/YYYY-MM-DD.md\` という
+1 日 1 ファイルの作業ログです。実体は \`journals/YYYY/MM/YYYY-MM-DD.md\` という
 **ただの Markdown ファイル**で、専用のデータベースはありません。
+\`journals/\` の直下にその日のファイルがあれば、そちらを使います。
 
 - \`journal_read\` — 読む (存在しない日は作らず空を返す)
 - \`journal_append\` — 末尾に追記する (無ければ作る)。\`section\` でその見出しの下に足す

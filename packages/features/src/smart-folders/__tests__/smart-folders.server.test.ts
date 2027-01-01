@@ -21,11 +21,11 @@ const post = (body: unknown): Promise<Response> => call('/api/smart-folders', {
 
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'loamium-sf-'))
-  await mkdir(join(root, 'smart-folders'), { recursive: true })
-  await writeFile(join(root, 'smart-folders/todos.yaml'),
-    'id: todos\nname: 未完了TODO\nquery: LIST WHERE file.open_tasks\norder: 2\n')
-  await writeFile(join(root, 'smart-folders/recent.yaml'),
-    'id: recent\nname: 最近\nquery: LIST SORT file.mtime DESC LIMIT 5\norder: 1\n')
+  await mkdir(join(root, 'system/smart-folders'), { recursive: true })
+  await writeFile(join(root, 'system/smart-folders/todos.yaml'),
+    'title: 未完了TODO\nquery: LIST WHERE file.open_tasks\norder: 2\n')
+  await writeFile(join(root, 'system/smart-folders/recent.yaml'),
+    'title: 最近\nquery: LIST SORT file.mtime DESC LIMIT 5\norder: 1\n')
   await writeFile(join(root, 'a.md'), '# a\n\n- [ ] やること\n')
   await writeFile(join(root, 'b.md'), '# b\n')
   ctx = await createApp({ vaultRoot: root, port: 0, hostname: '127.0.0.1', logLevel: 0 })
@@ -55,8 +55,8 @@ describe('REST: smart-folders', () => {
     const created = (await (await post({ name: '本棚', query: 'LIST FROM #book' })).json()) as SmartFolder
     expect(created.id).toBe('本棚')
     // `#` で始まる値は YAML のコメントに読まれないよう引用される
-    expect(await readFile(join(root, 'smart-folders/本棚.yaml'), 'utf8'))
-      .toBe('id: 本棚\nname: 本棚\nquery: "LIST FROM #book"\n')
+    expect(await readFile(join(root, 'system/smart-folders/本棚.yaml'), 'utf8'))
+      .toBe('title: 本棚\nquery: "LIST FROM #book"\n')
   })
 
   it('壊れたクエリは保存しない (あとで「なぜか 0 件」にしない)', async () => {
@@ -72,6 +72,56 @@ describe('REST: smart-folders', () => {
     const body = (await (await call('/api/smart-folders')).json()) as { folders: SmartFolder[] }
     expect(body.folders.map((f) => f.id)).toEqual(['recent'])
     expect((await call('/api/notes/a.md')).status).toBe(200)
+  })
+})
+
+describe('旧版の vault と、前の置き場所', () => {
+  const put = async (path: string, text: string): Promise<void> => {
+    await mkdir(join(root, path, '..'), { recursive: true })
+    await writeFile(join(root, path), text)
+  }
+  const list = async (): Promise<SmartFolder[]> =>
+    ((await (await call('/api/smart-folders')).json()) as { folders: SmartFolder[] }).folders
+  const todos = (): Promise<string> => readFile(join(root, 'system/smart-folders/todos.yaml'), 'utf8')
+
+  it('名前とクエリだけ直しても、アイコン・並び順・コメント・知らないキーは残る', async () => {
+    await put('system/smart-folders/todos.yaml',
+      '# 手で書いた\ntitle: 未完了\nicon: flame\nquery: LIST\norder: 2\nextra: 1\n')
+    const saved = (await (await post({ id: 'todos', name: 'やること', query: 'TASK' })).json()) as SmartFolder
+    expect(saved).toEqual({ id: 'todos', name: 'やること', query: 'TASK', icon: 'flame', order: 2 })
+    expect(await todos()).toBe('# 手で書いた\ntitle: やること\nicon: flame\nquery: TASK\norder: 2\nextra: 1\n')
+  })
+
+  it('順番の無いものは最後に、同じ順番ならファイル名順に並ぶ', async () => {
+    await put('system/smart-folders/b.yaml', 'query: LIST\n')
+    await put('system/smart-folders/a.yaml', 'title: ん\nquery: LIST\n')
+    await put('system/smart-folders/z.yaml', 'query: LIST\norder: 500\n')
+    expect((await list()).map((f) => f.id)).toEqual(['recent', 'todos', 'z', 'a', 'b'])
+  })
+
+  it('id はファイル名で決まり、点の入った名前でも別のファイルを作らない', async () => {
+    await put('system/smart-folders/v1.2.yml', 'id: ちがう\ntitle: x\nquery: LIST\n')
+    expect((await list()).map((f) => f.id)).toContain('v1.2')
+    await post({ id: 'v1.2', name: 'y', query: 'LIST' })
+    expect(await list()).toHaveLength(3)
+    expect(await readFile(join(root, 'system/smart-folders/v1.2.yml'), 'utf8')).toContain('title: y')
+  })
+
+  it('前の置き場所のものも出て、直すと system/ へ移る', async () => {
+    await put('smart-folders/old.yaml', 'id: old\nname: 前の\nicon: star\nquery: LIST\norder: 9\n')
+    expect((await list()).at(-1)).toMatchObject({ id: 'old', name: '前の' })
+    await post({ id: 'old', name: '新しい', query: 'LIST' })
+    expect(await readFile(join(root, 'system/smart-folders/old.yaml'), 'utf8'))
+      .toBe('icon: star\nquery: LIST\norder: 9\ntitle: 新しい\n')
+    expect((await call('/api/files/smart-folders/old.yaml')).status).toBe(404)
+  })
+
+  it('両方にあれば system/ を出し、消すときは両方消す', async () => {
+    await put('smart-folders/todos.yaml', 'name: 隠れている\nquery: LIST\n')
+    expect((await list()).find((f) => f.id === 'todos')?.name).toBe('未完了TODO')
+    await call('/api/smart-folders/todos', { method: 'DELETE' })
+    expect((await list()).map((f) => f.id)).toEqual(['recent'])
+    expect((await call('/api/smart-folders/todos', { method: 'DELETE' })).status).toBe(404)
   })
 })
 

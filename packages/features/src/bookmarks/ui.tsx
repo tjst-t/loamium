@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, type JSX } from 'react'
 import { ChevronDown, ChevronRight, FileText, Star } from 'lucide-react'
-import { apiJson } from '@loamium/ui/src/api'
+import { apiJson, type TreeNode } from '@loamium/ui/src/api'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { useVaultRevision } from '@loamium/ui/src/vault-events'
 import { applyPropertyEdit, readProperties } from '@loamium/shared'
@@ -75,13 +75,16 @@ function StarButton({ path }: { path: string }): JSX.Element | null {
   )
 }
 
+const hasBookmarksYaml = (nodes: readonly TreeNode[]): boolean => nodes.some((node) =>
+  /^(system\/)?smart-folders\/bookmarks\.ya?ml$/.test(node.path) || hasBookmarksYaml(node.children ?? []))
+
 /** スマートのタブに、フォルダと同じ形で並べる */
 function BookmarkFolder(): JSX.Element | null {
   const { openNote, currentPath, tree } = useShell()
   const list = useBookmarks()
   const [open, setOpen] = useState(false)
   // 同じ中身のスマートフォルダ (サンプルの bookmarks.yaml) があれば、2 つ並べない
-  const hasSmartFolder = tree.some((node) => node.children?.some((child) => child.path === 'smart-folders/bookmarks.yaml'))
+  const hasSmartFolder = hasBookmarksYaml(tree)
   if (list.length === 0 || hasSmartFolder) return null
   return (
     <ul className="tree-list">

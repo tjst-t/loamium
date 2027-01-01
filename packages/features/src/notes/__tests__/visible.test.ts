@@ -12,8 +12,7 @@ const tree = [
   folder('journals', leaf('journals/2027-01-01.md')),
   folder('smart-folders', leaf('smart-folders/todos.yaml')),
   folder('system', folder('system/templates', leaf('system/templates/a.md'))),
-  folder('templates', leaf('templates/議事録.md')),
-  folder('仕事', folder('仕事/assets', leaf('仕事/assets/b.png')), folder('仕事/templates', leaf('仕事/templates/c.md')), leaf('仕事/d.pdf')),
+  folder('仕事', folder('仕事/assets', leaf('仕事/assets/b.png')), folder('仕事/system', leaf('仕事/system/c.md')), leaf('仕事/d.pdf')),
   folder('空'),
   leaf('index.md'),
   leaf('表.csv'),
@@ -27,7 +26,7 @@ describe('ツリーに出すもの', () => {
 
   it('設定フォルダと見なすのは直下だけ。中の添付も隠す', () => {
     const work = visibleNodes(tree, false).find((node) => node.path === '仕事')
-    expect(paths(visibleNodes(work?.children ?? [], false))).toEqual(['仕事/templates'])
+    expect(paths(visibleNodes(work?.children ?? [], false))).toEqual(['仕事/system'])
     // 消すときの件数のために、隠したものも持っている
     expect(work?.children).toHaveLength(3)
   })

@@ -1,5 +1,4 @@
-id: bookmarks
-name: ブックマーク
+title: ブックマーク
 icon: star
 query: LIST WHERE bookmark SORT file.mtime DESC
 order: 4

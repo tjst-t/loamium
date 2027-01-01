@@ -1,5 +1,6 @@
 import { useState, type JSX } from 'react'
 import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react'
+import { journalDateOf } from '@loamium/shared'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 
 const WEEKDAYS = ['日', '月', '火', '水', '木', '金', '土'] as const
@@ -107,14 +108,10 @@ function MonthGrid({ date, onPick, onClose }: {
   )
 }
 
-/** `journals/YYYY-MM-DD.md` から日付を取り出す。ジャーナル以外なら null */
-const journalDateOf = (path: string | null): string | null =>
-  (path === null ? null : /^journals\/(\d{4}-\d{2}-\d{2})\.md$/.exec(path)?.[1] ?? null)
-
 /** デイリージャーナル (task #3)。VISION のジャーナル中心のワークフローの入口 */
 function JournalEntry(): JSX.Element {
   const { currentPath, openJournal } = useShell()
-  const date = journalDateOf(currentPath)
+  const date = currentPath === null ? null : journalDateOf(currentPath)
   return <JournalCard date={date ?? iso(new Date())} active={date !== null} onGo={openJournal} />
 }
 

@@ -60,9 +60,20 @@ export function shiftDays(date: Date, days: number): Date {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate() + days)
 }
 
-/** `YYYY-MM-DD` → vault 相対パス */
-export function journalPath(date: string, folder: string = JOURNAL_FOLDER): string {
-  return `${folder}/${date}.md`
+/** `YYYY-MM-DD` → vault 相対パス。旧版と同じく年と月で分ける (1 つのフォルダに溜めない) */
+export function journalPath(date: string): string {
+  return `${JOURNAL_FOLDER}/${date.slice(0, 4)}/${date.slice(5, 7)}/${date}.md`
+}
+
+/** 年月で分ける前の置き場所。もうファイルがあれば、作り直さずそれを使う */
+export function flatJournalPath(date: string): string {
+  return `${JOURNAL_FOLDER}/${date}.md`
+}
+
+/** ジャーナルのパスから日付を取り出す (どちらの置き場所でも)。ジャーナル以外は null */
+export function journalDateOf(path: string): string | null {
+  const date = /(\d{4}-\d{2}-\d{2})\.md$/.exec(path)?.[1]
+  return date !== undefined && (path === journalPath(date) || path === flatJournalPath(date)) ? date : null
 }
 
 /** 新規ジャーナルの初期内容。テンプレート機能が入るまでの既定 */
