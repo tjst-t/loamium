@@ -28,6 +28,13 @@ export interface AgentConfigRequest {
   permissions?: string | string[]
 }
 
+/** エージェントに見せない場所 (ADR-0018)。書き方は shared の `privacy.ts` */
+export interface AgentPrivacyView {
+  deny: string[]
+  /** 設定のファイルが壊れている。**その間は全部を隠す** */
+  problem?: string
+}
+
 export interface SessionSummary {
   id: string
   title: string
@@ -79,6 +86,7 @@ export type ChatEvent =
 const session = (id: string): string => `/api/agent/sessions/${encodeURIComponent(id)}`
 export const agentApi = {
   config: (): string => '/api/agent/config',
+  privacy: (): string => '/api/agent/privacy',
   sessions: (): string => '/api/agent/sessions',
   session,
   permissions: (id: string): string => `${session(id)}/permissions`,

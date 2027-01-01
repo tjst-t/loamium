@@ -5,7 +5,9 @@ import type { Context as HttpContext } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { AgentConfigRequest, ChatEvent, SendRequest } from './contract'
 import { AgentRunner } from './runner'
-import { createSession, listSessions, readConfig, readSession, removeSession, saveSession, writeConfig } from './store'
+import {
+  createSession, listSessions, privacyOf, readConfig, readSession, removeSession, saveSession, writeConfig, writePrivacy,
+} from './store'
 
 /** 途中のプロキシに、黙っている接続を切らせない (考えている間は何も流れない) */
 const KEEPALIVE_MS = 15_000
@@ -84,6 +86,10 @@ export const agentFeature = defineFeature({
 
     app.get('/api/agent/config', async (c) => c.json(await readConfig(ctx)))
     app.put('/api/agent/config', async (c) => c.json(await writeConfig(ctx, await bodyOf(c) as AgentConfigRequest)))
+
+    /** 見せない場所。次にツールを呼んだときから効く */
+    app.get('/api/agent/privacy', async (c) => c.json(await privacyOf(ctx)))
+    app.put('/api/agent/privacy', async (c) => c.json(await writePrivacy(ctx, (await bodyOf(c))['deny'])))
 
     app.get('/api/agent/sessions', async (c) => c.json({ sessions: await listSessions(ctx) }))
 
@@ -190,6 +196,7 @@ export const agentFeature = defineFeature({
 
 - \`.\` で始まる名前 (\`.loamium\` など) は、読むことも書くこともできません
 - \`system/\` は設定の置き場です。スマートフォルダの定義だけ、専用のツールで変えられます
+- 人が「エージェントに見せない」と決めた場所は、読むことも書くこともできず、一覧や検索にも出ません
 
 **権限が足りないときは、別の方法を探さず、どの権限が要るかを人に伝えてください。** 人はチャットの上の
 盾のボタンで付けられます。エージェントが自分で権限を変える方法はありません。

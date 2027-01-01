@@ -113,6 +113,12 @@ export const api = {
   async setAgentConfig(change: Record<string, unknown>): Promise<AgentConfigDto> {
     return (await request('/api/agent/config', json('PUT', change))).json() as Promise<AgentConfigDto>
   },
+  async agentPrivacy(): Promise<{ deny: string[]; problem?: string }> {
+    return (await request('/api/agent/privacy')).json() as Promise<{ deny: string[]; problem?: string }>
+  },
+  async setAgentPrivacy(deny: readonly string[]): Promise<{ deny: string[]; problem?: string }> {
+    return (await request('/api/agent/privacy', json('PUT', { deny }))).json() as Promise<{ deny: string[]; problem?: string }>
+  },
   async agentSessions(): Promise<Pick<AgentSessionDto, 'id' | 'title' | 'updatedAt'>[]> {
     const r = await request('/api/agent/sessions')
     return ((await r.json()) as { sessions: AgentSessionDto[] }).sessions

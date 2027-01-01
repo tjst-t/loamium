@@ -401,15 +401,15 @@
         "id": "31",
         "title": "エージェントの機密領域 deny リスト",
         "description": "指定したフォルダ/ファイルをエージェントから読み書き不可にする。",
-        "details": "旧実装: ADR-0018 / agent-privacy.ts + 設定 UI。 【2027-01-01 追記】#29 で対話ができ、ノートの中身が外部の LLM に出るようになった。効かせる場所は ctx.tools.invoke の中 (vault の読み取り側)。検索・DQL・バックリンクの抜粋からも漏らさないこと。ADR-0033 の注入対策は、いまは system プロンプトの注意書きと権限だけ。 【2027-01-02 追記】対話もスマートコマンドの agent-run も createAgent → ctx.tools.invoke を通るので、そこに効かせれば両方に効く。",
+        "details": "旧実装: ADR-0018 / agent-privacy.ts + 設定 UI。 【2027-01-01 追記】#29 で対話ができ、ノートの中身が外部の LLM に出るようになった。効かせる場所は ctx.tools.invoke の中 (vault の読み取り側)。検索・DQL・バックリンクの抜粋からも漏らさないこと。ADR-0033 の注入対策は、いまは system プロンプトの注意書きと権限だけ。 【2027-01-02 追記】対話もスマートコマンドの agent-run も createAgent → ctx.tools.invoke を通るので、そこに効かせれば両方に効く。 【2027-01-02 完了】判定は shared/src/privacy.ts、読み込みは server/src/agent-privacy.ts、強制は agent-scope.ts + vault / noteIndex。画面は盾のボタン→「見せない場所」、CLI は agent hide / unhide。読むツールを増やしたら server/src/__tests__/agent-privacy.test.ts の READS に足す (足さないと落ちる)。シンボリックリンク経由の別名は見ていない。",
         "testStrategy": "deny 配下のノートは検索結果にも出ず、読み取りも拒否される。",
         "priority": "medium",
         "dependencies": [
           "30"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-01T13:00:00.000Z"
+        "updatedAt": "2027-01-01T16:10:00.000Z"
       },
       {
         "id": "32",

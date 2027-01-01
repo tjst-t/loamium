@@ -1,4 +1,5 @@
 import { Service, type Context } from 'cordis'
+import { isHidden } from '../agent-scope'
 import { isNotePath } from './vault'
 
 /** インメモリインデックス。使い捨て・ファイルが正。 */
@@ -52,5 +53,6 @@ export class NoteIndexService extends Service {
   }
 
   get size(): number { return this.paths_.size }
-  paths(): string[] { return [...this.paths_] }
+  /** エージェントには、見せない場所を除いて返す */
+  paths(): string[] { return [...this.paths_].filter((path) => !isHidden(path)) }
 }

@@ -50,6 +50,7 @@ beforeEach(async () => {
     const method = init?.method ?? 'GET'
     requests.push({ method, path, body: typeof init?.body === 'string' ? JSON.parse(init.body) : null })
     if (path === '/api/agent/config') return json(config)
+    if (path === '/api/agent/privacy') return json(method === 'PUT' ? JSON.parse(String(init?.body)) : { deny: [] })
     if (path === '/api/agent/sessions' && method === 'POST') {
       const made = detail(`s${String(server.size + 1)}`)
       server.set(made.id, made)
@@ -72,6 +73,33 @@ afterEach(async () => {
   await act(async () => { root.unmount() })
   host.remove()
   vi.unstubAllGlobals()
+})
+
+describe('見せない場所', () => {
+  it('いくつ隠れるかを見せて保存し、開いているノートが当たれば名前を出さない', async () => {
+    const overlay = document.createElement('div')
+    document.body.append(overlay)
+    const second = createRoot(overlay)
+    await act(async () => { second.render(<ShellProvider value={shell}>{feature.overlay?.()}</ShellProvider>) })
+    expect(host.querySelector('.agent-context')?.textContent).toBe('メモ')
+    await press('権限 (1 / 10)')
+    await act(async () => { [...host.querySelectorAll('button')].find((item) => item.textContent === '見せない場所')?.click() })
+    const box = document.querySelector<HTMLTextAreaElement>('.dialog textarea')
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, 'value')?.set?.call(box, '仕事\nメモ\nない')
+      box?.dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    const status = document.querySelector('.dialog [role=status]')?.textContent
+    expect(status).toContain('1 件が隠れます')
+    expect(status).toContain('ない')
+    await act(async () => { document.querySelector<HTMLButtonElement>('.dialog [type=submit]')?.click() })
+    await settle()
+    expect(requests.at(-1)).toMatchObject({ method: 'PUT', path: '/api/agent/privacy', body: { deny: ['仕事', 'メモ', 'ない'] } })
+    expect(document.querySelector('.dialog')).toBeNull()
+    expect(host.querySelector('.agent-context')?.textContent).toBe('開いているノートは、見せない設定です')
+    await act(async () => { await chat.hide([]); second.unmount() })
+    overlay.remove()
+  })
 })
 
 describe('送る', () => {

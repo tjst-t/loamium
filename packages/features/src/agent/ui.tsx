@@ -2,9 +2,9 @@ import {
   useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type JSX, type KeyboardEvent, type ReactNode,
 } from 'react'
 import {
-  ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, FileText, LoaderCircle, Pencil, Plug, Plus, ShieldCheck, Sparkles, Square, Trash2, X,
+  ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, EyeOff, FileText, LoaderCircle, Pencil, Plug, Plus, ShieldCheck, Sparkles, Square, Trash2, X,
 } from 'lucide-react'
-import { CAPABILITIES, PRESETS, sortGrants, type Capability } from '@loamium/shared'
+import { CAPABILITIES, PRESETS, privacyMatcher, sortGrants, type Capability } from '@loamium/shared'
 import { ConfirmDialog, Dialog } from '@loamium/ui/src/components/Dialog'
 import { Markdown } from '@loamium/ui/src/components/Markdown'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
@@ -20,7 +20,7 @@ const useChat = (): ChatState => useSyncExternalStore(chat.subscribe, chat.get)
 
 // ---------------------------------------------------------------- 重ねるもの (Dialog は overlay から描く)
 
-type Modal = { kind: 'connection' } | { kind: 'remove'; session: SessionSummary } | null
+type Modal = { kind: 'connection' } | { kind: 'privacy' } | { kind: 'remove'; session: SessionSummary } | null
 let modal: Modal = null
 const modalListeners = new Set<() => void>()
 const showModal = (next: Modal): void => {
@@ -37,6 +37,7 @@ function Overlay(): JSX.Element | null {
   const close = (): void => { showModal(null) }
   if (shown === null) return null
   if (shown.kind === 'connection') return <ConnectionDialog onClose={close} />
+  if (shown.kind === 'privacy') return <PrivacyDialog onClose={close} />
   return (
     <ConfirmDialog
       title="会話を削除"
@@ -122,6 +123,56 @@ function ConnectionDialog({ onClose }: { onClose: () => void }): JSX.Element {
   )
 }
 
+/** 見せない場所の設定。書いている間に、いくつのノートに当てはまるかを出す (書き間違いは、見せてしまってからでは遅い) */
+function PrivacyDialog({ onClose }: { onClose: () => void }): JSX.Element {
+  const { privacy } = useChat()
+  const { notes, currentPath } = useShell()
+  const [text, setText] = useState(privacy.deny.join('\n'))
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+  const lines = text.split('\n').map((line) => line.trim()).filter((line) => line !== '')
+  const found = notes.filter(privacyMatcher(lines))
+  const unused = lines.filter((line) => !notes.some(privacyMatcher([line])))
+
+  const submit = (event: FormEvent): void => {
+    event.preventDefault()
+    if (busy) return
+    setBusy(true)
+    setError(null)
+    chat.hide(lines).then(onClose, (cause: unknown) => {
+      setBusy(false)
+      setError(cause instanceof Error ? cause.message : String(cause))
+    })
+  }
+
+  return (
+    <Dialog title="エージェントに見せない場所" sub="どの権限を付けても、読むことも変えることもできません。一覧や検索にも出ません。" onClose={onClose}>
+      <form onSubmit={submit}>
+        {privacy.problem !== undefined && (
+          <p className="dialog-error" role="alert">設定のファイルが壊れているので、いまは全部を隠しています。保存すると作り直します。({privacy.problem})</p>
+        )}
+        <label className="dialog-field">
+          <span>フォルダかノート (1 行に 1 つ)</span>
+          <textarea rows={5} autoCapitalize="none" spellCheck={false} value={text} placeholder={'日記\n仕事/給与'} onChange={(event) => { setText(event.target.value) }} />
+        </label>
+        {currentPath !== null && !privacyMatcher(lines)(currentPath) && (
+          <button type="button" className="btn" onClick={() => { setText([...lines, currentPath.replace(/\.md$/i, '')].join('\n')) }}>開いているノートを足す</button>
+        )}
+        <p className="dialog-hint" role="status">
+          {lines.length === 0 ? '何も隠していません' : `いまのノート ${String(found.length)} 件が隠れます`}
+          {unused.length > 0 && `。当てはまるノートが無い行: ${unused.join('、')}`}
+        </p>
+        <p className="dialog-hint">フォルダは中身ごと隠れます。* も使えます (例: **/*.secret.md)。すでに会話で読んだ中身は、その会話に残っています</p>
+        {error !== null && <p className="dialog-error" role="alert">{error}</p>}
+        <div className="dialog-actions">
+          <button type="button" className="btn" onClick={onClose}>キャンセル</button>
+          <button type="submit" className="btn is-primary" disabled={busy}>保存</button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
 // ---------------------------------------------------------------- 上のバー
 
 const titleOf = (session: { title: string }): string => (session.title === '' ? '新しい会話' : session.title)
@@ -193,7 +244,7 @@ const same = (a: readonly Capability[], b: readonly Capability[]): boolean =>
   sortGrants(a).join() === sortGrants(b).join()
 
 function Permissions({ granted, locked, onClose }: { granted: readonly Capability[]; locked: boolean; onClose: () => void }): JSX.Element {
-  const { config } = useChat()
+  const { config, privacy } = useChat()
   const change = (next: readonly Capability[]): void => { void chat.setPermissions(sortGrants(next)) }
   const isDefault = config !== null && same(config.permissions, granted)
   return (
@@ -227,6 +278,9 @@ function Permissions({ granted, locked, onClose }: { granted: readonly Capabilit
         onClick={() => { chat.configure({ permissions: [...granted] }).catch(() => { /* つながらないだけ。ボタンは押せるまま残る */ }) }}
       >
         {isDefault ? '新しい会話の既定です' : '新しい会話の既定にする'}
+      </button>
+      <button type="button" className="btn" onClick={() => { onClose(); showModal({ kind: 'privacy' }) }}>
+        見せない場所{privacy.problem !== undefined ? ' (要確認)' : privacy.deny.length > 0 ? ` (${String(privacy.deny.length)})` : ''}
       </button>
     </Popover>
   )
@@ -369,11 +423,12 @@ function Messages(): JSX.Element {
 const isTouch = (): boolean => window.matchMedia('(pointer: coarse)').matches
 
 function Composer(): JSX.Element {
-  const { draft, editing, attach, session, sending, config } = useChat()
+  const { draft, editing, attach, session, sending, config, privacy } = useChat()
   const { currentPath } = useShell()
   const input = useRef<HTMLTextAreaElement>(null)
   const running = session?.running === true
   const ready = config?.ready === true
+  const hidden = currentPath !== null && (privacy.problem !== undefined || privacyMatcher(privacy.deny)(currentPath))
   const send = (): void => { void chat.send(currentPath) }
 
   // 書いた行数だけ伸ばす (上限は CSS)
@@ -405,7 +460,8 @@ function Composer(): JSX.Element {
           <button type="button" onClick={chat.cancelEdit}>やめる</button>
         </div>
       )}
-      {currentPath !== null && (
+      {hidden && <p className="agent-context"><EyeOff size={11} /><span>開いているノートは、見せない設定です</span></p>}
+      {currentPath !== null && !hidden && (
         <button
           type="button"
           className="agent-context"

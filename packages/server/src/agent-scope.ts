@@ -9,12 +9,29 @@ import { CapabilityError } from './errors'
  * どのツール (スマートコマンドやテンプレートを含む) から書いても同じ制限が効く。
  * ツールごとに確認を書くと、足し忘れた 1 つが抜け道になる。
  */
-const scope = new AsyncLocalStorage<{ granted: readonly Capability[] }>()
+interface Scope {
+  granted: readonly Capability[]
+  /** 見せない場所か (ADR-0018)。**権限より優先する** */
+  hidden: (path: string) => boolean
+}
+const scope = new AsyncLocalStorage<Scope>()
 
-export const runAsAgent = <T>(granted: readonly Capability[], task: () => Promise<T>): Promise<T> =>
-  scope.run({ granted }, task)
+export const runAsAgent = <T>(granted: readonly Capability[], hidden: Scope['hidden'], task: () => Promise<T>): Promise<T> =>
+  scope.run({ granted, hidden }, task)
 
 export const isAgent = (): boolean => scope.getStore() !== undefined
+
+/** いまの相手に見せない場所か。人の操作 (REST / CLI) ではいつも false */
+export const isHidden = (path: string): boolean => scope.getStore()?.hidden(path) ?? false
+
+/**
+ * 見せない場所も含めて動かす。**結果をエージェントに返すものには使わない。**
+ * 移動に付いてくるリンクの書き換えなど、人のノートを壊さないために全部を見る必要があるところだけ。
+ */
+export function seeingAll<T>(task: () => Promise<T>): Promise<T> {
+  const current = scope.getStore()
+  return current === undefined ? task() : scope.run({ ...current, hidden: () => false }, task)
+}
 
 /** `system/` の中で、その権限があれば書いてよい場所。ほか (コマンドの定義・設定) はエージェントには書かせない */
 const SETTINGS: readonly { dir: string; needs: Capability }[] = [

@@ -110,6 +110,28 @@ describe('接続の設定', () => {
   })
 })
 
+describe('見せない場所 (ADR-0018)', () => {
+  it('REST で変えられ、対話では中身も、開いているノートの名前も送らない', async () => {
+    await configure()
+    await ctx.vault.write('秘密/計画.md', '極秘の本文\n')
+    expect((await call('/api/agent/privacy')).body).toEqual({ deny: [] })
+    expect((await call('/api/agent/privacy', 'PUT', { deny: ['/秘密/', '秘密/**', ''] })).body).toEqual({ deny: ['秘密'] })
+    expect((await call('/api/agent/privacy', 'PUT', { deny: '秘密' })).status).toBe(400)
+    const plain = await ctx.http.fetch(new Request('http://x/api/agent/privacy', { method: 'PUT', body: '{"deny":[]}' }))
+    expect(plain.status).toBe(400)
+
+    llm.script = [
+      { tool: { name: 'search', args: { query: '極秘' } } },
+      { tool: { name: 'list_tree', args: {} } },
+      { text: '見つかりません' },
+    ]
+    await send(await create('full'), 'このノートは?', { currentPath: '秘密/計画.md' })
+    expect(llm.seen).toHaveLength(3)
+    expect(JSON.stringify(llm.seen)).not.toMatch(/計画|極秘の本文/)
+    expect(JSON.stringify(llm.seen)).toContain('見せない設定')
+  })
+})
+
 describe('会話', () => {
   it('道具を使って答え、途中経過と会話が残る', async () => {
     await configure()

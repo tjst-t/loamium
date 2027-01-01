@@ -3,6 +3,7 @@ import type { Api, AssistantMessage, Message, Model } from '@earendil-works/pi-a
 import { streamSimple as anthropic } from '@earendil-works/pi-ai/api/anthropic-messages'
 import { streamSimple as openai } from '@earendil-works/pi-ai/api/openai-completions'
 import { normalizeVaultPath, resolveJournalDate, type Capability } from '@loamium/shared'
+import { loadPrivacy } from '@loamium/server/src/agent-privacy'
 import { InputError, VaultConflictError } from '@loamium/server/src/errors'
 import type { AgentTool } from '@loamium/server/src/feature'
 import type { Context } from 'cordis'
@@ -219,8 +220,11 @@ export class AgentRunner {
       if (session.messages.length === 0) session.title = request.text.replace(/\s+/g, ' ').trim().slice(0, 60)
       const agent = createAgent(this.ctx, connection, session.permissions, systemPrompt(session.permissions, resolveJournalDate(undefined)), session.messages)
       entry.agent = agent
-      const note = request.currentPath === undefined ? [] : [{
-        type: 'text' as const, text: `(いま開いているノート: ${normalizeVaultPath(request.currentPath)})\n\n`,
+      const current = request.currentPath === undefined ? null : normalizeVaultPath(request.currentPath)
+      // 見せない場所なら、名前も送らない
+      const hidden = current !== null && (await loadPrivacy(this.ctx.vault.config.root))(current)
+      const note = current === null ? [] : [{
+        type: 'text' as const, text: `(いま開いているノート: ${hidden ? 'エージェントに見せない設定なので伝えられません' : current})\n\n`,
       }]
       return async (emit) => {
         try {

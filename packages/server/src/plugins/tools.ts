@@ -1,5 +1,6 @@
 import { Service, type Context } from 'cordis'
 import { CAPABILITIES, type Capability } from '@loamium/shared'
+import { loadPrivacy } from '../agent-privacy'
 import { runAsAgent } from '../agent-scope'
 import { CapabilityError } from '../errors'
 import type { AgentTool, HelpTopic } from '../feature'
@@ -9,7 +10,7 @@ import type { AgentTool, HelpTopic } from '../feature'
  * 登録は `defineFeature` 経由でのみ行う (機能とツールが乖離しないようにするため)。
  */
 export class ToolsService extends Service {
-  static readonly inject = []
+  static readonly inject = ['vault']
   private toolMap = new Map<string, AgentTool>()
   /** ツールを登録した機能の文脈。その機能が `inject` したサービスは、ここからしか触れない */
   private owners = new Map<string, Context>()
@@ -59,7 +60,7 @@ export class ToolsService extends Service {
 
   /**
    * 権限を確かめて実行する。**エージェントの実行は必ずここを通す。**
-   * 書ける場所の制限は、実行の間ずっと vault 側で効く (`agent-scope.ts`)
+   * 見せない場所 (ADR-0018) と書ける場所の制限は、実行の間ずっと vault 側で効く (`agent-scope.ts`)
    */
   async invoke(name: string, args: Record<string, unknown>, granted: readonly Capability[]): Promise<unknown> {
     const tool = this.toolMap.get(name)
@@ -70,6 +71,6 @@ export class ToolsService extends Service {
     }
     // 呼んだ側 (`this.ctx`) ではなく、登録した機能の文脈で動かす。どこから呼んでも同じに動く
     const owner = this.owners.get(name) ?? this.ctx
-    return runAsAgent(granted, () => tool.run(owner, args))
+    return runAsAgent(granted, await loadPrivacy(this.ctx.vault.config.root), () => tool.run(owner, args))
   }
 }

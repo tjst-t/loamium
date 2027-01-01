@@ -7,8 +7,8 @@ import {
   VaultPathError,
 } from '@loamium/shared'
 import { resolveVaultPath } from '@loamium/shared/src/vault-path.node'
-import { assertAgentMayWrite, isAgent } from '../agent-scope'
-import { VaultConflictError, VaultNotFoundError } from '../errors'
+import { assertAgentMayWrite, isAgent, isHidden, seeingAll } from '../agent-scope'
+import { CapabilityError, VaultConflictError, VaultNotFoundError } from '../errors'
 import { PathLock } from '../path-lock'
 
 export interface VaultConfig { root: string }
@@ -62,6 +62,7 @@ export class VaultService extends Service {
       for (const e of await readdir(dir, { withFileTypes: true })) {
         if (e.name.startsWith('.')) continue
         const p = join(dir, e.name)
+        if (isHidden(this.toRel(p))) continue
         if (e.isDirectory()) await walk(p)
         else if (isNotePath(this.toRel(p))) out.push(this.toRel(p))
       }
@@ -73,12 +74,15 @@ export class VaultService extends Service {
   /**
    * 受け取ったパスを整える。**`.` で始まる名前は、読むのも書くのも断る。**
    * `.loamium/` にはエージェントの権限と API キーがあり、ノートの API から届くと権限を自分で広げられる
+   *
+   * **エージェントに見せない場所もここで断る** (ADR-0018)。ファイルがあるかどうかは答えない
    */
   private relOf(path: string): string {
     const rel = normalizeVaultPath(path)
     if (rel.split('/').some((name) => name.startsWith('.'))) {
       throw new VaultPathError(`「.」で始まる名前は使えません: ${path}`)
     }
+    if (isHidden(rel)) throw new CapabilityError(`エージェントに見せない設定の場所です: ${rel}`)
     return rel
   }
 
@@ -96,6 +100,17 @@ export class VaultService extends Service {
       return await stat(full)
     } catch {
       return null
+    }
+  }
+
+  /** 見せない場所を含むフォルダは、丸ごと動かす・消すのも断る (動かすと、隠れていた場所から出てしまう) */
+  private async assertNothingHidden(relDir: string): Promise<void> {
+    if (!isAgent()) return
+    const inside = await seeingAll(async () => [...await this.list(), ...(await this.listFiles()).map((file) => file.path)])
+    // 大文字小文字を区別しないファイルシステムでは、違う書き方でも同じフォルダになる
+    const key = (path: string): string => path.normalize('NFC').toLowerCase()
+    if (inside.some((path) => key(path).startsWith(`${key(relDir)}/`) && isHidden(path))) {
+      throw new CapabilityError(`エージェントに見せない設定のものが入っているので、フォルダごとは変えられません: ${relDir}`)
     }
   }
 
@@ -117,6 +132,7 @@ export class VaultService extends Service {
         if (e.name.startsWith('.')) continue
         const full = join(dir, e.name)
         const rel = this.toRel(full)
+        if (isHidden(rel)) continue
         if (e.isDirectory()) {
           nodes.push({ name: e.name, path: rel, type: 'folder', children: await walk(full) })
         } else if (e.name.endsWith('.md')) {
@@ -176,6 +192,7 @@ export class VaultService extends Service {
     const info = await this.statOrNull(full)
     if (info === null) throw new VaultNotFoundError(`存在しません: ${rel}`)
     assertAgentMayWrite(rel, info.isDirectory() ? 'folder' : 'file')
+    if (info.isDirectory()) await this.assertNothingHidden(rel)
     // フォルダは中身ごと消す。消えたノートはすべてイベントで撒く (index / SSE がそれで畳む)
     const gone = info.isDirectory() ? await this.notesUnder(rel) : [rel]
     await rm(full, { recursive: true, force: true })
@@ -190,7 +207,9 @@ export class VaultService extends Service {
     const relTo = this.relOf(to)
     const moved = await this.lock.run([relFrom, relTo], () => this.moveLocked(relFrom, relTo))
     // リンクの書き換えは 1 ファイルずつ並び直す (移動のロックを握ったままにしない)
-    return { from: relFrom, to: relTo, linksUpdated: await this.followLinks(moved) }
+    // 見せない場所のリンクも直す (直さないと、人のノートのリンクが切れる)。直したことは知らせない
+    const linksUpdated = await seeingAll(() => this.followLinks(moved))
+    return { from: relFrom, to: relTo, linksUpdated: linksUpdated.filter((path) => !isHidden(path)) }
   }
 
   /** 動かしたノートの 移動前 → 移動後 を返す */
@@ -201,6 +220,7 @@ export class VaultService extends Service {
     if (info === null) throw new VaultNotFoundError(`存在しません: ${relFrom}`)
     for (const rel of [relFrom, relTo]) assertAgentMayWrite(rel, info.isDirectory() ? 'folder' : 'file')
     if (relFrom === relTo) return new Map()
+    if (info.isDirectory()) await this.assertNothingHidden(relFrom)
     if (await this.exists(relTo)) throw new VaultConflictError(`すでに存在します: ${relTo}`)
     if (info.isDirectory() && (relTo + '/').startsWith(relFrom + '/')) {
       throw new VaultConflictError(`フォルダを自分の中には移動できません: ${relFrom} → ${relTo}`)
@@ -281,6 +301,7 @@ export class VaultService extends Service {
       for (const e of await readdir(dir, { withFileTypes: true })) {
         if (e.name.startsWith('.')) continue
         const full = join(dir, e.name)
+        if (isHidden(this.toRel(full))) continue
         if (e.isDirectory()) { await walk(full); continue }
         if (e.name.endsWith('.md')) continue
         const info = await this.statOrNull(full)

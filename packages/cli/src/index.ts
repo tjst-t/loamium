@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-import { CAPABILITIES, PRESETS } from '@loamium/shared'
+import { CAPABILITIES, normalizePrivacyPattern, PRESETS } from '@loamium/shared'
 import { api, ApiError, baseUrl, type TreeNode } from './client'
 
 const USAGE = `loamium — ローカル Markdown ノート
@@ -32,6 +32,8 @@ const USAGE = `loamium — ローカル Markdown ノート
   loamium agent allow <id> <権限>  会話の権限を変える (read-only / notes-rw / full か、権限の名前をカンマ区切りで)
   loamium agent stop <id>        応答を中断する
   loamium agent rm <id>          会話を削除する
+  loamium agent hide [path...]   エージェントに見せない場所を表示する・足す
+  loamium agent unhide <path...> 見せない場所から外す
   loamium agent config           接続先を表示・変更する (--api openai|anthropic --url --model --key --allow 新しい会話の権限)
   loamium tools                  エージェント操作ツールの一覧
   loamium help [topic]           help 知識ベースを引く
@@ -133,6 +135,18 @@ async function agent(args: string[]): Promise<number> {
     process.stdout.write(`モデル: ${config.model === '' ? '(未設定)' : config.model}\nAPI キー: ${config.hasKey ? 'あり' : 'なし'}\n`)
     process.stdout.write(`新しい会話の権限: ${config.permissions.join(' ')}\n`)
     if (config.problem !== undefined) process.stderr.write(`${config.problem}\n`)
+    return 0
+  }
+  if (action === 'hide' || action === 'unhide') {
+    const names = rest.map(normalizePrivacyPattern)
+    const now = await api.agentPrivacy()
+    // 壊れたまま足すと、読めなかった分が消えて見えるようになってしまう
+    if (now.problem !== undefined) { process.stderr.write(`.loamium/agent-privacy.json が壊れているので、全部を隠しています: ${now.problem}\n`); return 1 }
+    const missing = action === 'unhide' ? names.filter((name) => !now.deny.includes(name)) : []
+    if (missing.length > 0) { process.stderr.write(`一覧にありません: ${missing.join(' ')}\n`); return 1 }
+    const { deny } = names.length === 0 ? now
+      : await api.setAgentPrivacy(action === 'hide' ? [...now.deny, ...names] : now.deny.filter((name) => !names.includes(name)))
+    process.stdout.write(deny.length === 0 ? '見せない場所はありません\n' : `${deny.join('\n')}\n`)
     return 0
   }
   if (action === 'ask') {

@@ -32,5 +32,5 @@
   "affects": ["server", ".gitignore"],
   "supersedes": null,
   "superseded_by": null,
-  "notes": "強制点は『エージェントに渡る直前の共通フィルタ』に集約するのが望ましい (各ツールに散らすとザル漏れの温床)。glob 実装・マッチ正規化 (NFC・大小) は sprint ローカル。.gitignore は ADR-0002 と同じく .loamium/agent-privacy.json を再包含する。本 ADR が固めるのは『git 追跡 deny glob + 全経路 (読み書き+検索結果) 除外 + サーバー強制 + deny 優先』という契約。"
+  "notes": "強制点は『エージェントに渡る直前の共通フィルタ』に集約するのが望ましい (各ツールに散らすとザル漏れの温床)。glob 実装・マッチ正規化 (NFC・大小) は sprint ローカル。.gitignore は ADR-0002 と同じく .loamium/agent-privacy.json を再包含する。本 ADR が固めるのは『git 追跡 deny glob + 全経路 (読み書き+検索結果) 除外 + サーバー強制 + deny 優先』という契約。【2027-01-02 rebuild での実装 (#31)】強制点は ctx.tools.invoke が張る文脈 (server/src/agent-scope.ts) を vault と noteIndex が見る 1 か所。対話と agent-run の両方に効く。書き方は旧版と同じで、`private` は private.md にも、`private/**` はフォルダ自身にも当たる (隠す側に広げた)。隠したものを含むフォルダごとの移動・削除も断る。"
 }

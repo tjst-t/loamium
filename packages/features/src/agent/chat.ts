@@ -2,7 +2,7 @@ import type { Capability } from '@loamium/shared'
 import { ApiError, apiJson, apiResponse } from '@loamium/ui/src/api'
 import { drafts } from '@loamium/ui/src/drafts'
 import {
-  agentApi, type AgentConfigRequest, type AgentConfigView, type ChatEvent, type ChatMessage,
+  agentApi, type AgentConfigRequest, type AgentConfigView, type AgentPrivacyView, type ChatEvent, type ChatMessage,
   type SendRequest, type SessionDetail, type SessionSummary,
 } from './contract'
 
@@ -12,6 +12,8 @@ import {
  */
 export interface ChatState {
   config: AgentConfigView | null
+  /** エージェントに見せない場所 */
+  privacy: AgentPrivacyView
   sessions: SessionSummary[]
   /** 開いている会話。null = 新しい会話 (最初の発言で作る) */
   session: SessionDetail | null
@@ -31,7 +33,7 @@ const LAST = 'loamium.agent-session'
 const POLL_MS = 1500
 
 let state: ChatState = {
-  config: null, sessions: [], session: null, grants: null, draft: '', editing: null, attach: true, sending: false, error: null,
+  config: null, privacy: { deny: [] }, sessions: [], session: null, grants: null, draft: '', editing: null, attach: true, sending: false, error: null,
 }
 const listeners = new Set<() => void>()
 /** いま読んでいる応答。会話を替えたら読むのだけやめる (サーバーでは続く) */
@@ -122,8 +124,10 @@ export const chat = {
   /** パネルを出したとき。前に開いていた会話に戻る */
   async enter(): Promise<void> {
     try {
-      const [config] = await Promise.all([apiJson<AgentConfigView>(agentApi.config()), refreshSessions()])
-      set({ config, error: null })
+      const [config, privacy] = await Promise.all([
+        apiJson<AgentConfigView>(agentApi.config()), apiJson<AgentPrivacyView>(agentApi.privacy()), refreshSessions(),
+      ])
+      set({ config, privacy, error: null })
       const last = window.localStorage.getItem(LAST)
       if (state.session === null && last !== null && state.sessions.some((item) => item.id === last)) await chat.open(last)
       // 応答を読んでいる途中でなければ、よそで進んだぶんを取り直す
@@ -187,6 +191,15 @@ export const chat = {
   async configure(request: AgentConfigRequest): Promise<void> {
     try {
       set({ config: await apiJson<AgentConfigView>(agentApi.config(), json('PUT', request)), error: null })
+    } catch (error: unknown) {
+      throw new Error(reasonOf(error))
+    }
+  },
+
+  /** 見せない場所を置き換える。だめなら理由を投げる */
+  async hide(deny: string[]): Promise<void> {
+    try {
+      set({ privacy: await apiJson<AgentPrivacyView>(agentApi.privacy(), json('PUT', { deny })) })
     } catch (error: unknown) {
       throw new Error(reasonOf(error))
     }

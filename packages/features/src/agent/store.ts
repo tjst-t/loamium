@@ -2,10 +2,11 @@ import { randomUUID } from 'node:crypto'
 import { chmod, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Message } from '@earendil-works/pi-ai'
-import { parseGrants, type Capability } from '@loamium/shared'
+import { normalizePrivacyPattern, parseGrants, type Capability } from '@loamium/shared'
+import { PRIVACY_FILE, readPrivacy } from '@loamium/server/src/agent-privacy'
 import { InputError, VaultNotFoundError } from '@loamium/server/src/errors'
 import type { Context } from 'cordis'
-import type { AgentApi, AgentConfigRequest, AgentConfigView, SessionSummary } from './contract'
+import type { AgentApi, AgentConfigRequest, AgentConfigView, AgentPrivacyView, SessionSummary } from './contract'
 
 /**
  * 接続の設定と会話の保存。どちらも `.loamium/` に置く (このマシンだけのもので、消してもノートは無傷)。
@@ -142,6 +143,20 @@ export async function writeConfig(ctx: Context, request: AgentConfigRequest): Pr
   if (connecting && problem !== null) throw new InputError('invalid_config', problem === '' ? '接続先の URL とモデルを入れてください' : problem)
   await writeJson(ctx, homeOf(ctx), CONFIG, next)
   return viewOf(next)
+}
+
+// ---------------------------------------------------------------- 見せない場所
+
+export const privacyOf = (ctx: Context): Promise<AgentPrivacyView> => readPrivacy(ctx.vault.config.root)
+
+/** 全体を置き換える */
+export async function writePrivacy(ctx: Context, raw: unknown): Promise<AgentPrivacyView> {
+  if (!Array.isArray(raw) || !raw.every((item) => typeof item === 'string')) {
+    throw new InputError('invalid_privacy', 'deny は、フォルダやノートのパスの配列で指定してください')
+  }
+  const deny = [...new Set(raw.map(normalizePrivacyPattern).filter((item) => item !== ''))]
+  await writeJson(ctx, homeOf(ctx), PRIVACY_FILE.slice(PRIVACY_FILE.lastIndexOf('/') + 1), { deny })
+  return { deny }
 }
 
 // ---------------------------------------------------------------- 会話
