@@ -286,14 +286,14 @@
         "id": "23",
         "title": "テンプレートからのノート作成",
         "description": "テンプレート (vault 内 Markdown) から変数を埋めてノートを作成する。journal もテンプレート化する。",
-        "details": "旧実装: 変数エンジン + TemplateModal / TemplatePicker + POST /api/templates/{name}/instantiate + CLI `new` + テンプレ管理 UI。 【2026-12-31 追記】置き場所は #58 で決める system/templates/ に合わせる (main の vault のテンプレートをそのまま使えるように)。",
+        "details": "旧実装: 変数エンジン + TemplateModal / TemplatePicker + POST /api/templates/{name}/instantiate + CLI `new` + テンプレ管理 UI。 【2026-12-31 追記】置き場所は #58 で決める system/templates/ に合わせる (main の vault のテンプレートをそのまま使えるように)。 【2027-01-01 完了】解決は shared の template.ts (UI の下見とサーバーが同じ関数)、機能は features/templates。REST は /api/templates・/instantiate・/options、CLI は new --template・templates・template-options。journal は system/templates/journal.md を使う。optionsQuery (ADR-0031) も入れた。テンプレートの専用の管理画面は作らず、「すべてのファイル」からノートとして編集する。#26 の変数・選択肢も template.ts を使う。",
         "testStrategy": "変数入力→ノート生成、パス/ファイル名テンプレートの解決、journal のテンプレ適用。",
         "priority": "medium",
         "dependencies": [
           "1",
           "58"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
         "updatedAt": "2026-12-31T01:20:00.000Z"
       },

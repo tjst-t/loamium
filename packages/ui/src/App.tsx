@@ -356,6 +356,7 @@ export function App(): JSX.Element {
     dismiss,
     openJournal,
     createEntry: onCreate,
+    newNoteWays: features.flatMap((feature) => feature.newNote ?? []),
     renameEntry: onRename,
     deleteEntry: onDelete,
   }

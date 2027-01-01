@@ -21,6 +21,8 @@ interface TreeState {
   folder: string
   dialog: TreeDialog | null
   menu: { node: TreeNode; at: MenuPoint } | null
+  /** 「新規ノート」で作り方を選ぶメニュー */
+  newNoteMenu: MenuPoint | null
 }
 
 const COLLAPSED_KEY = 'loamium.tree-collapsed'
@@ -41,6 +43,7 @@ let state: TreeState = {
   folder: '',
   dialog: null,
   menu: null,
+  newNoteMenu: null,
 }
 const listeners = new Set<() => void>()
 

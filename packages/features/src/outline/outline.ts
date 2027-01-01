@@ -1,4 +1,4 @@
-import { $prose } from '@milkdown/kit/utils'
+import { $prose, $remark } from '@milkdown/kit/utils'
 import { keymap } from '@milkdown/kit/prose/keymap'
 import { Plugin, PluginKey, type Command, type EditorState, type Transaction } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view'
@@ -285,4 +285,29 @@ export const outlineKeymap = $prose(() =>
 
 export const outlineFold = $prose(() => foldPlugin)
 
-export const outline = [outlineKeymap, outlineFold].flat()
+/**
+ * 何も書いていない `- [ ]` もチェックボックスとして読む。
+ *
+ * GFM は後ろに文が無いと `[ ]` という文字として扱うので、テンプレートの記入欄が
+ * そのままだと文字で出る。書き戻しは `normalizeForSave` が `- [ ]` に揃える。
+ */
+function readEmptyTasks(node: unknown): void {
+  if (typeof node !== 'object' || node === null || !('children' in node) || !Array.isArray(node.children)) return
+  const children: unknown[] = node.children
+  const box = 'type' in node && node.type === 'listItem' ? emptyBoxOf(children[0]) : null
+  if (box !== null) Object.assign(node, { checked: box.checked, children: [box.paragraph, ...children.slice(1)] })
+  for (const child of children) readEmptyTasks(child)
+}
+
+function emptyBoxOf(node: unknown): { checked: boolean; paragraph: object } | null {
+  if (typeof node !== 'object' || node === null || !('type' in node) || node.type !== 'paragraph') return null
+  if (!('children' in node) || !Array.isArray(node.children) || node.children.length !== 1) return null
+  const text: unknown = node.children[0]
+  if (typeof text !== 'object' || text === null || !('value' in text) || typeof text.value !== 'string') return null
+  const mark = 'type' in text && text.type === 'text' ? /^\[([ xX])\]$/.exec(text.value)?.[1] : undefined
+  return mark === undefined ? null : { checked: mark !== ' ', paragraph: { ...node, children: [] } }
+}
+
+const emptyTasks = $remark('loamium-empty-tasks', () => () => readEmptyTasks)
+
+export const outline = [emptyTasks, outlineKeymap, outlineFold].flat()

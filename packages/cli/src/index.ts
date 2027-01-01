@@ -11,6 +11,9 @@ const USAGE = `loamium — ローカル Markdown ノート
   loamium append <path> [text]   ノートに追記する (--section=見出し / --top。text が無ければ標準入力)
   loamium patch <path> <old> <new>  1 か所だけ置き換える (無い・複数あると失敗)
   loamium new <path>             ノートを新規作成する (既存があれば失敗)
+  loamium new --template <名前>  テンプレートから作る (--var 変数=値 を必要なだけ / --date YYYY-MM-DD)
+  loamium templates              テンプレートと、埋める変数の一覧
+  loamium template-options <名前> <変数>  動く選択肢 (optionsQuery) の候補 (--var 変数=値)
   loamium mv <from> <to>         ノート/フォルダをリネーム・移動する
   loamium rm <path>              ノート/フォルダを削除する (フォルダは中身ごと)
   loamium mkdir <path>           フォルダを作る
@@ -34,6 +37,26 @@ async function readStdin(): Promise<string> {
 /** `--name=値` の値 */
 function optionOf(args: string[], name: string): string | undefined {
   return args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
+}
+
+/** `--name=値` と `--name 値` のどちらでも受け、書いた順に全部返す。残りの引数も返す */
+function takeOptions(args: string[], names: readonly string[]): { values: Record<string, string[]>; rest: string[] } {
+  const values: Record<string, string[]> = Object.fromEntries(names.map((name) => [name, []]))
+  const rest: string[] = []
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i] ?? ''
+    const name = names.find((item) => arg === `--${item}` || arg.startsWith(`--${item}=`))
+    if (name === undefined) { rest.push(arg); continue }
+    if (arg === `--${name}`) i += 1
+    values[name]?.push(arg === `--${name}` ? args[i] ?? '' : arg.slice(name.length + 3))
+  }
+  return { values, rest }
+}
+
+/** `変数=値` の並び。`=` が無いものがあれば null */
+function varsOf(pairs: readonly string[]): Record<string, string> | null {
+  if (pairs.some((pair) => pair.indexOf('=') < 1)) return null
+  return Object.fromEntries(pairs.map((pair) => [pair.slice(0, pair.indexOf('=')), pair.slice(pair.indexOf('=') + 1)]))
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -98,11 +121,42 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case 'new': {
-      const path = rest[0]
+      const { values, rest: [path] } = takeOptions(rest, ['template', 'var', 'date'])
+      const template = values['template']?.at(-1)
+      if (template !== undefined) {
+        const vars = varsOf(values['var'] ?? [])
+        if (vars === null) { process.stderr.write('--var は 変数=値 の形で指定してください\n'); return 2 }
+        process.stdout.write(`作成しました: ${await api.instantiate(template, vars, values['date']?.at(-1))}\n`)
+        return 0
+      }
       if (path === undefined) { process.stderr.write('パスを指定してください\n'); return 2 }
       // 標準入力がパイプされていれば本文として使う (対話なら空ノート)
       await api.createNote(path, process.stdin.isTTY === true ? '' : await readStdin())
       process.stdout.write(`作成しました: ${path}\n`)
+      return 0
+    }
+
+    case 'templates': {
+      for (const { name, description, target, vars } of await api.templates()) {
+        process.stdout.write(`${name}${description === undefined ? '' : ` — ${description}`}\n`)
+        process.stdout.write(`  保存先: ${target ?? name}\n`)
+        for (const item of vars) {
+          const notes = [item.type, ...(item.required ? ['必須'] : []), ...(item.options === undefined ? [] : [item.options.join(' / ')])]
+          process.stdout.write(`  ${item.name} (${notes.join('、')})\n`)
+        }
+      }
+      return 0
+    }
+
+    case 'template-options': {
+      const { values, rest: [name, varName] } = takeOptions(rest, ['var'])
+      const vars = varsOf(values['var'] ?? [])
+      if (name === undefined || varName === undefined || vars === null) {
+        process.stderr.write('テンプレートと変数の名前を指定してください (--var は 変数=値 の形)\n'); return 2
+      }
+      const { options, truncated } = await api.templateOptions(name, varName, vars)
+      for (const option of options) process.stdout.write(`${option}\n`)
+      if (truncated) process.stderr.write('(件数が多いため打ち切りました)\n')
       return 0
     }
 

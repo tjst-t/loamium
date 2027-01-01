@@ -47,6 +47,9 @@ export interface TaskLine {
 /** `- [ ] …` / `* [x] …` / `1. [ ] …` (インデントは何段でもよい) */
 const TASK = /^(\s*)([-*+]|\d+[.)])\s+\[([ xX])\]\s?(.*)$/
 
+/** まだ何も書いていない `- [ ]`。テンプレートの記入欄なので、やり残しには数えない */
+export const isBlankTask = (task: TaskLine): boolean => task.text === '' && Object.keys(task.fields).length === 0
+
 /** コードフェンスの中は数えない (説明のために書いた `- [ ]` を拾わない) */
 export function parseTasks(content: string): TaskLine[] {
   const out: TaskLine[] = []

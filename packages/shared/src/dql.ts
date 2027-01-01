@@ -1,6 +1,6 @@
 import { readProperties } from './properties'
 import { collectTags, normalizeTag } from './tags'
-import { parseTasks, type TaskLine } from './task'
+import { isBlankTask, parseTasks, type TaskLine } from './task'
 
 /**
  * dataview 風クエリ (task #20 / ADR-0001)。
@@ -215,6 +215,7 @@ export interface QueryResult {
   scanned: number
 }
 
+const tasksIn = (note: QueryNote): TaskLine[] => parseTasks(note.content).filter((task) => !isBlankTask(task))
 const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '')
 const folderOf = (path: string): string => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 
@@ -228,8 +229,8 @@ function noteField(note: QueryNote, field: string, properties: Map<string, Field
     case 'file.mtime': return note.mtime ?? null
     case 'file.tags': return collectTags(note.content)
     // 「やり残しがあるノート」を引くための組み込み (スマートフォルダの既定で使う)
-    case 'file.tasks': return parseTasks(note.content).length
-    case 'file.open_tasks': return parseTasks(note.content).filter((task) => !task.checked).length
+    case 'file.tasks': return tasksIn(note).length
+    case 'file.open_tasks': return tasksIn(note).filter((task) => !task.checked).length
     default: return properties.get(field) ?? null
   }
 }
@@ -329,7 +330,7 @@ export function runQuery(query: Query, notes: readonly QueryNote[]): QueryResult
     const title = typeof titleValue === 'string' && titleValue !== '' ? titleValue : baseName(note.path)
 
     if (query.kind === 'TASK') {
-      for (const task of parseTasks(note.content)) {
+      for (const task of tasksIn(note)) {
         const value = (field: string): FieldValue => taskField(note, task, field, properties)
         if (!query.where.every((cond) => (cond.exists === true
           ? truthy(value(cond.field)) !== (cond.negated === true)
@@ -356,7 +357,7 @@ export function runQuery(query: Query, notes: readonly QueryNote[]): QueryResult
     if (note === undefined) return null
     const properties = propsOf(note)
     if (row.task !== undefined) {
-      const task = parseTasks(note.content).find((entry) => entry.line === row.task?.line)
+      const task = tasksIn(note).find((entry) => entry.line === row.task?.line)
       if (task !== undefined) return taskField(note, task, field, properties)
     }
     return noteField(note, field, properties)

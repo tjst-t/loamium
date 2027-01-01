@@ -1,4 +1,7 @@
-import { flatJournalPath, insertMarkdown, journalInitialContent, journalPath, resolveJournalDate } from '@loamium/shared'
+import {
+  fillJournalTemplate, flatJournalPath, insertMarkdown, journalInitialContent, JOURNAL_TEMPLATE, journalPath,
+  resolveJournalDate,
+} from '@loamium/shared'
 import { defineFeature } from '@loamium/server/src/feature'
 import type { Context } from 'cordis'
 
@@ -9,6 +12,13 @@ async function locate(ctx: Context, date: string): Promise<string> {
   return !(await ctx.vault.exists(path)) && await ctx.vault.exists(flat) ? flat : path
 }
 
+/** 新しい日の中身。`system/templates/journal.md` があればそれを使う */
+async function initialContent(ctx: Context, date: string): Promise<string> {
+  return await ctx.vault.exists(JOURNAL_TEMPLATE)
+    ? fillJournalTemplate(await ctx.vault.read(JOURNAL_TEMPLATE), date)
+    : journalInitialContent(date)
+}
+
 /**
  * ジャーナルを取得する。**無ければその場で作る (遅延生成)。**
  * 「今日のページを開く」がワークフローの起点なので、開いた時点で存在させる。
@@ -17,7 +27,7 @@ async function openJournal(
   ctx: Context, date: string, edit: (content: string) => string = (content) => content,
 ): Promise<{ date: string; path: string; content: string; created: boolean }> {
   const { path, content, created } =
-    await ctx.vault.update(await locate(ctx, date), edit, { initial: journalInitialContent(date) })
+    await ctx.vault.update(await locate(ctx, date), edit, { initial: await initialContent(ctx, date) })
   return { date, path, content, created }
 }
 
@@ -87,6 +97,9 @@ export const journalFeature = defineFeature({
 1 日 1 ファイルの作業ログです。実体は \`journals/YYYY/MM/YYYY-MM-DD.md\` という
 **ただの Markdown ファイル**で、専用のデータベースはありません。
 \`journals/\` の直下にその日のファイルがあれば、そちらを使います。
+
+新しい日の中身は \`system/templates/journal.md\` から作られます (無ければ日付の見出しだけ)。
+書き方は help トピック \`templates\` を見てください。
 
 - \`journal_read\` — 読む (存在しない日は作らず空を返す)
 - \`journal_append\` — 末尾に追記する (無ければ作る)。\`section\` でその見出しの下に足す

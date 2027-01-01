@@ -76,7 +76,7 @@ export function journalDateOf(path: string): string | null {
   return date !== undefined && (path === journalPath(date) || path === flatJournalPath(date)) ? date : null
 }
 
-/** 新規ジャーナルの初期内容。テンプレート機能が入るまでの既定 */
+/** 新規ジャーナルの初期内容。`system/templates/journal.md` が無いときの既定 */
 export function journalInitialContent(date: string): string {
   return `# ${date}\n`
 }

@@ -50,6 +50,8 @@ export interface UiFeature {
     /** 一覧の下に固定する帯 */
     footer?: () => JSX.Element | null
   }
+  /** 新規ノートの作り方を足す (テンプレートなど)。「新規ノート」のボタンを押したときに並ぶ */
+  newNote?: NewNoteWay
   /** 画面全体に重ねるもの (コマンドパレットなど)。開閉は機能側が持つ */
   overlay?: () => JSX.Element | null
   /**
@@ -75,6 +77,12 @@ export interface UiFeature {
 
 /** 左サイドバーのタブ。notes = ディスクの並びのまま、smart = 条件で集めたもの */
 export type SidebarTab = 'notes' | 'smart'
+
+export interface NewNoteWay {
+  label: string
+  icon: JSX.Element
+  run: () => void
+}
 
 export interface UiCommand {
   id: string
@@ -144,6 +152,8 @@ export interface Shell {
   openJournal: (date?: string) => void
   /** ノート / フォルダを作る */
   createEntry: (parent: string, name: string, kind: 'folder' | 'note') => void
+  /** 空のノートのほかに、機能が足した作り方 */
+  newNoteWays: readonly NewNoteWay[]
   /** リネーム・移動 (本文中の [[リンク]] はサーバー側で追従する) */
   renameEntry: (from: string, to: string) => void
   /** 削除 (フォルダは中身ごと)。**確認は呼ぶ側が済ませる** */

@@ -4,15 +4,18 @@ import remarkStringify from 'remark-stringify'
 import remarkGfm from 'remark-gfm'
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkMath from 'remark-math'
-import type { Root, RootContent, Text, Break } from 'mdast'
-import { defaultHandlers, type Options as ToMarkdownOptions } from 'mdast-util-to-markdown'
+import type { Root, RootContent, Text, Break, ListItem } from 'mdast'
+import { gfmTaskListItemToMarkdown } from 'mdast-util-gfm-task-list-item'
+import { defaultHandlers, type Handle, type Options as ToMarkdownOptions } from 'mdast-util-to-markdown'
+
+const gfmListItem: Handle = gfmTaskListItemToMarkdown().handlers?.listItem ?? defaultHandlers.listItem
 
 /**
  * Loamium の Markdown プロセッサ。不変条件 2 (round-trip 差分ゼロ) の実装点。
  *
  * remark-stringify の既定は「正規化」寄りで、そのままだと 1 文字編集しただけで
  * ファイル全体が書き換わり git sync の diff が爆発する。**原文の書き方を保つ**方向へ倒す。
- * 以下 4 点は実測した差分原因への対策 (2026-08-21 / コーパス: 機能ガイド 26 ファイル)。
+ * 以下の対策 1〜4 は実測した差分原因への対策 (2026-08-21 / コーパス: 機能ガイド 26 ファイル)。
  */
 export const stringifyOptions: ToMarkdownOptions = {
   bullet: '-',
@@ -70,6 +73,21 @@ export const stringifyOptions: ToMarkdownOptions = {
 
     // 対策 3: hard break を `\` ではなく行末 2 スペースで出す (原文の書き方)
     break: (_node: Break): string => '  \n',
+
+    // 対策 5: 何も書いていないチェックボックスを `- [ ]` のまま残す。
+    // 既定は後ろに文が無いと印を落とし、ただの `-` にしてしまう (エディタで作って保存すると消えた)。
+    listItem: (node: ListItem, parent, state, info): string => {
+      const [head, ...rest] = node.children
+      const written = head?.type === 'paragraph' && head.children.length > 0
+      if (typeof node.checked !== 'boolean' || written) return gfmListItem(node, parent, state, info)
+      const box: Text = { type: 'text', value: node.checked ? '[x]' : '[ ]' }
+      const others = head?.type === 'paragraph' ? rest : node.children
+      const shown: ListItem = { ...node, checked: null, children: [{ type: 'paragraph', children: [box] }, ...others] }
+      // 番号付きリストの番号は親の中の位置から決まるので、親の側でも差し替える
+      const list = parent?.type === 'list'
+        ? { ...parent, children: parent.children.map((item) => (item === node ? shown : item)) } : parent
+      return gfmListItem(shown, list, state, info)
+    },
   },
 }
 

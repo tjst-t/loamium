@@ -21,6 +21,7 @@ import { bookmarksFeature } from '@loamium/features/bookmarks/server'
 import { tasksFeature } from '@loamium/features/tasks/server'
 import { dataviewFeature } from '@loamium/features/dataview/server'
 import { smartFoldersFeature } from '@loamium/features/smart-folders/server'
+import { templatesFeature } from '@loamium/features/templates/server'
 import { agentFeature } from '@loamium/features/agent/server'
 
 export interface AppConfig {
@@ -62,6 +63,7 @@ export async function createApp(config: AppConfig): Promise<Context> {
   ctx.plugin(tasksFeature)
   ctx.plugin(dataviewFeature)
   ctx.plugin(smartFoldersFeature)
+  ctx.plugin(templatesFeature)
   ctx.plugin(fmtFeature)
   ctx.plugin(agentFeature)
 

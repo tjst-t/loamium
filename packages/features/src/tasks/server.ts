@@ -1,4 +1,4 @@
-import { parseTasks, setTaskChecked, setTaskField } from '@loamium/shared'
+import { isBlankTask, parseTasks, setTaskChecked, setTaskField } from '@loamium/shared'
 import { defineFeature } from '@loamium/server/src/feature'
 import type { Context } from 'cordis'
 import { parse as parseYaml } from 'yaml'
@@ -60,7 +60,7 @@ async function listTasks(ctx: Context, only?: string): Promise<TaskItem[]> {
   const paths = only === undefined ? ctx.noteIndex.paths() : [only]
   const found = await Promise.all(paths.map(async (path) => {
     try {
-      return parseTasks(await ctx.vault.read(path)).map((task) => ({
+      return parseTasks(await ctx.vault.read(path)).filter((task) => !isBlankTask(task)).map((task) => ({
         path, line: task.line, checked: task.checked, text: task.text, fields: task.fields,
       }))
     } catch {

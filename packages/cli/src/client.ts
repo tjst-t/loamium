@@ -35,6 +35,13 @@ export interface TreeNode {
   children?: TreeNode[]
 }
 
+export interface TemplateDto {
+  name: string
+  description?: string
+  target: string | null
+  vars: { name: string; type: string; required: boolean; options?: string[]; default?: string }[]
+}
+
 export const api = {
   async listNotes(): Promise<string[]> {
     const r = await request('/api/notes')
@@ -58,6 +65,18 @@ export const api = {
   },
   async createNote(path: string, body: string): Promise<void> {
     await request(`/api/notes/${encodeURI(path)}`, { method: 'PUT', body })
+  },
+  async templates(): Promise<TemplateDto[]> {
+    const r = await request('/api/templates')
+    return ((await r.json()) as { templates: TemplateDto[] }).templates
+  },
+  async templateOptions(name: string, varName: string, vars: Record<string, string>): Promise<{ options: string[]; truncated: boolean }> {
+    const r = await request('/api/templates/options', { method: 'POST', body: JSON.stringify({ name, var: varName, vars }) })
+    return (await r.json()) as { options: string[]; truncated: boolean }
+  },
+  async instantiate(name: string, vars: Record<string, string>, date?: string): Promise<string> {
+    const r = await request('/api/templates/instantiate', { method: 'POST', body: JSON.stringify({ name, vars, date }) })
+    return ((await r.json()) as { path: string }).path
   },
   async move(from: string, to: string): Promise<void> {
     await request('/api/move', { method: 'POST', body: JSON.stringify({ from, to }) })

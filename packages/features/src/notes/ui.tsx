@@ -91,11 +91,17 @@ function Row({ node }: { node: TreeNode }): JSX.Element {
   )
 }
 
-function TreeActions(): JSX.Element {
+/** 新しく作るときの既定の置き場所。消したフォルダを憶えたままにしない */
+function useParentFolder(): string {
   const { tree } = useShell()
   const { folder } = useTree()
-  // 消したフォルダを憶えたままにしない
-  const parent = foldersIn(tree).includes(folder) ? folder : ''
+  return foldersIn(tree).includes(folder) ? folder : ''
+}
+
+function TreeActions(): JSX.Element {
+  const { tree, newNoteWays } = useShell()
+  const { newNoteMenu } = useTree()
+  const parent = useParentFolder()
   return (
     <>
       <ActionButton label="ツリーをすべて展開" onClick={() => { setTree({ collapsed: new Set() }) }}>
@@ -104,9 +110,21 @@ function TreeActions(): JSX.Element {
       <ActionButton label="ツリーをすべて折りたたむ" onClick={() => { setTree({ collapsed: new Set(foldersIn(tree)) }) }}>
         <ChevronsDownUp size={15} />
       </ActionButton>
-      <ActionButton label="新規ノート" onClick={() => { setTree({ dialog: { kind: 'create', what: 'note', parent } }) }}>
+      <button
+        type="button"
+        className="icon-button"
+        title="新規ノート"
+        aria-label="新規ノート"
+        {...(newNoteWays.length === 0 ? {} : { 'aria-haspopup': 'menu', 'aria-expanded': newNoteMenu !== null })}
+        onClick={(event) => {
+          // ほかの作り方が無ければ、選ばせずに空のノートへ進む
+          setTree(newNoteWays.length === 0
+            ? { dialog: { kind: 'create', what: 'note', parent } }
+            : { newNoteMenu: menuPointOf(event) })
+        }}
+      >
         <FilePlus2 size={15} />
-      </ActionButton>
+      </button>
       <ActionButton label="新規フォルダ" onClick={() => { setTree({ dialog: { kind: 'create', what: 'folder', parent } }) }}>
         <FolderPlus size={15} />
       </ActionButton>
@@ -136,8 +154,27 @@ function ActionButton({ label, onClick, children }: { label: string; onClick: ()
 
 /** ツリーのメニューとダイアログ。サイドバーに切られないように画面全体に重ねる */
 function TreeOverlay(): JSX.Element | null {
-  const { menu, dialog } = useTree()
-  const { openNote } = useShell()
+  const { menu, dialog, newNoteMenu } = useTree()
+  const { openNote, newNoteWays } = useShell()
+  const newParent = useParentFolder()
+  if (newNoteMenu !== null) {
+    return (
+      <ContextMenu
+        at={newNoteMenu}
+        label="新規ノートの作り方"
+        onClose={() => { setTree({ newNoteMenu: null }) }}
+        items={[
+          {
+            label: '空のノート',
+            icon: <FilePlus2 size={14} />,
+            run: () => { setTree({ dialog: { kind: 'create', what: 'note', parent: newParent } }) },
+          },
+          'separator',
+          ...newNoteWays,
+        ]}
+      />
+    )
+  }
   if (menu !== null) {
     const { node, at } = menu
     const parent = node.type === 'folder' ? node.path : parentOf(node.path)
