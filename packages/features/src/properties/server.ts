@@ -89,7 +89,7 @@ export const propertiesFeature = defineFeature({
     {
       name: 'set_property',
       description: 'ノートの frontmatter のプロパティを 1 つ設定する (無ければ frontmatter ごと作る)。',
-      capability: 'write',
+      capability: 'note_edit',
       parameters: {
         path: { type: 'string', description: 'vault 内のノートのパス', required: true },
         key: { type: 'string', description: 'プロパティ名', required: true },
@@ -104,7 +104,7 @@ export const propertiesFeature = defineFeature({
     {
       name: 'remove_property',
       description: 'ノートの frontmatter からプロパティを 1 つ消す。',
-      capability: 'write',
+      capability: 'note_edit',
       parameters: {
         path: { type: 'string', description: 'vault 内のノートのパス', required: true },
         key: { type: 'string', description: 'プロパティ名', required: true },

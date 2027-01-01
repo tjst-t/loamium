@@ -77,14 +77,14 @@ describe('REST: properties', () => {
 
 describe('エージェントツール', () => {
   it('set_property / remove_property は監査済みサービス層を通る', async () => {
-    await ctx.tools.invoke('set_property', { path: 'a.md', key: 'status', value: '進行中' }, ['write'])
+    await ctx.tools.invoke('set_property', { path: 'a.md', key: 'status', value: '進行中' }, ['note_edit'])
     expect(await read('a.md')).toContain('status: 進行中')
-    await ctx.tools.invoke('remove_property', { path: 'a.md', key: 'status' }, ['write'])
+    await ctx.tools.invoke('remove_property', { path: 'a.md', key: 'status' }, ['note_edit'])
     expect(await read('a.md')).not.toContain('status')
   })
 
   it('read だけでは書けない (ADR-0015)', async () => {
     await expect(ctx.tools.invoke('set_property', { path: 'a.md', key: 'x', value: 'y' }, ['read']))
-      .rejects.toThrow(/ケーパビリティが不足/)
+      .rejects.toThrow(/権限がありません/)
   })
 })

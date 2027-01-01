@@ -3,13 +3,16 @@
 import './types'
 import type { Context } from 'cordis'
 import type { Hono } from 'hono'
+import type { Capability } from '@loamium/shared'
 
 /** エージェントに公開するツール。監査済みサービス層 (ctx 経由) だけを呼ぶこと (ADR-0016) */
 export interface AgentTool {
   name: string
   description: string
-  /** 実行に必要なケーパビリティ (ADR-0015)。読み取り専用なら 'read' */
-  capability: string
+  /** 実行に必要な権限 (ADR-0015)。読むだけなら 'read' */
+  capability: Capability
+  /** 権限が 1 つも無くても使える (使い方を引くだけの `help`) */
+  always?: true
   /** JSON Schema 相当の簡易記述。引数なしなら省略 */
   parameters?: Record<string, { type: string; description: string; required?: boolean }>
   run: (ctx: Context, args: Record<string, unknown>) => Promise<unknown>

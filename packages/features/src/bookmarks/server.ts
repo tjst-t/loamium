@@ -70,7 +70,7 @@ export const bookmarksFeature = defineFeature({
     {
       name: 'set_bookmark',
       description: 'ノートのブックマークを付け外しする。',
-      capability: 'write',
+      capability: 'note_edit',
       parameters: {
         path: { type: 'string', description: 'vault 内のノートのパス', required: true },
         bookmark: { type: 'boolean', description: '付けるなら true、外すなら false (既定は true)' },

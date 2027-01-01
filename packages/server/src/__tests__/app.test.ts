@@ -65,7 +65,8 @@ describe('ノートの索引', () => {
     const before = await indexed()
     await ctx.vault.writeBytes('assets/x.png', new Uint8Array([1]))
     await ctx.vault.write('smart-folders/t.yaml', 'name: t\n')
-    await ctx.vault.write('.trash/old.md', '# old\n')
+    await mkdir(join(root, '.trash'))
+    await writeFile(join(root, '.trash/old.md'), '# old\n')
     await ctx.vault.move('assets/x.png', 'assets/y.png')
     expect(await indexed()).toEqual(before)
     await ctx.noteIndex.start()
@@ -153,8 +154,8 @@ describe('REST: 部分編集 (task #55)', () => {
   })
 
   it('ツールからも同じように使える', async () => {
-    await ctx.tools.invoke('note_append', { path: 'ok.md', text: '- a', section: 'Todo' }, ['write'])
-    await ctx.tools.invoke('note_patch', { path: 'ok.md', old: '- a', new: '- b' }, ['write'])
+    await ctx.tools.invoke('note_append', { path: 'ok.md', text: '- a', section: 'Todo' }, ['note_edit'])
+    await ctx.tools.invoke('note_patch', { path: 'ok.md', old: '- a', new: '- b' }, ['note_edit'])
     expect(await ok()).toBe('# ok\n\n## Todo\n\n- b\n')
   })
 
@@ -266,18 +267,19 @@ describe('REST: agent', () => {
 })
 
 describe('ツールの実行はケーパビリティで守られる', () => {
-  it('write ケーパビリティが無ければ write_note は拒否される', async () => {
+  it('note_edit が無ければ write_note は拒否される', async () => {
     await expect(ctx.tools.invoke('write_note', { path: 'x.md', content: '# x' }, ['read']))
-      .rejects.toThrow(/ケーパビリティが不足/)
+      .rejects.toThrow(/権限がありません/)
   })
 
   it('granted されていれば実行できる', async () => {
-    await ctx.tools.invoke('write_note', { path: 'x.md', content: '# x' }, ['read', 'write'])
+    await ctx.vault.write('x.md', '# 元')
+    await ctx.tools.invoke('write_note', { path: 'x.md', content: '# x' }, ['read', 'note_edit'])
     expect(await readFile(join(root, 'x.md'), 'utf8')).toBe('# x\n')
   })
 
   it('ツールは監査済みサービス層を経由する (ADR-0016)', async () => {
-    await ctx.tools.invoke('write_note', { path: 'x.md', content: '# x' }, ['write'])
+    await ctx.tools.invoke('note_create', { path: 'x.md', content: '# x' }, ['note_create'])
     expect(await readFile(join(root, '.loamium/audit.log'), 'utf8')).toContain('"path":"x.md"')
   })
 

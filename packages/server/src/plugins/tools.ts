@@ -1,4 +1,7 @@
 import { Service, type Context } from 'cordis'
+import { CAPABILITIES, type Capability } from '@loamium/shared'
+import { runAsAgent } from '../agent-scope'
+import { CapabilityError } from '../errors'
 import type { AgentTool, HelpTopic } from '../feature'
 
 /**
@@ -36,7 +39,7 @@ export class ToolsService extends Service {
   /** ケーパビリティで絞ったツール一覧 (ADR-0015)。granted 省略時は全部 */
   list(granted?: readonly string[]): AgentTool[] {
     const all = [...this.toolMap.values()]
-    return granted === undefined ? all : all.filter((t) => granted.includes(t.capability))
+    return granted === undefined ? all : all.filter((t) => t.always === true || granted.includes(t.capability))
   }
 
   get(name: string): AgentTool | undefined {
@@ -51,13 +54,17 @@ export class ToolsService extends Service {
     return this.helpMap.get(name)
   }
 
-  /** ケーパビリティ検証込みで実行する */
-  async invoke(name: string, args: Record<string, unknown>, granted: readonly string[]): Promise<unknown> {
+  /**
+   * 権限を確かめて実行する。**エージェントの実行は必ずここを通す。**
+   * 書ける場所の制限は、実行の間ずっと vault 側で効く (`agent-scope.ts`)
+   */
+  async invoke(name: string, args: Record<string, unknown>, granted: readonly Capability[]): Promise<unknown> {
     const tool = this.toolMap.get(name)
     if (!tool) throw new Error(`未知のツール: ${name}`)
-    if (!granted.includes(tool.capability)) {
-      throw new Error(`ケーパビリティが不足しています: ${tool.capability} が必要です`)
+    if (tool.always !== true && !granted.includes(tool.capability)) {
+      const label = CAPABILITIES.find((item) => item.id === tool.capability)?.label ?? tool.capability
+      throw new CapabilityError(`権限がありません: ${name} には「${label}」(${tool.capability}) が要ります`)
     }
-    return tool.run(this.ctx, args)
+    return runAsAgent(granted, () => tool.run(this.ctx, args))
   }
 }

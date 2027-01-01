@@ -92,10 +92,10 @@ describe('REST: tasks', () => {
 })
 
 describe('エージェントツール', () => {
-  it('set_task は write ケーパビリティが要る (ADR-0015)', async () => {
+  it('set_task は note_edit が要る (ADR-0015)', async () => {
     await expect(ctx.tools.invoke('set_task', { path: 'やること.md', line: 2, checked: true }, ['read']))
-      .rejects.toThrow(/ケーパビリティが不足/)
-    await ctx.tools.invoke('set_task', { path: 'やること.md', line: 2, checked: true }, ['write'])
+      .rejects.toThrow(/権限がありません/)
+    await ctx.tools.invoke('set_task', { path: 'やること.md', line: 2, checked: true }, ['note_edit'])
     expect((await read()).split('\n')[2]).toBe('- [x] 資料を集める')
   })
 })

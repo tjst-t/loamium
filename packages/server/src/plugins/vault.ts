@@ -7,6 +7,7 @@ import {
   VaultPathError,
 } from '@loamium/shared'
 import { resolveVaultPath } from '@loamium/shared/src/vault-path.node'
+import { assertAgentMayWrite, isAgent } from '../agent-scope'
 import { VaultConflictError, VaultNotFoundError } from '../errors'
 import { PathLock } from '../path-lock'
 
@@ -69,6 +70,22 @@ export class VaultService extends Service {
     return out
   }
 
+  /**
+   * 受け取ったパスを整える。**`.` で始まる名前は、読むのも書くのも断る。**
+   * `.loamium/` にはエージェントの権限と API キーがあり、ノートの API から届くと権限を自分で広げられる
+   */
+  private relOf(path: string): string {
+    const rel = normalizeVaultPath(path)
+    if (rel.split('/').some((name) => name.startsWith('.'))) {
+      throw new VaultPathError(`「.」で始まる名前は使えません: ${path}`)
+    }
+    return rel
+  }
+
+  private fullOf(path: string): string {
+    return resolveVaultPath(this.config.root, this.relOf(path))
+  }
+
   /** 絶対パス → vault 相対パス (`/` 区切り)。Windows の `\` もここで吸収する */
   private toRel(full: string): string {
     return relative(this.config.root, full).split(/[\\/]/).join('/')
@@ -120,7 +137,7 @@ export class VaultService extends Service {
 
   async exists(path: string): Promise<boolean> {
     try {
-      await stat(resolveVaultPath(this.config.root, path))
+      await stat(this.fullOf(path))
       return true
     } catch {
       return false
@@ -129,7 +146,8 @@ export class VaultService extends Service {
 
   /** 新規作成。**既存を黙って壊さない** ため、あれば VaultConflictError */
   async create(path: string, body = ''): Promise<string> {
-    const rel = normalizeVaultPath(path)
+    const rel = this.relOf(path)
+    assertAgentMayWrite(rel, 'file')
     return this.lock.run([rel], async () => {
       if (await this.exists(rel)) throw new VaultConflictError(`すでに存在します: ${rel}`)
       await this.put(rel, body)
@@ -149,14 +167,15 @@ export class VaultService extends Service {
   }
 
   async remove(path: string): Promise<string> {
-    const rel = normalizeVaultPath(path)
+    const rel = this.relOf(path)
     return this.lock.run([rel], () => this.removeLocked(rel))
   }
 
   private async removeLocked(rel: string): Promise<string> {
-    const full = resolveVaultPath(this.config.root, rel)
+    const full = this.fullOf(rel)
     const info = await this.statOrNull(full)
     if (info === null) throw new VaultNotFoundError(`存在しません: ${rel}`)
+    assertAgentMayWrite(rel, info.isDirectory() ? 'folder' : 'file')
     // フォルダは中身ごと消す。消えたノートはすべてイベントで撒く (index / SSE がそれで畳む)
     const gone = info.isDirectory() ? await this.notesUnder(rel) : [rel]
     await rm(full, { recursive: true, force: true })
@@ -167,8 +186,8 @@ export class VaultService extends Service {
 
   /** リネーム / 移動。ノートでもフォルダでも同じ入口を使う */
   async move(from: string, to: string): Promise<{ from: string; to: string; linksUpdated: string[] }> {
-    const relFrom = normalizeVaultPath(from)
-    const relTo = normalizeVaultPath(to)
+    const relFrom = this.relOf(from)
+    const relTo = this.relOf(to)
     const moved = await this.lock.run([relFrom, relTo], () => this.moveLocked(relFrom, relTo))
     // リンクの書き換えは 1 ファイルずつ並び直す (移動のロックを握ったままにしない)
     return { from: relFrom, to: relTo, linksUpdated: await this.followLinks(moved) }
@@ -176,10 +195,11 @@ export class VaultService extends Service {
 
   /** 動かしたノートの 移動前 → 移動後 を返す */
   private async moveLocked(relFrom: string, relTo: string): Promise<Map<string, string>> {
-    const fullFrom = resolveVaultPath(this.config.root, relFrom)
-    const fullTo = resolveVaultPath(this.config.root, relTo)
+    const fullFrom = this.fullOf(relFrom)
+    const fullTo = this.fullOf(relTo)
     const info = await this.statOrNull(fullFrom)
     if (info === null) throw new VaultNotFoundError(`存在しません: ${relFrom}`)
+    for (const rel of [relFrom, relTo]) assertAgentMayWrite(rel, info.isDirectory() ? 'folder' : 'file')
     if (relFrom === relTo) return new Map()
     if (await this.exists(relTo)) throw new VaultConflictError(`すでに存在します: ${relTo}`)
     if (info.isDirectory() && (relTo + '/').startsWith(relFrom + '/')) {
@@ -227,7 +247,7 @@ export class VaultService extends Service {
           : preferredWikiTarget(moveTo, after)
       })
       try {
-        if ((await this.update(path, rewrite)).changed) changed.push(path)
+        if ((await this.edit(path, rewrite)).changed) changed.push(path)
       } catch (err: unknown) {
         if (!(err instanceof VaultNotFoundError)) throw err
         // 走査中に消えたファイルで移動全体を落とさない
@@ -240,10 +260,11 @@ export class VaultService extends Service {
   }
 
   async createFolder(path: string): Promise<string> {
-    const rel = normalizeVaultPath(path)
+    const rel = this.relOf(path)
+    assertAgentMayWrite(rel, 'folder')
     return this.lock.run([rel], async () => {
       if (await this.exists(rel)) throw new VaultConflictError(`すでに存在します: ${rel}`)
-      await this.ensureDir(resolveVaultPath(this.config.root, rel))
+      await this.ensureDir(this.fullOf(rel))
       await this.audit('create_folder', rel)
       return rel
     })
@@ -273,13 +294,13 @@ export class VaultService extends Service {
 
   /** 最終更新時刻 (ISO 8601)。クエリの並べ替えに使う。取れなければ null */
   async mtime(path: string): Promise<string | undefined> {
-    const info = await this.statOrNull(resolveVaultPath(this.config.root, path))
+    const info = await this.statOrNull(this.fullOf(path))
     return info?.mtime.toISOString()
   }
 
   /** 添付をそのまま読む (画像・PDF)。テキストとして解釈しない */
   async readBytes(path: string): Promise<Uint8Array> {
-    return new Uint8Array(await readFile(resolveVaultPath(this.config.root, path)))
+    return new Uint8Array(await readFile(this.fullOf(path)))
   }
 
   /**
@@ -287,9 +308,10 @@ export class VaultService extends Service {
    * `createOnly` なら、すでにあるときは書かずに VaultConflictError
    */
   async writeBytes(path: string, data: Uint8Array, options: { createOnly?: boolean } = {}): Promise<string> {
-    const rel = normalizeVaultPath(path)
+    const rel = this.relOf(path)
     if (rel.endsWith('.md')) throw new VaultPathError('添付として .md は書けません')
-    const full = resolveVaultPath(this.config.root, rel)
+    assertAgentMayWrite(rel, 'file')
+    const full = this.fullOf(rel)
     return this.lock.run([rel], async () => {
       if (options.createOnly === true && await this.exists(rel)) {
         throw new VaultConflictError(`すでに存在します: ${rel}`)
@@ -304,12 +326,13 @@ export class VaultService extends Service {
 
   async read(path: string): Promise<string> {
     // vault 脱出の検証込み。URL エンコードされた `..` もデコード後にここで弾かれる
-    return readFile(resolveVaultPath(this.config.root, path), 'utf8')
+    return readFile(this.fullOf(path), 'utf8')
   }
 
   /** 全文を書く。**今の中身をもとに直すなら `update` を使う** (`read` → `write` は間の変更を消す) */
   async write(path: string, body: string): Promise<void> {
-    const rel = normalizeVaultPath(path)
+    const rel = this.relOf(path)
+    assertAgentMayWrite(rel, 'file')
     await this.lock.run([rel], () => this.put(rel, body))
   }
 
@@ -323,7 +346,15 @@ export class VaultService extends Service {
   async update(
     path: string, edit: (current: string) => string, options: { initial?: string } = {},
   ): Promise<{ path: string; content: string; created: boolean; changed: boolean }> {
-    const rel = normalizeVaultPath(path)
+    const rel = this.relOf(path)
+    assertAgentMayWrite(rel, 'file')
+    return this.edit(rel, edit, options)
+  }
+
+  /** `update` の中身。**権限は見ない** (移動に付いてくるリンクの書き換えは、移動の一部として通す) */
+  private async edit(
+    rel: string, edit: (current: string) => string, options: { initial?: string } = {},
+  ): Promise<{ path: string; content: string; created: boolean; changed: boolean }> {
     return this.lock.run([rel], async () => {
       const created = !(await this.exists(rel))
       if (created && options.initial === undefined) throw new VaultNotFoundError(`存在しません: ${rel}`)
@@ -336,7 +367,7 @@ export class VaultService extends Service {
 
   /** 実際に書く。**ロックを取ったあとにだけ呼ぶ。** 書いた中身 (正規化後) を返す */
   private async put(rel: string, body: string): Promise<string> {
-    const full = resolveVaultPath(this.config.root, rel)
+    const full = this.fullOf(rel)
     // **書き戻しは必ず normalizeForSave を通す** (エディタとサーバーの正規形を一致させる)
     const content = rel.endsWith('.md') ? normalizeForSave(body) : body
     await this.ensureDir(dirname(full))
@@ -370,7 +401,7 @@ export class VaultService extends Service {
   /** 書き込み系 API は監査ログに記録する */
   private async audit(op: string, path: string, extra: Record<string, unknown> = {}): Promise<void> {
     const dir = join(this.config.root, '.loamium')
-    const line = JSON.stringify({ ts: new Date().toISOString(), op, path, ...extra }) + '\n'
+    const line = JSON.stringify({ ts: new Date().toISOString(), op, path, ...(isAgent() ? { by: 'agent' } : {}), ...extra }) + '\n'
     try {
       await this.ensureDir(dir)
       await appendFile(join(dir, 'audit.log'), line, 'utf8')

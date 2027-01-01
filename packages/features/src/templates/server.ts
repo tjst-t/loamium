@@ -56,7 +56,7 @@ export const templatesFeature = defineFeature({
       description:
         'テンプレートの変数を埋めてノートを作り、できたパスを返す。同じ名前があれば _2 などを付け、上書きしない。'
         + '必須の変数が足りないと、何が足りないかを伝えて失敗する。',
-      capability: 'write',
+      capability: 'template_write',
       parameters: {
         name: { type: 'string', description: 'テンプレートの名前 (templates_list で確かめる)', required: true },
         vars: { type: 'object', description: '変数の名前 → 値' },

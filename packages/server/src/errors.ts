@@ -15,3 +15,8 @@ export class InputError extends Error {
   override readonly name = 'InputError'
   constructor(readonly code: string, message: string, readonly vars: readonly string[] = []) { super(message) }
 }
+
+/** エージェントに許していない操作。**人がその権限を付ければできる**ことは `message` で伝える */
+export class CapabilityError extends Error {
+  override readonly name = 'CapabilityError'
+}

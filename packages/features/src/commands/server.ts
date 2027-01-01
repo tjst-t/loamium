@@ -54,7 +54,7 @@ export const commandsFeature = defineFeature({
       description:
         'スマートコマンドを実行する。手順ごとの結果を返し、失敗したところで止まる (ok が false)。終わった手順は元に戻らない。'
         + '足りない値・違う値があれば、何も書かずに失敗する。',
-      capability: 'write',
+      capability: 'command_run',
       parameters: {
         id: { type: 'string', description: 'スマートコマンドの id (commands_list で確かめる)', required: true },
         params: { type: 'object', description: '値の名前 → 値。省いたものは既定値になる' },

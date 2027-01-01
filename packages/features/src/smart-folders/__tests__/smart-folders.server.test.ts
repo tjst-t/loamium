@@ -126,10 +126,10 @@ describe('旧版の vault と、前の置き場所', () => {
 })
 
 describe('エージェントツール', () => {
-  it('save は write が要り、壊れたクエリは断る', async () => {
+  it('save は smartfolder_write が要り、壊れたクエリは断る', async () => {
     await expect(ctx.tools.invoke('save_smart_folder', { name: 'x', query: 'LIST' }, ['read']))
-      .rejects.toThrow(/ケーパビリティが不足/)
-    await expect(ctx.tools.invoke('save_smart_folder', { name: 'x', query: 'nope' }, ['write']))
+      .rejects.toThrow(/権限がありません/)
+    await expect(ctx.tools.invoke('save_smart_folder', { name: 'x', query: 'nope' }, ['smartfolder_write']))
       .rejects.toThrow(/LIST \/ TABLE \/ TASK/)
   })
 

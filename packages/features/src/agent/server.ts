@@ -36,6 +36,7 @@ export const agentFeature = defineFeature({
       description:
         'Loamium の機能の使い方を引く。引数なしでトピック一覧、topic 指定で本文を返す。まずこれを読むこと。',
       capability: 'read',
+      always: true,
       parameters: { topic: { type: 'string', description: 'トピック名', required: false } },
       run: (ctx, args) => {
         const name = args['topic']

@@ -78,9 +78,9 @@ describe('エージェントツール', () => {
   })
 
   it('delete_file はノートを消せない', async () => {
-    await expect(ctx.tools.invoke('delete_file', { path: 'note.md' }, ['write']))
+    await expect(ctx.tools.invoke('delete_file', { path: 'note.md' }, ['file_write']))
       .rejects.toThrow(/note_delete/)
-    await ctx.tools.invoke('delete_file', { path: 'assets/表.csv' }, ['write'])
+    await ctx.tools.invoke('delete_file', { path: 'assets/表.csv' }, ['file_write'])
     const body = (await (await call('/api/files')).json()) as { files: unknown[] }
     expect(body.files).toEqual([])
   })

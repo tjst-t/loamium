@@ -1,0 +1,51 @@
+/**
+ * エージェントに許す操作 (ADR-0015)。**独立に付け外しできる**単位で、ツールは必ずどれか 1 つに属する。
+ * サーバー (強制) と UI (設定) が同じ一覧を見る。
+ */
+export const CAPABILITIES = [
+  { id: 'read', label: '読み取り', hint: 'ノート・タグ・検索・クエリの結果を読む' },
+  { id: 'journal_append', label: 'ジャーナルに追記', hint: '既存の行には触らない' },
+  { id: 'note_create', label: 'ノートを作る', hint: 'ノートとフォルダ。上書きはしない' },
+  { id: 'note_edit', label: 'ノートを直す', hint: '本文・プロパティ・タスクの変更と、移動・リネーム' },
+  { id: 'note_delete', label: 'ノートを消す', hint: 'フォルダは中身ごと消える。元に戻せない' },
+  { id: 'template_write', label: 'テンプレートから作る', hint: 'テンプレートを使って新しいノートを作る' },
+  { id: 'file_write', label: '添付ファイルを変える', hint: '添付の移動と削除' },
+  { id: 'smartfolder_write', label: 'スマートフォルダを変える', hint: '定義の作成・更新・削除' },
+  { id: 'command_run', label: 'スマートコマンドを実行', hint: 'コマンドに書かれた手順どおりに書き込む' },
+  { id: 'vault_format', label: 'vault 全体を整形', hint: '全部のノートの書き方を揃える' },
+] as const
+
+export type Capability = (typeof CAPABILITIES)[number]['id']
+
+/** まとめて選ぶための組 */
+export const PRESETS = [
+  { id: 'read-only', label: '読み取りのみ', grants: ['read'] },
+  { id: 'notes-rw', label: 'ノートの読み書き', grants: ['read', 'journal_append', 'note_create', 'note_edit'] },
+  { id: 'full', label: 'すべて', grants: CAPABILITIES.map((item) => item.id) },
+] as const satisfies readonly { id: string; label: string; grants: readonly Capability[] }[]
+
+/** 何も決めていないとき。**安全側** */
+export const DEFAULT_GRANTS: readonly Capability[] = ['read']
+
+/** 決まった順に並べ、重複を除く */
+export function sortGrants(grants: Iterable<string>): Capability[] {
+  const wanted = new Set(grants)
+  return CAPABILITIES.map((item) => item.id).filter((id) => wanted.has(id))
+}
+
+/**
+ * 設定や要求に書かれた権限を読む。プリセットの名前か、権限の名前の配列。
+ *
+ * - 書かれていなければ読み取りのみ
+ * - 配列の中の知らない名前は捨てる (旧版の設定には、まだ無い機能の名前が入っている)。**増える側には倒れない**
+ * - それ以外の形は null (呼ぶ側がエラーにする)
+ */
+export function parseGrants(raw: unknown): Capability[] | null {
+  if (raw === undefined) return [...DEFAULT_GRANTS]
+  if (typeof raw === 'string') {
+    const preset = PRESETS.find((item) => item.id === raw)
+    return preset === undefined ? null : [...preset.grants]
+  }
+  if (!Array.isArray(raw) || !raw.every((item): item is string => typeof item === 'string')) return null
+  return sortGrants(raw)
+}

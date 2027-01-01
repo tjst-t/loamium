@@ -102,7 +102,7 @@ export const filesFeature = defineFeature({
     {
       name: 'delete_file',
       description: '添付ファイルを削除する。ノート (.md) は note_delete を使うこと。',
-      capability: 'write',
+      capability: 'file_write',
       parameters: { path: { type: 'string', description: 'vault 内のファイルパス', required: true } },
       run: async (ctx, args) => {
         const path = String(args['path'])

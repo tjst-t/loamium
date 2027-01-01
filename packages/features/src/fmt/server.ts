@@ -21,7 +21,7 @@ export const fmtFeature = defineFeature({
       name: 'fmt_vault',
       description:
         'vault 内の全 Markdown を標準形へ正規化する。git の diff を安定させるために一度だけ通す。まず dry_run=true で影響範囲を確認すること。',
-      capability: 'write',
+      capability: 'vault_format',
       parameters: {
         dry_run: { type: 'boolean', description: '書き込まず対象だけ返す', required: false },
       },

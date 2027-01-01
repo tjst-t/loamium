@@ -180,7 +180,7 @@ export const smartFoldersFeature = defineFeature({
     {
       name: 'save_smart_folder',
       description: 'スマートフォルダを作る / 書き換える (vault の system/smart-folders/*.yaml)。渡さなかった icon と order は今のまま残る。',
-      capability: 'write',
+      capability: 'smartfolder_write',
       parameters: {
         name: { type: 'string', description: '表示名', required: true },
         query: { type: 'string', description: 'dataview と同じクエリ', required: true },
@@ -199,7 +199,7 @@ export const smartFoldersFeature = defineFeature({
     {
       name: 'delete_smart_folder',
       description: 'スマートフォルダを消す (ノートは消えない)。',
-      capability: 'write',
+      capability: 'smartfolder_write',
       parameters: { id: { type: 'string', description: 'スマートフォルダの id', required: true } },
       run: (ctx, args) => removeFolder(ctx, String(args['id'])),
     },

@@ -151,21 +151,22 @@ export const notesFeature = defineFeature({
     },
     {
       name: 'write_note',
-      description: 'ノートを書く (既存なら上書き)。内容は保存前に標準 Markdown へ正規化される。',
-      capability: 'write',
+      description: '既存のノートの全文を書き換える。無ければ失敗する (作るなら note_create)。内容は保存前に標準 Markdown へ正規化される。',
+      capability: 'note_edit',
       parameters: {
         path: { type: 'string', description: 'vault 相対パス', required: true },
         content: { type: 'string', description: 'Markdown 本文', required: true },
       },
       run: async (ctx, args) => {
-        await ctx.vault.write(String(args['path']), String(args['content']))
+        // 作るほうは別の権限 (`note_create`) なので、ここでは作らない
+        await ctx.vault.update(String(args['path']), () => String(args['content']))
         return { ok: true }
       },
     },
     {
       name: 'note_append',
       description: '既存のノートに追記する。ほかの行には触らない。section を渡すとその見出しの節の末尾に足す (無ければ作る)。',
-      capability: 'write',
+      capability: 'note_edit',
       parameters: {
         path: { type: 'string', description: 'vault 相対パス (.md)', required: true },
         text: { type: 'string', description: '追記する Markdown', required: true },
@@ -179,7 +180,7 @@ export const notesFeature = defineFeature({
     {
       name: 'note_patch',
       description: 'ノートの 1 か所だけを old から new に置き換える。old が無い・複数あるときは失敗し、何も変えない。',
-      capability: 'write',
+      capability: 'note_edit',
       parameters: {
         path: { type: 'string', description: 'vault 相対パス (.md)', required: true },
         old: { type: 'string', description: '今ある文字列。1 か所に決まるよう前後も含める', required: true },
@@ -191,8 +192,8 @@ export const notesFeature = defineFeature({
     },
     {
       name: 'note_create',
-      description: 'ノートを新規作成する。すでに存在する場合は失敗する (上書きしたいなら write_note)。',
-      capability: 'write',
+      description: 'ノートを新規作成する。すでに存在する場合は失敗する (直すなら note_patch / note_append)。',
+      capability: 'note_create',
       parameters: {
         path: { type: 'string', description: 'vault 相対パス (.md)', required: true },
         content: { type: 'string', description: 'Markdown 本文。省略時は空' },
@@ -204,7 +205,7 @@ export const notesFeature = defineFeature({
     {
       name: 'note_move',
       description: 'ノートまたはフォルダをリネーム・移動する。',
-      capability: 'write',
+      capability: 'note_edit',
       parameters: {
         from: { type: 'string', description: '現在の vault 相対パス', required: true },
         to: { type: 'string', description: '移動先の vault 相対パス', required: true },
@@ -214,14 +215,14 @@ export const notesFeature = defineFeature({
     {
       name: 'note_delete',
       description: 'ノートまたはフォルダを削除する。フォルダは中身ごと消える。',
-      capability: 'write',
+      capability: 'note_delete',
       parameters: { path: { type: 'string', description: 'vault 相対パス', required: true } },
       run: async (ctx, args) => ({ path: await ctx.vault.remove(String(args['path'])) }),
     },
     {
       name: 'folder_create',
       description: 'フォルダを作る。',
-      capability: 'write',
+      capability: 'note_create',
       parameters: { path: { type: 'string', description: 'vault 相対パス', required: true } },
       run: async (ctx, args) => ({ path: await ctx.vault.createFolder(String(args['path'])) }),
     },
@@ -237,7 +238,7 @@ vault 内のノートは標準 Markdown ファイルです。パスは vault ル
 - \`list_notes\` — ノートのパス一覧 (平坦)
 - \`list_tree\` — フォルダ階層 (空フォルダも含む)
 - \`read_note\` — 本文を読む
-- \`write_note\` — 本文を書く (既存なら上書き)
+- \`write_note\` — 既存のノートの全文を書き換える (無ければ失敗する)
 - \`note_append\` — 追記する (末尾・先頭・見出しの下)
 - \`note_patch\` — 1 か所だけ置き換える
 - \`note_create\` — 新規作成 (既存なら失敗する)
@@ -247,8 +248,7 @@ vault 内のノートは標準 Markdown ファイルです。パスは vault ル
 
 ## 使い分け
 
-**既存のノートを壊したくないときは \`note_create\` を使ってください。** \`write_note\` は黙って
-上書きします。
+**新しく作るのは \`note_create\` です。** 既存のノートがあれば失敗するので、壊すことはありません。
 
 **既存のノートを直すときは、全文の \`write_note\` ではなく \`note_append\` か \`note_patch\` を使ってください。**
 読んでから書き戻すまでの間に人が編集していると、全文の上書きはその編集を消します。
@@ -262,13 +262,14 @@ vault 内のノートは標準 Markdown ファイルです。パスは vault ル
 
 ## 注意
 
-- \`..\` を含むパスは拒否されます (vault の外には出られません)
+- \`..\` を含むパスと、\`.\` で始まる名前 (\`.loamium\` など) は拒否されます
+- \`system/\` は設定の置き場なので、ノートのツールでは変えられません
 - 書き込んだ内容は保存前に**標準 Markdown へ正規化**されます。リストマーカーや
   テーブルの桁が揃うことがありますが、意味は変わりません
 - 書き込んだ内容は、開いている画面に自動で反映されます。人が同じノートを編集中なら、画面側で
   どちらを残すか選んでもらうことになるので、編集中のノートの全文上書きは避けてください
 - 書き込み・移動・削除は \`.loamium/audit.log\` に記録されます
-- 移動しても本文中の \`[[リンク]]\` はまだ追従しません (別途対応予定)
+- 移動すると、ほかのノートの本文にある \`[[リンク]]\` も新しい名前に書き換わります
 `,
     },
   ],

@@ -126,9 +126,9 @@ steps: [{ kind: note-append, target: "{{p}}", content: "追記" }]`)
 })
 
 describe('エージェントツール', () => {
-  it('一覧は read、実行は write が要る', async () => {
+  it('一覧は read、実行は command_run が要る', async () => {
     expect(await ctx.tools.invoke('commands_list', {}, ['read'])).toHaveProperty('commands')
-    await expect(ctx.tools.invoke('command_run', { id: 'log-memo', params: { text: 'x' } }, ['read'])).rejects.toThrow('write')
-    expect(await ctx.tools.invoke('command_run', { id: 'log-memo', params: { text: 'x' } }, ['write'])).toMatchObject({ ok: true })
+    await expect(ctx.tools.invoke('command_run', { id: 'log-memo', params: { text: 'x' } }, ['read'])).rejects.toThrow('command_run')
+    expect(await ctx.tools.invoke('command_run', { id: 'log-memo', params: { text: 'x' } }, ['command_run'])).toMatchObject({ ok: true })
   })
 })

@@ -39,7 +39,7 @@ export const journalFeature = defineFeature({
       name: 'journal_append',
       description:
         'デイリージャーナルに追記する。無ければ作る。section を渡すとその見出しの下に足す。作業ログを残す最重要の入口。',
-      capability: 'write',
+      capability: 'journal_append',
       parameters: {
         text: { type: 'string', description: '追記する Markdown', required: true },
         date: { type: 'string', description: '日付。省略時は今日' },

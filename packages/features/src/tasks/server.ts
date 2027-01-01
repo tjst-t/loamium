@@ -164,7 +164,7 @@ export const tasksFeature = defineFeature({
     {
       name: 'set_task',
       description: 'タスク 1 行の完了状態やインラインフィールド ([status:: …] など) を書き換える。',
-      capability: 'write',
+      capability: 'note_edit',
       parameters: {
         path: { type: 'string', description: 'vault 内のノートのパス', required: true },
         line: { type: 'number', description: '0 始まりの行番号 (list_tasks が返す)', required: true },

@@ -59,8 +59,8 @@ describe('REST: bookmarks', () => {
 describe('エージェントツール', () => {
   it('set_bookmark は write ケーパビリティが要る (ADR-0015)', async () => {
     await expect(ctx.tools.invoke('set_bookmark', { path: 'a.md' }, ['read']))
-      .rejects.toThrow(/ケーパビリティが不足/)
-    await ctx.tools.invoke('set_bookmark', { path: 'a.md' }, ['write'])
+      .rejects.toThrow(/権限がありません/)
+    await ctx.tools.invoke('set_bookmark', { path: 'a.md' }, ['note_edit'])
     expect((await ctx.tools.invoke('list_bookmarks', {}, ['read']) as { bookmarks: unknown[] }).bookmarks)
       .toHaveLength(2)
   })

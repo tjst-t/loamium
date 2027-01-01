@@ -78,10 +78,10 @@ describe('REST: templates', () => {
   })
 
   it('エージェントからも同じように作れる', async () => {
-    expect(await ctx.tools.invoke('template_instantiate', { name: '議事録', vars: { 会議名: '定例', 参加者: ['a', 'b'] }, date: '2026-02-03' }, ['write']))
+    expect(await ctx.tools.invoke('template_instantiate', { name: '議事録', vars: { 会議名: '定例', 参加者: ['a', 'b'] }, date: '2026-02-03' }, ['template_write']))
       .toEqual({ path: '議事録/2026/02/03_定例.md' })
     expect(await file('議事録/2026/02/03_定例.md')).toContain('- 参加者: a, b\n')
-    await expect(ctx.tools.invoke('template_instantiate', { name: '議事録' }, ['write'])).rejects.toThrow('会議名')
+    await expect(ctx.tools.invoke('template_instantiate', { name: '議事録' }, ['template_write'])).rejects.toThrow('会議名')
   })
 })
 

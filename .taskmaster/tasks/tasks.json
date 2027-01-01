@@ -388,12 +388,13 @@
         "id": "30",
         "title": "エージェント権限モデル (ケーパビリティ)",
         "description": "エージェントに許す操作をケーパビリティ単位で制御する (読み取り/書き込み/コマンド実行/Web など)。",
-        "details": "旧実装: ADR-0012/0015 / permissions.ts / セッション別権限 / 設定 UI。",
+        "details": "旧実装: ADR-0012/0015 / permissions.ts / セッション別権限 / 設定 UI。\n\n実装 (2027-01-01): shared/capability.ts (一覧・プリセット・parseGrants)、server/agent-scope.ts (ツール実行中だけ vault に効く制限: system/ とノート以外のファイル)。`.` で始まるパスは人・エージェントとも API から届かない。監査ログに by: agent。設定 UI とセッション別の権限は #29 に入れる。サーバー全体の権限モード (LOAMIUM_MODE) との AND は #45。",
         "testStrategy": "権限を落とすと該当ツールが拒否される。既定値が安全側であること。",
         "priority": "high",
         "dependencies": [],
-        "status": "pending",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2027-01-01T12:40:00.000Z"
       },
       {
         "id": "31",
@@ -438,7 +439,7 @@
         "id": "34",
         "title": "エージェント操作ツール群 (ノート/ファイル/テンプレ/スマートフォルダ/コマンド/同期)",
         "description": "各機能をエージェントから操作できるツールとして提供し、help 知識ベースに使い方を載せる。",
-        "details": "旧実装の全ツール: note_create/note_edit/note_move/note_delete/note_property/note_convert_list/journal_append/search/query/backlinks/tags/file_write/file_move/file_delete/dataview_write/templates_list/template_write/template_instantiate/template_delete/smartfolders_list/smartfolder_notes/smartfolder_write/smartfolder_delete/commands_list/command_run/command_write/command_delete/task_set_fields/sync_now/sync_status/vault_seed/web_search/web_fetch/help。rebuild には list_notes/read_note/write_note/fmt_vault/help しかない。各機能タスクと同時に実装する規約 (1 機能 = 1 プラグイン)。 【2026-12-31 追記】部分編集のツール (note_edit 相当) は #55 で入れる。",
+        "details": "旧実装の全ツール: note_create/note_edit/note_move/note_delete/note_property/note_convert_list/journal_append/search/query/backlinks/tags/file_write/file_move/file_delete/dataview_write/templates_list/template_write/template_instantiate/template_delete/smartfolders_list/smartfolder_notes/smartfolder_write/smartfolder_delete/commands_list/command_run/command_write/command_delete/task_set_fields/sync_now/sync_status/vault_seed/web_search/web_fetch/help。rebuild には list_notes/read_note/write_note/fmt_vault/help しかない。各機能タスクと同時に実装する規約 (1 機能 = 1 プラグイン)。 【2026-12-31 追記】部分編集のツール (note_edit 相当) は #55 で入れる。\n\n#30 の前提: エージェントは system/ に書けない (smart-folders だけ smartfolder_write で可)。テンプレート・コマンドの定義を書くツールを足すときは、権限を足して server/agent-scope.ts の SETTINGS に場所を登録する。コマンドの定義を書けると command_run と合わせて権限を広げられるので、必ず別の権限にする。",
         "testStrategy": "各ツールが監査ログを残し、権限で制御され、help から使い方が引けること。",
         "priority": "high",
         "dependencies": [
@@ -479,7 +480,7 @@
         "id": "37",
         "title": "Vault 同期 (git 委譲)",
         "description": "vault を git リモートと同期する。自動 commit/push (debounce)、定期/フォーカス時 pull、オフライン時のキュー、同期状態の表示。",
-        "details": "旧実装: ADR-0032 / SyncEngine (システム git 委譲) / sync API / SyncStatusIndicator / 認証情報 (PAT) の委譲。vault が git リポジトリでない場合に親リポジトリを触らないガード必須。",
+        "details": "旧実装: ADR-0032 / SyncEngine (システム git 委譲) / sync API / SyncStatusIndicator / 認証情報 (PAT) の委譲。vault が git リポジトリでない場合に親リポジトリを触らないガード必須。\n\n注意: .loamium/ は同期に含めない。agent.json に API キーが入ることがあり、agent-sessions/ には会話が残る (#29)。",
         "testStrategy": "編集→自動 commit/push。リモート更新→pull で反映。オフライン→復帰時に送信。",
         "priority": "high",
         "dependencies": [],
@@ -574,7 +575,7 @@
         "id": "45",
         "title": "監査ログと権限モード",
         "description": "書き込み系の操作をすべて `.loamium/audit.log` に記録し、`LOAMIUM_MODE` (read-only / append-only / full) で操作を制限する。",
-        "details": "旧実装: audit.ts + permissions.ts。監査の失敗で書き込み自体は落とさない。 【2026-12-31 追記】vault サービス経由の書き込みの監査ログは実装済み。残りは権限モード (LOAMIUM_MODE) と、拒否した操作の記録。",
+        "details": "旧実装: audit.ts + permissions.ts。監査の失敗で書き込み自体は落とさない。 【2026-12-31 追記】vault サービス経由の書き込みの監査ログは実装済み。残りは権限モード (LOAMIUM_MODE) と、拒否した操作の記録。\n\n#30 で残したもの: サーバー全体のモード (read-only / append-only) を足すとき、エージェントの権限にも AND で効かせる (ADR-0015)。",
         "testStrategy": "各書き込み経路が JSONL に記録される。read-only で書き込みが拒否される。",
         "priority": "high",
         "dependencies": [],
