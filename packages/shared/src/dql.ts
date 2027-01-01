@@ -121,6 +121,20 @@ function splitList(text: string): string[] {
   return out
 }
 
+/** WHERE を `and` で割る。引用符の中は見ない。`or` は使えないので、黙って 0 件にせず断る */
+function splitConditions(text: string): string[] {
+  const out: string[] = []
+  let buffer = ''
+  for (const token of text.match(/"[^"]*"|'[^']*'|\s+|[^\s"']+|["']/g) ?? []) {
+    const word = token.toLowerCase()
+    if (word === 'or') throw new QueryError('WHERE で or は使えません。条件ごとにクエリを分けてください (and は使えます)')
+    if (word === 'and') { out.push(buffer); buffer = ''; continue }
+    buffer += token
+  }
+  out.push(buffer)
+  return out.map((entry) => entry.trim()).filter((entry) => entry !== '')
+}
+
 const OPS: CompareOp[] = ['>=', '<=', '!=', '=', '>', '<']
 
 function parseCondition(text: string): Condition {
@@ -170,11 +184,7 @@ export function parseQuery(source: string): Query {
       ? { kind: 'tag', value: normalizeTag(entry) }
       : { kind: 'folder', value: String(literal(entry)) }))
 
-  const where = (parts.get('where') ?? '')
-    .split(/\s+and\s+/i)
-    .map((entry) => entry.trim())
-    .filter((entry) => entry !== '')
-    .map(parseCondition)
+  const where = splitConditions(parts.get('where') ?? '').map(parseCondition)
 
   const sort = splitList(parts.get('sort') ?? '').map((entry): SortKey => {
     const [field = '', direction = ''] = entry.split(/\s+/)

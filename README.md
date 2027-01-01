@@ -26,14 +26,14 @@ Loamium は、[Obsidian](https://obsidian.md/) と [LogSeq](https://logseq.com/)
 REST API と CLI は 1:1 対応。`curl` でも叩けるため、特定のエージェントに依存しません。
 
 ```sh
-loamium journal-append "- 今日決めたこと: パーサは commander を採用"
+loamium journal-append "- 今日決めたこと: パーサは自作する"
 loamium search "監査ログ"
-loamium read projects/loamium.md
-loamium write notes/new.md -- "# 新規ノート"
-loamium rename old.md new.md        # vault 内の [[old]] も全部書き換わる
+loamium cat projects/loamium.md
+loamium new notes/new.md "# 新規ノート"
+loamium mv old.md new.md            # vault 内の [[old]] も全部書き換わる
 ```
 
-`skill/SKILL.md` は claude-skills 形式で、Claude Code に「これジャーナルにメモして」と頼むだけで上記 CLI に変換されます。
+`make install-cli` で `loamium` コマンド(`~/.local/bin`)と Claude Code 用の Skill(`~/.claude/skills/loamium`)が入り、「これジャーナルにメモして」と頼むだけで Claude Code が上のコマンドを使います。中身は [`skill/SKILL.md`](skill/SKILL.md)。
 
 ### 🔒 データ安全性
 

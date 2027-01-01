@@ -5,7 +5,7 @@ NVM  := if [ -s "$$HOME/.nvm/nvm.sh" ]; then . "$$HOME/.nvm/nvm.sh"; nvm use 22 
 BUN   = $$([ -x "$$HOME/.bun/bin/bun" ] && echo "$$HOME/.bun/bin/bun" || command -v bun)
 CORPUS ?= packages/server/src/samples
 
-.PHONY: install lint test roundtrip gate build serve serve-ui fmt clean
+.PHONY: install lint test roundtrip gate build install-cli serve serve-ui fmt clean
 
 install:
 	$(NVM) npm install
@@ -32,6 +32,11 @@ gate: lint roundtrip test
 build:
 	$(BUN) build --compile --target=bun-linux-x64 ./packages/server/src/index.ts --outfile dist/loamium-server
 	$(BUN) build --compile --target=bun-linux-x64 ./packages/cli/src/index.ts --outfile dist/loamium
+
+## ビルドした loamium と、Claude Code 用の Skill を、このユーザーが使えるようにする。更新したあとも同じ手順
+install-cli: build
+	install -D -m 755 dist/loamium $(HOME)/.local/bin/loamium
+	install -D -m 644 skill/SKILL.md $(HOME)/.claude/skills/loamium/SKILL.md
 
 serve:
 	LOAMIUM_VAULT=./dev-vault PORT=$${PORT:-$$(portman lease --name loamium 2>/dev/null || echo 8200)} $(BUN) run packages/server/src/index.ts

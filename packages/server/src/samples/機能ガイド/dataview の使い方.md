@@ -14,7 +14,7 @@ LIST FROM "機能ガイド" SORT file.name ASC LIMIT 5
 
 ## WHERE — 値で絞る
 
-frontmatter([[プロパティ]])の任意のキーで絞れます。演算子は `=` `!=` `>` `<` `>=` `<=` `contains`、`and` でつなげます。
+frontmatter([[プロパティ]])の任意のキーで絞れます。演算子は `=` `!=` `>` `<` `>=` `<=` `contains`、`and` でつなげます(`or` は使えません。書くと理由が出ます)。
 
 ```dataview
 LIST WHERE bookmark

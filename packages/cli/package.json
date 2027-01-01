@@ -7,5 +7,9 @@
   "dependencies": {
     "@loamium/features": "*",
     "@loamium/shared": "*"
+  },
+  "devDependencies": {
+    "@loamium/server": "*",
+    "yaml": "^2.9.0"
   }
 }

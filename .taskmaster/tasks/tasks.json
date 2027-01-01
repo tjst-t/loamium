@@ -721,13 +721,13 @@
         "id": "56",
         "title": "Claude Code 用の Skill (skill/SKILL.md)",
         "description": "Claude Code に「これジャーナルにメモして」と頼むと loamium CLI で記録・検索できる。",
-        "details": "rebuild に Skill が無い (README と VISION の成功条件には含まれる)。main: skill/SKILL.md (journal-append と search が最重要) と、記載したコマンドが実在するかを確かめる tests/acceptance/skill.spec.ts。rebuild の CLI は名前が違う (cat / mv / ls 等) ので、写さずに書き直す。CLI が増えたら (#44) 追従させる。",
+        "details": "rebuild に Skill が無い (README と VISION の成功条件には含まれる)。main: skill/SKILL.md (journal-append と search が最重要) と、記載したコマンドが実在するかを確かめる tests/acceptance/skill.spec.ts。rebuild の CLI は名前が違う (cat / mv / ls 等) ので、写さずに書き直す。CLI が増えたら (#44) 追従させる。\n\n【2027-01-02 完了】skill/SKILL.md を rebuild の CLI に合わせて書き直した。載せた例は packages/cli/src/__tests__/skill.test.ts が一時 vault で全部実行する。`make install-cli` でコマンドと Skill が入る。あわせて直した: WHERE の or が黙って 0 件になる、`..` を含むパスが別の API に届く、タスクのエラーコードが文章になっている。実際の Claude Code に、記録・検索・タスク・部分修正を頼んで、使い捨ての vault で確かめた。",
         "testStrategy": "SKILL.md に出てくるコマンドが全部 CLI に存在することをテストで固定する。",
         "priority": "high",
         "dependencies": [],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2027-01-01T21:10:00.000Z"
       },
       {
         "id": "57",

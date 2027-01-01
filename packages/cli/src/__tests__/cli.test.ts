@@ -177,6 +177,14 @@ describe('書き込み', () => {
     expect((await cli(['ls'])).out).not.toContain(path)
   })
 
+  it('.. を含むパスは、別の API に届く前に断る', async () => {
+    for (const args of [['cat', '../tree'], ['write', '../smart-folders', '{}'], ['rm', 'x/../../smart-folders/work'], ['mkdir', '..'], ['file', '../health', '--out', join(root, 'x')]]) {
+      const { code, err } = await cli([...args, '--json'])
+      expect([code, (JSON.parse(err) as { error: string }).error]).toEqual([1, 'invalid_path'])
+    }
+    expect(called).toEqual([])
+  })
+
   it('旧版の名前でも使える', async () => {
     expect((await cli(['read', 'b.md'])).out).toBe(await note('b.md'))
     await cli(['rename', 'b.md', 'c.md'])

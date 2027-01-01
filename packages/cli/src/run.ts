@@ -1,3 +1,4 @@
+import { VaultPathError } from '@loamium/shared'
 import { ApiError, baseUrl, latest, UnreachableError } from './client'
 import { FailedError, parseArgs, UsageError, type Command, type Io } from './command'
 import { agentCommands } from './commands/agent'
@@ -55,6 +56,7 @@ function takeCommon(argv: readonly string[]): { json: boolean; help: boolean; ar
 function describe(error: unknown): { code: string; message: string; exit: number } {
   const message = error instanceof Error ? error.message : String(error)
   if (error instanceof UsageError) return { code: 'usage', message, exit: 2 }
+  if (error instanceof VaultPathError) return { code: 'invalid_path', message, exit: 1 }
   if (error instanceof UnreachableError) {
     return { code: 'unreachable', message: `サーバに接続できません (${baseUrl()})。\`make serve\` で起動してください。`, exit: 1 }
   }

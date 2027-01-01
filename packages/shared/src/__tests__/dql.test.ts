@@ -50,6 +50,14 @@ describe('クエリを読む', () => {
   it('書き方が違えば理由を言って落ちる (黙って空にしない)', () => {
     expect(() => parseQuery('SELECT * FROM notes')).toThrow(QueryError)
     expect(() => parseQuery('TABLE FROM #book')).toThrow(/列が要ります/)
+    expect(() => parseQuery('LIST WHERE status = "読了" OR rating = 3')).toThrow(/or は使えません/)
+  })
+
+  it('WHERE の引用符の中の and / or は、ただの文字として読む', () => {
+    expect(parseQuery('LIST WHERE title = "this and that or those" AND color != "or"').where).toEqual([
+      { field: 'title', op: '=', value: 'this and that or those' }, { field: 'color', op: '!=', value: 'or' },
+    ])
+    expect(parseQuery('LIST WHERE order > 1 and brand').where).toHaveLength(2)
   })
 })
 

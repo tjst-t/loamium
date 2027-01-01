@@ -79,10 +79,10 @@ pi SDK(`@earendil-works/pi-coding-agent`)をサーバー内蔵し、エージェ
 - **テスト**: Playwright 二層(`tests/e2e/*.mock.spec.ts` は page.route モック、`*.e2e.spec.ts` は一時 vault + 実サーバー。ハーネスは `tests/harness/`)
 - **Depends on**: Server(REST API)、shared(zod スキーマ・ジャーナル日付ユーティリティ)
 
-### Skill (claude-skills 形式) (実装済 — S0c9a48)
+### Skill (claude-skills 形式) (rebuild で書き直し — #56)
 
 - **Responsibility**: 自然言語 → `loamium` CLI 変換の例とエラーハンドリングを丁寧に記述。journal-append と search が最重要
-- **Location**: `skill/`(`skill/SKILL.md`。構造・実 CLI とのコマンド整合は `tests/acceptance/skill.spec.ts` で検証)
+- **Location**: `skill/`(`skill/SKILL.md`。載せた例とエラーの表は `packages/cli/src/__tests__/skill.test.ts` が一時 vault で全部実行して検証する。入れるのは `make install-cli`)
 
 ## Data Flow
 

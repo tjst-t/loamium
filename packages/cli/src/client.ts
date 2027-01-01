@@ -1,4 +1,4 @@
-import { encodePath, type Property, type PropertyType } from '@loamium/shared'
+import { encodePath, normalizeVaultPath, type Property, type PropertyType } from '@loamium/shared'
 import { bookmarksApi, type Bookmark } from '@loamium/features/bookmarks/contract'
 import { dataviewApi, type QueryResponse } from '@loamium/features/dataview/contract'
 import { embedApi, type EmbedResult } from '@loamium/features/embed/contract'
@@ -48,7 +48,9 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
   return latest.body as T
 }
 
-const noteUrl = (path: string): string => `/api/notes/${encodePath(path)}`
+/** `..` は URL の側で畳まれて別の API に届いてしまうので、送る前に断る */
+const inUrl = (path: string): string => encodePath(normalizeVaultPath(path))
+const noteUrl = (path: string): string => `/api/notes/${inUrl(path)}`
 
 export interface SearchHitDto {
   path: string
@@ -151,8 +153,8 @@ export const api = {
   patch: (path: string, old: string, next: string) => call('/api/patch', json('POST', { path, old, new: next })),
   move: (from: string, to: string) => call<{ linksUpdated: string[] }>('/api/move', json('POST', { from, to })),
   removeNote: (path: string) => call(noteUrl(path), { method: 'DELETE' }),
-  createFolder: (path: string) => call(`/api/folders/${encodePath(path)}`, { method: 'POST' }),
-  removeFolder: (path: string) => call(`/api/folders/${encodePath(path)}`, { method: 'DELETE' }),
+  createFolder: (path: string) => call(`/api/folders/${inUrl(path)}`, { method: 'POST' }),
+  removeFolder: (path: string) => call(`/api/folders/${inUrl(path)}`, { method: 'DELETE' }),
   journal: (date?: string) =>
     call<{ date: string; path: string; content: string; created: boolean }>(`/api/journal${date === undefined ? '' : `?date=${encodeURIComponent(date)}`}`),
   journalAppend: (text: string, date?: string, section?: string) =>
@@ -201,8 +203,8 @@ export const api = {
 
   // 添付
   files: async () => (await call<{ files: VaultFile[] }>(filesApi.list())).files,
-  readFile: async (path: string) => new Uint8Array(await (await request(filesApi.raw(path))).arrayBuffer()),
-  upload: (path: string, body: Uint8Array<ArrayBuffer>) => call<{ path: string; size: number }>(filesApi.upload(path), { method: 'POST', body }),
+  readFile: async (path: string) => new Uint8Array(await (await request(filesApi.raw(normalizeVaultPath(path)))).arrayBuffer()),
+  upload: (path: string, body: Uint8Array<ArrayBuffer>) => call<{ path: string; size: number }>(filesApi.upload(normalizeVaultPath(path)), { method: 'POST', body }),
 
   // エージェント
   agentConfig: () => call<AgentConfigDto>('/api/agent/config'),
