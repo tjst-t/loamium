@@ -1,6 +1,8 @@
 import { createHash } from 'node:crypto'
 import { streamSSE } from 'hono/streaming'
+import { VaultNotFoundError } from '@loamium/server/src/errors'
 import { defineFeature } from '@loamium/server/src/feature'
+import { appendToNote, patchNote, positionOf } from './edit'
 
 /** 中身から決まる版。読んだあとに変わったかを確かめるのに使う */
 const revisionOf = (content: string): string => `"${createHash('sha256').update(content).digest('hex').slice(0, 32)}"`
@@ -8,9 +10,12 @@ const revisionOf = (content: string): string => `"${createHash('sha256').update(
 /** 途中のプロキシに、黙っている接続を切らせない */
 const KEEPALIVE_MS = 25_000
 
+/** 読んだときから変わっていたので書かなかった */
+class StaleNoteError extends Error {}
+
 /**
  * ノートのブラウズと基本操作。
- * REST と CLI (`loamium tree` / `ls` / `cat` / `write` / `new` / `mv` / `rm` / `mkdir`) が 1:1 で対応する。
+ * REST と CLI (`loamium tree` / `ls` / `cat` / `write` / `append` / `patch` / `new` / `mv` / `rm` / `mkdir`) が 1:1 で対応する。
  */
 export const notesFeature = defineFeature({
   name: 'notes',
@@ -51,6 +56,24 @@ export const notesFeature = defineFeature({
       return c.json({ ok: true, ...(await ctx.vault.move(from, to)) })
     })
 
+    /** 全文を書き戻さずに足す (末尾・先頭・見出しの下) */
+    app.post('/api/append', async (c) => {
+      const { path, text, at, section } = await c.req.json<Record<string, unknown>>()
+      if (typeof path !== 'string' || path === '' || typeof text !== 'string' || text.trim() === '') {
+        return c.json({ error: 'path_and_text_required' }, 400)
+      }
+      return c.json({ ok: true, path: await appendToNote(ctx, path, text, positionOf(at, section)) })
+    })
+
+    /** 1 か所だけ置き換える。無い・複数あるときは 409 で何も変えない */
+    app.post('/api/patch', async (c) => {
+      const { path, old, new: next } = await c.req.json<Record<string, unknown>>()
+      if (typeof path !== 'string' || path === '' || typeof old !== 'string' || old === '' || typeof next !== 'string') {
+        return c.json({ error: 'path_old_and_new_required' }, 400)
+      }
+      return c.json({ ok: true, path: await patchNote(ctx, path, old, next) })
+    })
+
     /** 新規作成。既存があれば 409 (上書きは POST) */
     app.put('/api/notes/:path{.+}', async (c) => {
       const body = c.req.header('content-length') === '0' ? '' : await c.req.text()
@@ -81,14 +104,21 @@ export const notesFeature = defineFeature({
       // `If-Match` が付いていれば、読んだときから変わっていないときだけ書く (無ければ従来どおり上書き)。
       // 途中のプロキシが弱い ETag (`W/`) に変えることがあるので外して比べる
       const expected = c.req.header('if-match')?.replace(/^W\//, '')
-      if (expected !== undefined) {
-        const current = await ctx.vault.exists(path) ? revisionOf(await ctx.vault.read(path)) : null
-        if (current !== expected) {
-          return c.json({ error: 'stale', message: '読んだあとにファイルが変わっています' }, 412)
-        }
+      if (expected === undefined) {
+        await ctx.vault.write(path, body)
+        return c.json({ ok: true, path })
       }
-      await ctx.vault.write(path, body)
-      return c.json({ ok: true, path })
+      try {
+        // 照合と書き込みの間に、ほかの書き込みを挟ませない
+        await ctx.vault.update(path, (current) => {
+          if (revisionOf(current) !== expected) throw new StaleNoteError()
+          return body
+        })
+        return c.json({ ok: true, path })
+      } catch (err: unknown) {
+        if (!(err instanceof StaleNoteError || err instanceof VaultNotFoundError)) throw err
+        return c.json({ error: 'stale', message: '読んだあとにファイルが変わっています' }, 412)
+      }
     })
 
     app.post('/api/folders/:path{.+}', async (c) =>
@@ -131,6 +161,33 @@ export const notesFeature = defineFeature({
         await ctx.vault.write(String(args['path']), String(args['content']))
         return { ok: true }
       },
+    },
+    {
+      name: 'note_append',
+      description: '既存のノートに追記する。ほかの行には触らない。section を渡すとその見出しの節の末尾に足す (無ければ作る)。',
+      capability: 'write',
+      parameters: {
+        path: { type: 'string', description: 'vault 相対パス (.md)', required: true },
+        text: { type: 'string', description: '追記する Markdown', required: true },
+        section: { type: 'string', description: '見出しの文字。省略時はノート全体が対象' },
+        at: { type: 'string', description: 'top (frontmatter の直後) か bottom。既定は bottom。section とは併用しない' },
+      },
+      run: async (ctx, args) => ({
+        path: await appendToNote(ctx, String(args['path']), String(args['text']), positionOf(args['at'], args['section'])),
+      }),
+    },
+    {
+      name: 'note_patch',
+      description: 'ノートの 1 か所だけを old から new に置き換える。old が無い・複数あるときは失敗し、何も変えない。',
+      capability: 'write',
+      parameters: {
+        path: { type: 'string', description: 'vault 相対パス (.md)', required: true },
+        old: { type: 'string', description: '今ある文字列。1 か所に決まるよう前後も含める', required: true },
+        new: { type: 'string', description: '置き換えたあとの文字列 (空なら消す)', required: true },
+      },
+      run: async (ctx, args) => ({
+        path: await patchNote(ctx, String(args['path']), String(args['old'] ?? ''), String(args['new'] ?? '')),
+      }),
     },
     {
       name: 'note_create',
@@ -181,6 +238,8 @@ vault 内のノートは標準 Markdown ファイルです。パスは vault ル
 - \`list_tree\` — フォルダ階層 (空フォルダも含む)
 - \`read_note\` — 本文を読む
 - \`write_note\` — 本文を書く (既存なら上書き)
+- \`note_append\` — 追記する (末尾・先頭・見出しの下)
+- \`note_patch\` — 1 か所だけ置き換える
 - \`note_create\` — 新規作成 (既存なら失敗する)
 - \`note_move\` — リネーム / 移動 (ノートでもフォルダでも同じ)
 - \`note_delete\` — 削除 (フォルダは中身ごと)
@@ -189,7 +248,17 @@ vault 内のノートは標準 Markdown ファイルです。パスは vault ル
 ## 使い分け
 
 **既存のノートを壊したくないときは \`note_create\` を使ってください。** \`write_note\` は黙って
-上書きします。移動とリネームは同じ操作です (\`note_move\` の \`to\` にフォルダを含むパスを渡す)。
+上書きします。
+
+**既存のノートを直すときは、全文の \`write_note\` ではなく \`note_append\` か \`note_patch\` を使ってください。**
+読んでから書き戻すまでの間に人が編集していると、全文の上書きはその編集を消します。
+
+- \`note_append\` の \`section\` は見出しの文字です (\`Todo\` でも \`## Todo\` でもよい)。次の同じ深さの
+  見出しの手前に足し、無ければ末尾に見出しごと作ります。同じ見出しが複数あれば最初のものです
+- \`note_patch\` の \`old\` が見つからない・複数あるときは何も変えずに失敗します。\`read_note\` で
+  今の中身を確かめ、前後の文字を足して 1 か所に決めてください
+
+移動とリネームは同じ操作です (\`note_move\` の \`to\` にフォルダを含むパスを渡す)。
 
 ## 注意
 

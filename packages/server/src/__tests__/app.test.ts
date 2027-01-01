@@ -115,6 +115,92 @@ describe('REST: 版を確かめて書く (If-Match)', () => {
   })
 })
 
+describe('REST: 部分編集 (task #55)', () => {
+  const post = (path: string, body: unknown, method = 'POST'): Promise<Response> =>
+    call(path, { method, body: JSON.stringify(body) })
+  const ok = (): Promise<string> => readFile(join(root, 'ok.md'), 'utf8')
+
+  it('append は末尾・先頭・見出しの下に足す', async () => {
+    await writeFile(join(root, 'ok.md'), '---\na: 1\n---\n## A\n\n- 1\n\n## B\n\nb\n')
+    await post('/api/append', { path: 'ok.md', text: '- 2', section: 'A' })
+    await post('/api/append', { path: 'ok.md', text: '末尾' })
+    await post('/api/append', { path: 'ok.md', text: '先頭', at: 'top' })
+    expect(await ok()).toBe('---\na: 1\n---\n先頭\n\n## A\n\n- 1\n- 2\n\n## B\n\nb\n\n末尾\n')
+  })
+
+  it('patch は 1 か所だけ置き換え、$& を特別扱いしない', async () => {
+    expect((await post('/api/patch', { path: 'ok.md', old: 'ok', new: '$& 5' })).status).toBe(200)
+    // 保存の正規化が `$` をエスケープする。`ok` に展開されていないことを見る
+    expect(await ok()).toBe('# \\$& 5\n')
+  })
+
+  it('patch の old が無い・複数あるときは 409 で、ファイルは変わらない', async () => {
+    await writeFile(join(root, 'ok.md'), '*   a a\n')
+    for (const old of ['無い', 'a']) {
+      expect((await post('/api/patch', { path: 'ok.md', old, new: 'z' })).status).toBe(409)
+    }
+    expect(await ok()).toBe('*   a a\n')
+  })
+
+  it('無いノートは 404、ノートでないもの・vault の外・足りない引数は 400', async () => {
+    expect((await post('/api/append', { path: 'nope.md', text: 'x' })).status).toBe(404)
+    expect((await post('/api/patch', { path: 'nope.md', old: 'a', new: 'b' })).status).toBe(404)
+    expect((await post('/api/append', { path: 'a.yaml', text: 'x' })).status).toBe(400)
+    expect((await post('/api/append', { path: '../x.md', text: 'x' })).status).toBe(400)
+    expect((await post('/api/append', { path: 'ok.md', text: ' ' })).status).toBe(400)
+    expect((await post('/api/patch', { path: 'ok.md', old: '', new: 'b' })).status).toBe(400)
+  })
+
+  it('ツールからも同じように使える', async () => {
+    await ctx.tools.invoke('note_append', { path: 'ok.md', text: '- a', section: 'Todo' }, ['write'])
+    await ctx.tools.invoke('note_patch', { path: 'ok.md', old: '- a', new: '- b' }, ['write'])
+    expect(await ok()).toBe('# ok\n\n## Todo\n\n- b\n')
+  })
+
+  it('同時に来た追記・プロパティ・ブックマークがどれも残る', async () => {
+    const replies = await Promise.all([
+      ...Array.from({ length: 10 }, (_, i) => post('/api/append', { path: 'ok.md', text: `- n${i}` })),
+      post('/api/properties', { path: 'ok.md', key: 'k', type: 'text', value: 'v' }, 'PUT'),
+      post('/api/bookmarks', { path: 'ok.md', bookmark: true }, 'PUT'),
+    ])
+    expect(replies.map((r) => r.status)).toEqual(replies.map(() => 200))
+    const text = await ok()
+    for (let i = 0; i < 10; i += 1) expect(text).toContain(`- n${i}\n`)
+    expect(text).toContain('k: v')
+    expect(text).toContain('bookmark: true')
+  })
+
+  it('同時に来たタスクの更新と追記がどれも残る', async () => {
+    await writeFile(join(root, 'ok.md'), '- [ ] a\n- [ ] b\n')
+    await Promise.all([
+      post('/api/tasks', { path: 'ok.md', line: 0, checked: true }, 'PATCH'),
+      post('/api/tasks', { path: 'ok.md', line: 1, checked: true }, 'PATCH'),
+      post('/api/append', { path: 'ok.md', text: '- [ ] c' }),
+    ])
+    expect(await ok()).toBe('- [x] a\n- [x] b\n- [ ] c\n')
+  })
+
+  it('同じ版を元にした保存が同時に来たら、通るのは 1 つだけ', async () => {
+    const etag = (await call('/api/notes/ok.md')).headers.get('etag') ?? ''
+    const replies = await Promise.all(['# 1', '# 2', '# 3'].map((body) =>
+      call('/api/notes/ok.md', { method: 'POST', body, headers: { 'if-match': etag } })))
+    expect(replies.map((r) => r.status).sort()).toEqual([200, 412, 412])
+  })
+
+  it('新しい日のジャーナルへの同時の追記がどれも残る', async () => {
+    await Promise.all([1, 2, 3].map((n) =>
+      post('/api/journal/append', { text: `- ${n}`, date: '2026-02-01' })))
+    expect(await readFile(join(root, 'journals/2026-02-01.md'), 'utf8')).toBe('# 2026-02-01\n\n- 1\n- 2\n- 3\n')
+  })
+
+  it('同じ名前の同時アップロードが上書きし合わない', async () => {
+    const replies = await Promise.all(['a', 'b', 'c'].map((body) =>
+      call('/api/files/x.txt', { method: 'POST', body })))
+    const paths = await Promise.all(replies.map(async (r) => ((await r.json()) as { path: string }).path))
+    expect(new Set(paths).size).toBe(3)
+  })
+})
+
 describe('REST: fmt', () => {
   it('dry-run はファイルを書き換えない', async () => {
     const before = await readFile(join(root, 'table.md'), 'utf8')
@@ -145,7 +231,7 @@ describe('REST: agent', () => {
         'get_properties', 'help', 'journal_append', 'journal_read', 'list_backlinks',
         'list_bookmarks', 'list_files', 'list_links', 'list_notes', 'list_property_keys',
         'list_smart_folders', 'list_tags', 'list_tasks', 'list_tree',
-        'note_create', 'note_delete', 'note_move', 'notes_by_tag', 'read_embed', 'read_file',
+        'note_append', 'note_create', 'note_delete', 'note_move', 'note_patch', 'notes_by_tag', 'read_embed', 'read_file',
         'read_note', 'remove_property', 'run_query', 'run_smart_folder', 'save_smart_folder',
         'search', 'set_bookmark', 'set_property', 'set_task', 'task_vocab', 'write_note',
       ],
@@ -308,7 +394,18 @@ describe('REST: journal', () => {
     await call('/api/journal/append', { method: 'POST', body: JSON.stringify({ text: '- 1 件目' }) })
     await call('/api/journal/append', { method: 'POST', body: JSON.stringify({ text: '- 2 件目' }) })
     expect(await readFile(join(root, `journals/${today()}.md`), 'utf8'))
-      .toBe(`# ${today()}\n\n- 1 件目\n\n- 2 件目\n`)
+      .toBe(`# ${today()}\n\n- 1 件目\n- 2 件目\n`)
+  })
+
+  it('section でその見出しの下に足す (無ければ作る)', async () => {
+    const append = (text: string, section: string): Promise<Response> => call('/api/journal/append', {
+      method: 'POST', body: JSON.stringify({ text, section, date: '2026-01-05' }),
+    })
+    await append('- a', 'Todo')
+    await append('- x', 'Log')
+    await append('- b', 'Todo')
+    expect(await readFile(join(root, 'journals/2026-01-05.md'), 'utf8'))
+      .toBe('# 2026-01-05\n\n## Todo\n\n- a\n- b\n\n## Log\n\n- x\n')
   })
 
   it('append は無ければ作る', async () => {

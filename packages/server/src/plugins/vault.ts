@@ -8,6 +8,7 @@ import {
 } from '@loamium/shared'
 import { resolveVaultPath } from '@loamium/shared/src/vault-path.node'
 import { VaultConflictError, VaultNotFoundError } from '../errors'
+import { PathLock } from '../path-lock'
 
 export interface VaultConfig { root: string }
 
@@ -34,6 +35,9 @@ export interface TreeNode {
  */
 export class VaultService extends Service {
   static readonly inject = []
+  /** 書き込みはすべてここに並ぶ。公開メソッドで取り、`put` は取ったあとに呼ぶ */
+  private readonly lock = new PathLock()
+
   constructor(ctx: Context, public config: VaultConfig) {
     super(ctx, 'vault')
   }
@@ -126,13 +130,19 @@ export class VaultService extends Service {
   /** 新規作成。**既存を黙って壊さない** ため、あれば VaultConflictError */
   async create(path: string, body = ''): Promise<string> {
     const rel = normalizeVaultPath(path)
-    if (await this.exists(rel)) throw new VaultConflictError(`すでに存在します: ${rel}`)
-    await this.write(rel, body)
-    return rel
+    return this.lock.run([rel], async () => {
+      if (await this.exists(rel)) throw new VaultConflictError(`すでに存在します: ${rel}`)
+      await this.put(rel, body)
+      return rel
+    })
   }
 
   async remove(path: string): Promise<string> {
     const rel = normalizeVaultPath(path)
+    return this.lock.run([rel], () => this.removeLocked(rel))
+  }
+
+  private async removeLocked(rel: string): Promise<string> {
     const full = resolveVaultPath(this.config.root, rel)
     const info = await this.statOrNull(full)
     if (info === null) throw new VaultNotFoundError(`存在しません: ${rel}`)
@@ -148,11 +158,18 @@ export class VaultService extends Service {
   async move(from: string, to: string): Promise<{ from: string; to: string; linksUpdated: string[] }> {
     const relFrom = normalizeVaultPath(from)
     const relTo = normalizeVaultPath(to)
+    const moved = await this.lock.run([relFrom, relTo], () => this.moveLocked(relFrom, relTo))
+    // リンクの書き換えは 1 ファイルずつ並び直す (移動のロックを握ったままにしない)
+    return { from: relFrom, to: relTo, linksUpdated: await this.followLinks(moved) }
+  }
+
+  /** 動かしたノートの 移動前 → 移動後 を返す */
+  private async moveLocked(relFrom: string, relTo: string): Promise<Map<string, string>> {
     const fullFrom = resolveVaultPath(this.config.root, relFrom)
     const fullTo = resolveVaultPath(this.config.root, relTo)
     const info = await this.statOrNull(fullFrom)
     if (info === null) throw new VaultNotFoundError(`存在しません: ${relFrom}`)
-    if (relFrom === relTo) return { from: relFrom, to: relTo, linksUpdated: [] }
+    if (relFrom === relTo) return new Map()
     if (await this.exists(relTo)) throw new VaultConflictError(`すでに存在します: ${relTo}`)
     if (info.isDirectory() && (relTo + '/').startsWith(relFrom + '/')) {
       throw new VaultConflictError(`フォルダを自分の中には移動できません: ${relFrom} → ${relTo}`)
@@ -167,8 +184,7 @@ export class VaultService extends Service {
       this.ctx.emit('vault/change', from_, 'remove')
       this.ctx.emit('vault/change', to_, 'upsert')
     }
-    const linksUpdated = await this.followLinks(moved)
-    return { from: relFrom, to: relTo, linksUpdated }
+    return moved
   }
 
   /**
@@ -190,13 +206,7 @@ export class VaultService extends Service {
     const changed: string[] = []
     for (const path of after) {
       const selfBefore = toOld.get(path) ?? path
-      let content: string
-      try {
-        content = await this.read(path)
-      } catch {
-        continue // 走査中に消えたファイルで移動全体を落とさない
-      }
-      const next = rewriteWikiLinks(content, (link) => {
+      const rewrite = (content: string): string => rewriteWikiLinks(content, (link) => {
         const resolved = resolveWikiLink(link.target, beforeAll, selfBefore)
         const moveTo = resolved === null ? undefined : moved.get(resolved)
         if (moveTo === undefined) return null
@@ -205,9 +215,12 @@ export class VaultService extends Service {
           ? moveTo.replace(/\.md$/i, '')
           : preferredWikiTarget(moveTo, after)
       })
-      if (next === content) continue
-      await this.write(path, next)
-      changed.push(path)
+      try {
+        if ((await this.update(path, rewrite)).changed) changed.push(path)
+      } catch (err: unknown) {
+        if (!(err instanceof VaultNotFoundError)) throw err
+        // 走査中に消えたファイルで移動全体を落とさない
+      }
     }
     if (changed.length > 0) {
       this.ctx.logger('vault').info('links followed: %d ファイル', changed.length)
@@ -217,10 +230,12 @@ export class VaultService extends Service {
 
   async createFolder(path: string): Promise<string> {
     const rel = normalizeVaultPath(path)
-    if (await this.exists(rel)) throw new VaultConflictError(`すでに存在します: ${rel}`)
-    await this.ensureDir(resolveVaultPath(this.config.root, rel))
-    await this.audit('create_folder', rel)
-    return rel
+    return this.lock.run([rel], async () => {
+      if (await this.exists(rel)) throw new VaultConflictError(`すでに存在します: ${rel}`)
+      await this.ensureDir(resolveVaultPath(this.config.root, rel))
+      await this.audit('create_folder', rel)
+      return rel
+    })
   }
 
   /**
@@ -256,16 +271,24 @@ export class VaultService extends Service {
     return new Uint8Array(await readFile(resolveVaultPath(this.config.root, path)))
   }
 
-  /** 添付を書く。**normalizeForSave は通さない** (Markdown ではないため) */
-  async writeBytes(path: string, data: Uint8Array): Promise<string> {
+  /**
+   * 添付を書く。**normalizeForSave は通さない** (Markdown ではないため)。
+   * `createOnly` なら、すでにあるときは書かずに VaultConflictError
+   */
+  async writeBytes(path: string, data: Uint8Array, options: { createOnly?: boolean } = {}): Promise<string> {
     const rel = normalizeVaultPath(path)
     if (rel.endsWith('.md')) throw new VaultPathError('添付として .md は書けません')
     const full = resolveVaultPath(this.config.root, rel)
-    await this.ensureDir(dirname(full))
-    await writeFile(full, data)
-    await this.audit('upload', rel, { bytes: data.byteLength })
-    this.ctx.emit('vault/change', rel, 'upsert')
-    return rel
+    return this.lock.run([rel], async () => {
+      if (options.createOnly === true && await this.exists(rel)) {
+        throw new VaultConflictError(`すでに存在します: ${rel}`)
+      }
+      await this.ensureDir(dirname(full))
+      await writeFile(full, data)
+      await this.audit('upload', rel, { bytes: data.byteLength })
+      this.ctx.emit('vault/change', rel, 'upsert')
+      return rel
+    })
   }
 
   async read(path: string): Promise<string> {
@@ -273,8 +296,35 @@ export class VaultService extends Service {
     return readFile(resolveVaultPath(this.config.root, path), 'utf8')
   }
 
+  /** 全文を書く。**今の中身をもとに直すなら `update` を使う** (`read` → `write` は間の変更を消す) */
   async write(path: string, body: string): Promise<void> {
     const rel = normalizeVaultPath(path)
+    await this.lock.run([rel], () => this.put(rel, body))
+  }
+
+  /**
+   * 読んで、直して、書く。間にほかの書き込みを挟ませない (task #55)。
+   *
+   * `edit` が同じ中身を返したら書かない。投げたら何も変えずにそのまま伝える。
+   * 無いファイルは VaultNotFoundError。`initial` を渡せば、それを元に作る。
+   * `edit` を同期関数に限っているのは、中からほかの書き込みを待って固まるのを防ぐため。
+   */
+  async update(
+    path: string, edit: (current: string) => string, options: { initial?: string } = {},
+  ): Promise<{ path: string; content: string; created: boolean; changed: boolean }> {
+    const rel = normalizeVaultPath(path)
+    return this.lock.run([rel], async () => {
+      const created = !(await this.exists(rel))
+      if (created && options.initial === undefined) throw new VaultNotFoundError(`存在しません: ${rel}`)
+      const current = created ? options.initial ?? '' : await this.read(rel)
+      const next = edit(current)
+      if (!created && next === current) return { path: rel, content: current, created, changed: false }
+      return { path: rel, content: await this.put(rel, next), created, changed: true }
+    })
+  }
+
+  /** 実際に書く。**ロックを取ったあとにだけ呼ぶ。** 書いた中身 (正規化後) を返す */
+  private async put(rel: string, body: string): Promise<string> {
     const full = resolveVaultPath(this.config.root, rel)
     // **書き戻しは必ず normalizeForSave を通す** (エディタとサーバーの正規形を一致させる)
     const content = rel.endsWith('.md') ? normalizeForSave(body) : body
@@ -283,6 +333,7 @@ export class VaultService extends Service {
     await this.audit('write', rel, { bytes: content.length })
     // 単一コールバックスロットではなく、イベントとして撒く
     this.ctx.emit('vault/change', rel, 'upsert')
+    return content
   }
 
   /**
@@ -297,7 +348,7 @@ export class VaultService extends Service {
       const after = normalizeForSave(before)
       if (before === after) continue
       changed.push(rel)
-      if (options.dryRun !== true) await this.write(rel, after)
+      if (options.dryRun !== true) await this.update(rel, normalizeForSave)
     }
     this.ctx.logger('vault').info(
       'fmt: %d/%d 件を正規化%s', changed.length, paths.length, options.dryRun === true ? ' (dry-run)' : '',

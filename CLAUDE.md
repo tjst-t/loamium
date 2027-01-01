@@ -121,6 +121,7 @@ TypeScript (strict), Node.js 22, npm workspaces モノレポ。
   ⚠️ **ルーティング層の正規化に依存しないこと。** Hono は生の `../` を含む URL は 404 にするが、**URL エンコードした `%2e%2e%2f` はデコードされてハンドラに届く**。実際にこれで vault 外のファイルを読み書きできる状態になっていた (2026-08-21 に修正)。検証は必ずサービス層で行う
 - REST API と CLI コマンドは 1:1 対応。リクエスト/レスポンスは zod スキーマで検証し、型は `packages/shared` で共有
 - Markdown パース・リンク解決・ジャーナル日付処理・**round-trip 保存性**には必ずユニットテストを書く
+- **今の中身をもとに直して書くときは `ctx.vault.update(path, (current) => next)` を使う。** `read` してから `write` すると、間に来た別の書き込みを消す。Markdown を足すだけなら shared の `insertMarkdown()` を渡す
 - 書き込み系 API は監査ログ (`.loamium/audit.log`) に記録する。監査の失敗で書き込み自体を落とさない
 - **生のファイル API 禁止 / 書き込み配線は共通ヘルパー経由**: サーバーの書き込みで `fs.mkdir(recursive)` を直接呼ばない。必ず共通の `ensureDir()` を経由する。理由: `bun --compile` 済みサーバーは **bun on Windows** で既存ディレクトリへの `mkdir(recursive)` が **EEXIST を投げる** (Node/tsx・bun-linux では再現しない)。OneDrive 配下 vault で顕在化する。新規サーバーコードを足したら `grep 'mkdir(' <新規ファイル>` で確認する
 - **モバイル規約は `docs/DESIGN/mobile.md` に従う** (≤680px = 1 画面 1 面 + ドロワー / 681–960px = タブレット / ≥961px = デスクトップ)。要点:

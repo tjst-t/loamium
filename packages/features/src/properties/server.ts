@@ -31,8 +31,7 @@ async function keysOfVault(ctx: Context): Promise<PropertyKeyCount[]> {
 }
 
 async function edit(ctx: Context, path: string, change: PropertyEdit): Promise<{ path: string }> {
-  const content = await ctx.vault.read(path)
-  await ctx.vault.write(path, applyPropertyEdit(content, change))
+  await ctx.vault.update(path, (content) => applyPropertyEdit(content, change))
   return { path }
 }
 

@@ -87,29 +87,30 @@ interface Patch {
  */
 async function patchTask(ctx: Context, patch: Patch): Promise<{ path: string; line: number }> {
   const vocab = await vocabOf(ctx)
-  const content = await ctx.vault.read(patch.path)
-  const task = parseTasks(content).find((t) => t.line === patch.line)
-  if (task === undefined) throw new Error(`タスクが見つかりません: ${patch.path}:${String(patch.line)}`)
+  await ctx.vault.update(patch.path, (content) => {
+    const task = parseTasks(content).find((t) => t.line === patch.line)
+    if (task === undefined) throw new Error(`タスクが見つかりません: ${patch.path}:${String(patch.line)}`)
 
-  let next = content
-  if (patch.key !== undefined) {
-    next = setTaskField(next, patch.line, patch.key, patch.value ?? null)
-    if (patch.key === 'status' && patch.value !== undefined && patch.value !== null) {
-      const item = vocab.status.find((s) => s.key === patch.value)
-      if (item !== undefined) next = setTaskChecked(next, patch.line, item.done === true)
+    let next = content
+    if (patch.key !== undefined) {
+      next = setTaskField(next, patch.line, patch.key, patch.value ?? null)
+      if (patch.key === 'status' && patch.value !== undefined && patch.value !== null) {
+        const item = vocab.status.find((s) => s.key === patch.value)
+        if (item !== undefined) next = setTaskChecked(next, patch.line, item.done === true)
+      }
     }
-  }
-  if (patch.checked !== undefined) {
-    next = setTaskChecked(next, patch.line, patch.checked)
-    // status を持っているタスクだけ追従させる (持たないものに勝手に足さない)
-    if (task.fields['status'] !== undefined) {
-      const wanted = patch.checked
-        ? vocab.status.find((s) => s.done === true)
-        : vocab.status.find((s) => s.done !== true)
-      if (wanted !== undefined) next = setTaskField(next, patch.line, 'status', wanted.key)
+    if (patch.checked !== undefined) {
+      next = setTaskChecked(next, patch.line, patch.checked)
+      // status を持っているタスクだけ追従させる (持たないものに勝手に足さない)
+      if (task.fields['status'] !== undefined) {
+        const wanted = patch.checked
+          ? vocab.status.find((s) => s.done === true)
+          : vocab.status.find((s) => s.done !== true)
+        if (wanted !== undefined) next = setTaskField(next, patch.line, 'status', wanted.key)
+      }
     }
-  }
-  await ctx.vault.write(patch.path, next)
+    return next
+  })
   return { path: patch.path, line: patch.line }
 }
 

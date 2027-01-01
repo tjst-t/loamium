@@ -46,6 +46,12 @@ export const api = {
   async writeNote(path: string, body: string): Promise<void> {
     await request(`/api/notes/${encodeURI(path)}`, { method: 'POST', body })
   },
+  async append(path: string, text: string, position: { at?: 'top'; section?: string }): Promise<void> {
+    await request('/api/append', { method: 'POST', body: JSON.stringify({ path, text, ...position }) })
+  },
+  async patch(path: string, old: string, next: string): Promise<void> {
+    await request('/api/patch', { method: 'POST', body: JSON.stringify({ path, old, new: next }) })
+  },
   async tree(): Promise<TreeNode[]> {
     const r = await request('/api/tree')
     return ((await r.json()) as { tree: TreeNode[] }).tree
@@ -70,11 +76,11 @@ export const api = {
     const r = await request(`/api/journal${q}`)
     return (await r.json()) as { date: string; path: string; content: string; created: boolean }
   },
-  async journalAppend(text: string, date?: string): Promise<{ date: string; path: string }> {
+  async journalAppend(text: string, date?: string, section?: string): Promise<{ date: string; path: string }> {
     const r = await request('/api/journal/append', {
       method: 'POST',
       headers: { 'content-type': 'application/json' },
-      body: JSON.stringify(date === undefined ? { text } : { text, date }),
+      body: JSON.stringify({ text, date, section }),
     })
     return (await r.json()) as { date: string; path: string }
   },

@@ -37,9 +37,8 @@ async function listBookmarks(ctx: Context): Promise<Bookmark[]> {
 }
 
 async function setBookmark(ctx: Context, path: string, on: boolean): Promise<{ path: string; bookmark: boolean }> {
-  const content = await ctx.vault.read(path)
   // 外すときはキーごと消す。`bookmark: false` を残すと、ノートに意味のない行が溜まる
-  await ctx.vault.write(path, applyPropertyEdit(content, on
+  await ctx.vault.update(path, (content) => applyPropertyEdit(content, on
     ? { key: BOOKMARK_KEY, value: { type: 'boolean', value: true } }
     : { key: BOOKMARK_KEY, remove: true }))
   return { path, bookmark: on }

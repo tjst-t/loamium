@@ -1,5 +1,6 @@
 import { attachmentName, contentTypeOf, isTextual } from '@loamium/shared'
 import { defineFeature } from '@loamium/server/src/feature'
+import { VaultConflictError } from '@loamium/server/src/errors'
 import type { Context } from 'cordis'
 import { ASSETS_DIR, type VaultFile } from './contract'
 
@@ -29,6 +30,17 @@ async function targetPath(ctx: Context, requested: string): Promise<string> {
   return `${dir}/${attachmentName(name, taken)}`
 }
 
+/** 同じ名前が同時に来ても上書きしない。先を越されたら名前を決め直す */
+async function saveUpload(ctx: Context, requested: string, data: Uint8Array): Promise<string> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await ctx.vault.writeBytes(await targetPath(ctx, requested), data, { createOnly: true })
+    } catch (err: unknown) {
+      if (!(err instanceof VaultConflictError) || attempt >= 10) throw err
+    }
+  }
+}
+
 export const filesFeature = defineFeature({
   name: 'files',
   inject: ['vault'],
@@ -41,7 +53,7 @@ export const filesFeature = defineFeature({
       if (requested.endsWith('.md')) return c.json({ error: 'md_not_allowed' }, 400)
       const body = new Uint8Array(await c.req.arrayBuffer())
       if (body.byteLength === 0) return c.json({ error: 'empty_body' }, 400)
-      const path = await ctx.vault.writeBytes(await targetPath(ctx, requested), body)
+      const path = await saveUpload(ctx, requested, body)
       return c.json({ path, size: body.byteLength })
     })
 

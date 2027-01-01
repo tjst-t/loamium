@@ -701,13 +701,13 @@
         "id": "55",
         "title": "ノートの部分編集 API (append / patch / 見出し指定の追記)",
         "description": "ノート全文を上書きせずに、末尾への追記・一致箇所だけの置換・見出しの下への追記ができる。",
-        "details": "rebuild は全文 PUT しか無い (append / patch は未実装、journal_append も末尾だけ)。エージェントが 1 行足すのに全文を書き戻すと、同時に編集した内容を巻き戻す。main: POST /api/notes/{path}/append・patch (old が無い / 複数あると 409)、insertAtPosition (top / bottom / section。見出しが無ければ作る)、journal-append --section。REST・エージェントツール・CLI を同じサービス層で出し、vault.write (normalizeForSave + 監査) を通す。読み書きの間に別の書き込みが挟まっても失わないよう 1 ファイル単位で直列化する。スマートコマンド (#26) の note-patch / append ステップの土台。 【2026-12-31 #53 から】サーバーの「読んで直して書く」(properties / bookmarks / tasks の PATCH、POST /api/notes の If-Match 照合) はどれも直列化されていない。ほぼ同時に来ると片方が消えうるので、1 ファイル単位の直列化はこれらも一緒に通すこと。",
+        "details": "rebuild は全文 PUT しか無い (append / patch は未実装、journal_append も末尾だけ)。エージェントが 1 行足すのに全文を書き戻すと、同時に編集した内容を巻き戻す。main: POST /api/notes/{path}/append・patch (old が無い / 複数あると 409)、insertAtPosition (top / bottom / section。見出しが無ければ作る)、journal-append --section。REST・エージェントツール・CLI を同じサービス層で出し、vault.write (normalizeForSave + 監査) を通す。読み書きの間に別の書き込みが挟まっても失わないよう 1 ファイル単位で直列化する。スマートコマンド (#26) の note-patch / append ステップの土台。 【2026-12-31 #53 から】サーバーの「読んで直して書く」(properties / bookmarks / tasks の PATCH、POST /api/notes の If-Match 照合) はどれも直列化されていない。ほぼ同時に来ると片方が消えうるので、1 ファイル単位の直列化はこれらも一緒に通すこと。 【2027-01-01 完了】REST は POST /api/append {path,text,at?,section?} と POST /api/patch {path,old,new} (パスの末尾に動詞を付けると catch-all に食われるので本文に入れる)、ツールは note_append / note_patch、CLI は append / patch / journal-append --section。差し込みは shared の insertMarkdown (見出しは構文木で探す)。直列化は VaultService のロック (path-lock.ts): 書き込みは全部ここに並び、読んで直す処理は vault.update() を使う。",
         "testStrategy": "見出し指定の追記がその節の末尾に入る / old が 0 件・複数件なら 409 で無変更 / 並行 append が両方残る。",
         "priority": "high",
         "dependencies": [],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2026-12-31T04:00:00.000Z"
+        "updatedAt": "2027-01-01T07:05:00.000Z"
       },
       {
         "id": "56",
@@ -807,7 +807,7 @@
         "id": "63",
         "title": "dataview のタスク一覧で状態・優先度・期限を見て直せるようにする",
         "description": "TASK クエリの結果に状態・優先度・期限が出て、その場で変えられる。子タスクは親の下に畳まれる。",
-        "details": "rebuild の TASK 結果はチェックボックス・本文・元ノート名だけ。サーバーは fields を返しているので描画と操作が無いだけ。main: 状態 / 優先度 / 期限のピルとその場の編集、期限切れの色分け、子行の折りたたみ、タスクの行への移動。編集は既存の PATCH /api/tasks を使う。行番号がずれていたら書かずに取り直す。",
+        "details": "rebuild の TASK 結果はチェックボックス・本文・元ノート名だけ。サーバーは fields を返しているので描画と操作が無いだけ。main: 状態 / 優先度 / 期限のピルとその場の編集、期限切れの色分け、子行の折りたたみ、タスクの行への移動。編集は既存の PATCH /api/tasks を使う。行番号がずれていたら書かずに取り直す。 【2027-01-01 #55 から】PATCH /api/tasks は行番号だけで行を決める。画面が読んだあとに上へ行が増えると別のタスクを書き換えうるので、読んだときの行の文字も渡して、違えば断るようにすること。",
         "testStrategy": "ピルから状態を変えると元ノートに入る / 子タスクが畳める / 元ノートが外で変わっていたら別の行を壊さない。",
         "priority": "medium",
         "dependencies": [
@@ -816,7 +816,7 @@
         ],
         "status": "pending",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2027-01-01T07:05:00.000Z"
       },
       {
         "id": "64",

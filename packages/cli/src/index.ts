@@ -8,12 +8,14 @@ const USAGE = `loamium — ローカル Markdown ノート
   loamium tree                   フォルダ階層を表示する
   loamium cat <path>             ノートを読む
   loamium write <path>           標準入力からノートを書く (既存は上書き)
+  loamium append <path> [text]   ノートに追記する (--section=見出し / --top。text が無ければ標準入力)
+  loamium patch <path> <old> <new>  1 か所だけ置き換える (無い・複数あると失敗)
   loamium new <path>             ノートを新規作成する (既存があれば失敗)
   loamium mv <from> <to>         ノート/フォルダをリネーム・移動する
   loamium rm <path>              ノート/フォルダを削除する (フォルダは中身ごと)
   loamium mkdir <path>           フォルダを作る
   loamium journal [date]         デイリージャーナルを表示する (無ければ作る)
-  loamium journal-append <text>  ジャーナルに追記する (--date=YYYY-MM-DD)
+  loamium journal-append <text>  ジャーナルに追記する (--date=YYYY-MM-DD --section=見出し)
   loamium search <query>         ノート名と本文を全文検索する (--limit=N)
   loamium watch                  vault の変更を 1 行ずつ流す (Ctrl+C で終了)
   loamium fmt [--dry-run]        vault 全体を標準 Markdown へ正規化する
@@ -27,6 +29,11 @@ async function readStdin(): Promise<string> {
   const chunks: Buffer[] = []
   for await (const c of process.stdin) chunks.push(Buffer.from(c))
   return Buffer.concat(chunks).toString('utf8')
+}
+
+/** `--name=値` の値 */
+function optionOf(args: string[], name: string): string | undefined {
+  return args.find((a) => a.startsWith(`--${name}=`))?.slice(name.length + 3)
 }
 
 async function main(argv: string[]): Promise<number> {
@@ -66,6 +73,27 @@ async function main(argv: string[]): Promise<number> {
       if (path === undefined) { process.stderr.write('パスを指定してください\n'); return 2 }
       await api.writeNote(path, await readStdin())
       process.stdout.write(`書き込みました: ${path}\n`)
+      return 0
+    }
+
+    case 'append': {
+      const [path, ...words] = rest.filter((a) => a !== '--top' && !a.startsWith('--section='))
+      if (path === undefined) { process.stderr.write('パスを指定してください\n'); return 2 }
+      const text = words.length > 0 ? words.join(' ') : process.stdin.isTTY === true ? '' : await readStdin()
+      if (text.trim() === '') { process.stderr.write('追記する内容を指定してください\n'); return 2 }
+      const section = optionOf(rest, 'section')
+      await api.append(path, text, section !== undefined ? { section } : rest.includes('--top') ? { at: 'top' } : {})
+      process.stdout.write(`追記しました: ${path}\n`)
+      return 0
+    }
+
+    case 'patch': {
+      const [path, old, next] = rest
+      if (path === undefined || old === undefined || old === '' || next === undefined) {
+        process.stderr.write('パスと、置き換える前後の文字列を指定してください\n'); return 2
+      }
+      await api.patch(path, old, next)
+      process.stdout.write(`置き換えました: ${path}\n`)
       return 0
     }
 
@@ -115,10 +143,9 @@ async function main(argv: string[]): Promise<number> {
     }
 
     case 'journal-append': {
-      const dateArg = rest.find((a) => a.startsWith('--date='))
-      const text = rest.filter((a) => !a.startsWith('--date=')).join(' ')
+      const text = rest.filter((a) => !a.startsWith('--date=') && !a.startsWith('--section=')).join(' ')
       if (text === '') { process.stderr.write('追記する内容を指定してください\n'); return 2 }
-      const { path } = await api.journalAppend(text, dateArg?.slice('--date='.length))
+      const { path } = await api.journalAppend(text, optionOf(rest, 'date'), optionOf(rest, 'section'))
       process.stdout.write(`追記しました: ${path}\n`)
       return 0
     }
