@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type JSX, type MouseEvent } from 'react'
 import {
-  ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, FilePlus2, FileText, FolderPlus,
+  ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, FilePlus2, FileText, Folder, FolderPlus,
   MoreHorizontal, Paperclip, Pencil, Trash2,
 } from 'lucide-react'
 import { fetchModifiedAt, type TreeNode } from '@loamium/ui/src/api'
@@ -11,6 +11,7 @@ import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { useVaultRevision } from '@loamium/ui/src/vault-events'
 import { splitFrontmatter } from '@loamium/shared'
 import { currentFolder, revealPath, setTree, toggleFolder, useTree } from './store'
+import { visibleNodes } from './visible'
 
 const joinPath = (parent: string, name: string): string => (parent === '' ? name : `${parent}/${name}`)
 const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')))
@@ -22,25 +23,27 @@ const walk = (nodes: readonly TreeNode[]): TreeNode[] =>
 const foldersIn = (nodes: readonly TreeNode[]): string[] =>
   walk(nodes).filter((node) => node.type === 'folder').map((node) => node.path)
 
-/** サイドバーのフォルダツリー (task #1)。ディスクの並びをそのまま写す */
+/** サイドバーのフォルダツリー (task #1)。並びはディスクのまま。添付と設定はふだん出さない */
 function NotesTree(): JSX.Element {
   const { tree, currentPath } = useShell()
+  const { showAll } = useTree()
 
   // 検索やリンクから開いたノートも、ツリーの中のどこにあるか分かるようにする
   useEffect(() => { if (currentPath !== null) revealPath(currentPath) }, [currentPath])
   useEffect(() => {
     if (currentPath === null) return
     document.querySelector('.tree-label[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
-  }, [currentPath, tree])
+  }, [currentPath, tree, showAll])
 
-  if (tree.length === 0) return <p className="sidebar-empty">まだノートがありません</p>
+  if (visibleNodes(tree, showAll).length === 0) return <p className="sidebar-empty">まだノートがありません</p>
   return <Level nodes={tree} root />
 }
 
 function Level({ nodes, root = false }: { nodes: readonly TreeNode[]; root?: boolean }): JSX.Element {
+  const { showAll } = useTree()
   return (
     <ul className={root ? 'tree-list' : 'tree-children'}>
-      {nodes.map((node) => <Row key={node.path} node={node} />)}
+      {visibleNodes(nodes, showAll).map((node) => <Row key={node.path} node={node} />)}
     </ul>
   )
 }
@@ -111,6 +114,22 @@ function TreeActions(): JSX.Element {
   )
 }
 
+/** 添付や設定のファイルも出すかの切り替え。押した状態は憶える */
+function TreeFooter(): JSX.Element {
+  const { showAll } = useTree()
+  return (
+    <button
+      type="button"
+      className="sidebar-footer-button"
+      aria-pressed={showAll}
+      title="画像などの添付と、テンプレートやスマートフォルダの設定もツリーに出す"
+      onClick={() => { setTree({ showAll: !showAll }) }}
+    >
+      <Folder size={14} />すべてのファイル
+    </button>
+  )
+}
+
 function ActionButton({ label, onClick, children }: { label: string; onClick: () => void; children: JSX.Element }): JSX.Element {
   return <button type="button" className="icon-button" title={label} aria-label={label} onClick={onClick}>{children}</button>
 }
@@ -147,9 +166,13 @@ function TreeOverlay(): JSX.Element | null {
 }
 
 function TreeDialogs(): JSX.Element | null {
-  const { dialog } = useTree()
+  const { dialog, showAll } = useTree()
   const { tree, createEntry, renameEntry, deleteEntry } = useShell()
-  const folders = useMemo(() => foldersIn(tree).map((path) => `${path}/`), [tree])
+  const folders = useMemo(() => {
+    const shown = (nodes: readonly TreeNode[]): TreeNode[] => visibleNodes(nodes, showAll)
+      .filter((node) => node.type === 'folder').flatMap((node) => [node, ...shown(node.children ?? [])])
+    return shown(tree).map((node) => `${node.path}/`)
+  }, [tree, showAll])
   const close = (): void => { setTree({ dialog: null }) }
   if (dialog === null) return null
 
@@ -251,7 +274,7 @@ function NoteFacts({ path }: { path: string }): JSX.Element {
 export default defineUiFeature({
   name: 'notes',
   requires: 'notes',
-  sidebarView: { tab: 'notes', actions: () => <TreeActions />, render: () => <NotesTree /> },
+  sidebarView: { tab: 'notes', actions: () => <TreeActions />, render: () => <NotesTree />, footer: () => <TreeFooter /> },
   panelOrder: 40,
   panelSection: ({ path }) => <NoteFacts path={path} />,
   overlay: () => <TreeOverlay />,

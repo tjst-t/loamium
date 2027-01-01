@@ -47,6 +47,8 @@ export interface UiFeature {
     /** タブの右に並べるボタン */
     actions?: () => JSX.Element | null
     render: () => JSX.Element | null
+    /** 一覧の下に固定する帯 */
+    footer?: () => JSX.Element | null
   }
   /** 画面全体に重ねるもの (コマンドパレットなど)。開閉は機能側が持つ */
   overlay?: () => JSX.Element | null

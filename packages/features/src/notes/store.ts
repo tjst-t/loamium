@@ -15,6 +15,8 @@ export type TreeDialog =
 interface TreeState {
   /** 畳んでいるフォルダ。**既定は全部開く**ので、開いているほうではなくこちらを持つ */
   collapsed: ReadonlySet<string>
+  /** 添付と設定のファイルも出すか。**既定は隠す** */
+  showAll: boolean
   /** 最後に触ったフォルダ。新しく作るときの既定の置き場所 */
   folder: string
   dialog: TreeDialog | null
@@ -22,6 +24,7 @@ interface TreeState {
 }
 
 const COLLAPSED_KEY = 'loamium.tree-collapsed'
+const SHOW_ALL_KEY = 'loamium.tree-show-all'
 
 function storedCollapsed(): Set<string> {
   try {
@@ -32,7 +35,13 @@ function storedCollapsed(): Set<string> {
   }
 }
 
-let state: TreeState = { collapsed: storedCollapsed(), folder: '', dialog: null, menu: null }
+let state: TreeState = {
+  collapsed: storedCollapsed(),
+  showAll: window.localStorage.getItem(SHOW_ALL_KEY) === 'true',
+  folder: '',
+  dialog: null,
+  menu: null,
+}
 const listeners = new Set<() => void>()
 
 export function setTree(change: Partial<TreeState>): void {
@@ -40,6 +49,7 @@ export function setTree(change: Partial<TreeState>): void {
   if (change.collapsed !== undefined) {
     window.localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...change.collapsed]))
   }
+  if (change.showAll !== undefined) window.localStorage.setItem(SHOW_ALL_KEY, String(change.showAll))
   for (const listener of listeners) listener()
 }
 
