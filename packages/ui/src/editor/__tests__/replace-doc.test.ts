@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { Schema } from '@milkdown/kit/prose/model'
-import { EditorState } from '@milkdown/kit/prose/state'
+import { EditorState, TextSelection } from '@milkdown/kit/prose/state'
 import { replaceDoc } from '../replace-doc'
 
 const schema = new Schema({
@@ -34,6 +34,16 @@ describe('replaceDoc', () => {
       const result = tr === null ? state.doc : tr.doc
       expect(shape(result), JSON.stringify({ from, to })).toBe(shape(docOf(to)))
     }
+  })
+
+  it('頼めば、カーソルのある空の段落を残す', () => {
+    const doc = docOf(['あ', '', 'い'])
+    const state = EditorState.create({ doc, selection: TextSelection.create(doc, 4) })
+    const tr = replaceDoc(state, docOf(['新', 'あ', 'い2']), true)
+    expect(shape(tr?.doc ?? doc)).toBe(shape(docOf(['新', 'あ', '', 'い2'])))
+    expect(tr?.selection.$from.parent.content.size).toBe(0)
+    expect(replaceDoc(state, docOf(['あ', 'い']), true)).toBeNull()
+    expect(shape(replaceDoc(state, docOf(['あ', 'い']))?.doc ?? doc)).toBe(shape(docOf(['あ', 'い'])))
   })
 
   it('同じなら何もしない。見出しの id の違いは数えない', () => {

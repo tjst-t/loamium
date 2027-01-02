@@ -50,6 +50,46 @@ test.describe('編集と保存', () => {
   })
 })
 
+test.describe('編集中の外からの変更', () => {
+  test.use({ notes: { 'メモ.md': 'はじめ\n\nまんなか\n\nおわり\n' } })
+
+  test('離れた所は合わさり、改行したばかりの行でも続けて打てる。同じ所は選んで決める', async ({ page, vault, openNote }) => {
+    const body = await openNote('メモ.md')
+    await body.getByText('まんなか').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type('を直した')
+    await page.keyboard.press('Enter')
+    await vault.write('メモ.md', '前に足した\n\nはじめ\n\nまんなか\n\nおわりも変えた\n')
+    await expect(body).toContainText('前に足した')
+    await page.keyboard.type('次の行')
+    await expect.poll(() => vault.read('メモ.md')).toBe('前に足した\n\nはじめ\n\nまんなかを直した\n\n次の行\n\nおわりも変えた\n')
+    await expect(page.getByRole('button', { name: '保存済み' })).toBeVisible()
+
+    await page.keyboard.type('は私')
+    await vault.write('メモ.md', '前に足した\n\nはじめ\n\nまんなかを直した\n\n次の行は別の人\n\nおわりも変えた\n')
+    await page.getByRole('button', { name: '違いを見て選ぶ' }).click()
+    const dialog = page.getByRole('dialog', { name: 'どちらを残しますか' })
+    await dialog.getByRole('button', { name: '両方残す' }).click()
+    await dialog.getByRole('button', { name: 'この内容で保存' }).click()
+    await expect.poll(() => vault.read('メモ.md')).toContain('次の行は私\n\n次の行は別の人\n\nおわり')
+    await expect(body).toContainText('次の行は別の人')
+    await expect(page.getByRole('button', { name: '保存済み' })).toBeVisible()
+  })
+
+  test('.md の表示でも、外の変更でカーソルが飛ばない', async ({ page, vault, openNote }) => {
+    await openNote('メモ.md')
+    await page.getByRole('button', { name: '.md' }).click()
+    const area = page.locator('.source-view')
+    await area.click()
+    await area.evaluate((element: HTMLTextAreaElement) => { element.setSelectionRange(9, 9) })
+    await page.keyboard.type('A')
+    await vault.write('メモ.md', '前に足した\n\nはじめ\n\nまんなか\n\nおわり2\n')
+    await expect(area).toHaveValue(/前に足した/)
+    await page.keyboard.type('B')
+    await expect.poll(() => vault.read('メモ.md')).toBe('前に足した\n\nはじめ\n\nまんなかAB\n\nおわり2\n')
+  })
+})
+
 test.describe('ノートの切り替え', () => {
   test.use({ notes: { 'いち.md': 'いちの本文\n', 'に.md': 'にの本文\n' } })
 

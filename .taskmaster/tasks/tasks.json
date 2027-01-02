@@ -495,7 +495,7 @@
         "id": "38",
         "title": "同期の初回リンク (セットアップウィザード)",
         "description": "既存 vault とリモートを安全に初回接続する。空/片側/両側データありを判別し、競合はダイアログで解決する。",
-        "details": "旧実装: ADR-0034 / sync/link probe・preview・apply / SyncSetupWizard / LinkConflictDialog (per-file 選択 + 残り全部に適用) / keep-both 命名 / backup ref / NFC・大文字小文字のエッジガード。",
+        "details": "旧実装: ADR-0034 / sync/link probe・preview・apply / SyncSetupWizard / LinkConflictDialog (per-file 選択 + 残り全部に適用) / keep-both 命名 / backup ref / NFC・大文字小文字のエッジガード。 【2027-01-02】両側にデータがあるときの選び方は #82 の画面 (MergeDialog) を使い回せるので、#82 を先にやるとよい。",
         "testStrategy": "空リモート / 既存リモート / 両側データありの 3 経路が壊れずに完了する。",
         "priority": "medium",
         "dependencies": [
@@ -507,17 +507,32 @@
       },
       {
         "id": "39",
-        "title": "リモート変更時の 3-way 自動マージと競合解決 UI",
+        "title": "編集中に外で変わったノートの 3-way 自動マージと、ぶつかった所を選ぶ UI",
         "description": "編集中にリモート変更が来たとき、非競合の差分は自動統合し、競合ハンクだけ UI で解決させる。",
-        "details": "旧実装: ADR-0030 / diff3 ベースの自動マージ + ConflictResolverDialog。モバイルでも破綻しないこと。 【2027-01-02】git の同期でぶつかったときは SyncResult.conflicts にノートの名前が入る (#37)。相手の版は git show refs/remotes/origin/<ブランチ>:<パス> で読める。",
+        "details": "旧実装: ADR-0030 / diff3 ベースの自動マージ + ConflictResolverDialog。モバイルでも破綻しないこと。 【2027-01-02】git の同期でぶつかったときは SyncResult.conflicts にノートの名前が入る (#37)。相手の版は git show refs/remotes/origin/<ブランチ>:<パス> で読める。 【2027-01-02 完了】shared/merge.ts (merge3・mergedText・movedOffset)、DraftStore.absorb/conflict/resolve、components/MergeDialog.tsx。離れた所は自動で合わせ、同じ所だけ選ぶ。git の同期でぶつかったものを直すのは #82 に分けた。",
         "testStrategy": "非競合は自動統合。競合は選択 UI が出て、選択結果が保存される。",
         "priority": "medium",
         "dependencies": [
           "37"
         ],
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T06:30:00.000Z"
+      },
+      {
+        "id": "82",
+        "title": "同期でぶつかったノートを、画面で選んで直す",
+        "description": "git の同期で conflict になったノートを、#39 と同じ画面で 1 か所ずつ選び、そのまま同期を終えられるようにする。",
+        "details": "#39 から分けた。base は merge-base、相手は refs/remotes/origin/<ブランチ>、どちらも git show で読める。MergeDialog (ui/components) と merge3 (shared) を使う。片方が消したノート・添付・バイナリは丸ごと選ぶ。解決は merge コミットとして一時 worktree で作り、vault は最後に一度だけ変える (engine.ts の rebased と同じ守り方)。解決する操作はエージェントのツールにするか要検討。REST と CLI は 1:1。",
+        "testStrategy": "2 つの clone で同じ行を変え、画面で選ぶと両方に同じ中身が届く。途中でさらに変わっても失わない。",
+        "priority": "medium",
+        "dependencies": [
+          "37",
+          "39"
+        ],
         "status": "pending",
         "subtasks": [],
-        "updatedAt": "2027-01-02T03:20:00.000Z"
+        "updatedAt": "2027-01-02T06:30:00.000Z"
       },
       {
         "id": "40",

@@ -208,9 +208,99 @@ describe('外の変更への追従 (task #46)', () => {
   it('外で消えたら、画面の中身を残して選んでもらう', async () => {
     files.delete('a.md')
     await store.sync('a.md')
-    expect(store.get('a.md')).toEqual({ body: '最初\n', status: 'conflict' })
+    expect(store.get('a.md')).toEqual({ body: '最初\n', status: 'conflict', gone: true })
     await store.overwrite('a.md')
     expect(files.get('a.md')).toBe('最初\n')
+  })
+})
+
+describe('離れた所の変更を合わせる (task #39)', () => {
+  let screen: string | null
+  let replaced: string[]
+  beforeEach(() => {
+    files.set('a.md', 'あ\n\nい\n\nう\n')
+    screen = null
+    replaced = []
+    open()
+    store.attach('a.md', {
+      pull: () => { const body = screen; screen = null; return body },
+      replace: (body) => { replaced.push(body) },
+    })
+  })
+
+  it('知らせが来たときに合わせ、画面にも出し、保存する', async () => {
+    store.edit('a.md', 'あ1\n\nい\n\nう\n')
+    files.set('a.md', '---\nk: 1\n---\nあ\n\nい\n\nう2\n')
+    await store.sync('a.md')
+    expect(replaced).toEqual(['あ1\n\nい\n\nう2\n'])
+    expect(store.get('a.md')?.status).toBe('pending')
+    await wait(AUTOSAVE_DELAY_MS)
+    expect(files.get('a.md')).toBe('---\nk: 1\n---\nあ1\n\nい\n\nう2\n')
+    expect(store.get('a.md')?.status).toBe('saved')
+  })
+
+  it('知らせより先に保存が来ても合わせる。エディタが知らせていない分も落とさない', async () => {
+    store.edit('a.md', 'あ1\n\nい\n\nう\n')
+    beforeWrite = () => { files.set('a.md', 'あ\n\nい\n\nう2\n'); screen = 'あ12\n\nい\n\nう\n' }
+    expect(await store.flush('a.md')).toBe(true)
+    expect(files.get('a.md')).toBe('あ12\n\nい\n\nう2\n')
+    expect(store.get('a.md')?.body).toBe('あ12\n\nい\n\nう2\n')
+  })
+
+  it('変換中は差し替えず、確定してから合わせて保存する', async () => {
+    store.edit('a.md', 'あ1\n\nい\n\nう\n')
+    store.setComposing('a.md', true)
+    files.set('a.md', 'あ\n\nい\n\nう2\n')
+    await store.flush('a.md') // 画面が隠れたとき
+    expect(replaced).toEqual([])
+    store.setComposing('a.md', false)
+    await wait(AUTOSAVE_DELAY_MS)
+    expect(files.get('a.md')).toBe('あ1\n\nい\n\nう2\n')
+  })
+
+  it('控えから戻したときも合わせる', async () => {
+    down = true
+    store.edit('a.md', 'あ1\n\nい\n\nう\n')
+    await store.flush('a.md')
+    down = false
+    files.set('a.md', 'あ\n\nい\n\nう2\n')
+    const next = make()
+    next.open('a.md', files.get('a.md') ?? '')
+    expect(next.get('a.md')).toEqual({ body: 'あ1\n\nい\n\nう2\n', status: 'pending' })
+    await next.flush('a.md')
+    expect(files.get('a.md')).toBe('あ1\n\nい\n\nう2\n')
+  })
+
+  it('ぶつかった所を選ぶと、その文で保存する。選ぶ間に増えた変更も残る', async () => {
+    store.edit('a.md', 'あ1\n\nい\n\nう\n')
+    files.set('a.md', 'あ2\n\nい\n\nう\n')
+    await store.sync('a.md')
+    const found = store.conflict('a.md')
+    expect(found?.parts[0]).toEqual({ kind: 'conflict', mine: ['あ1'], theirs: ['あ2'] })
+    files.set('a.md', 'あ2\n\nい\n\nう3\n')
+    await store.resolve('a.md', 'あ1\n\nあ2\n\nい\n\nう\n', found?.theirs ?? '')
+    expect(files.get('a.md')).toBe('あ1\n\nあ2\n\nい\n\nう3\n')
+    expect(store.get('a.md')?.status).toBe('saved')
+    expect(store.conflict('a.md')).toBeNull()
+    expect(window.localStorage.length).toBe(0)
+  })
+
+  it('全部相手の文を選んだら、書かずに終わる', async () => {
+    store.edit('a.md', 'あ1\n\nい\n\nう\n')
+    files.set('a.md', 'あ2\n\nい\n\nう\n')
+    await store.sync('a.md')
+    await store.resolve('a.md', 'あ2\n\nい\n\nう\n', store.conflict('a.md')?.theirs ?? '')
+    expect(writes).toEqual([])
+    expect(store.get('a.md')).toEqual({ body: 'あ2\n\nい\n\nう\n', status: 'saved' })
+  })
+
+  it('ぶつかったあと自分の編集を元に戻したら、外の変更が入る', async () => {
+    store.edit('a.md', 'あ1\n\nい\n\nう\n')
+    files.set('a.md', 'あ2\n\nい\n\nう\n')
+    await store.sync('a.md')
+    store.edit('a.md', 'あ\n\nい\n\nう\n')
+    await wait(0)
+    expect(store.get('a.md')).toEqual({ body: 'あ2\n\nい\n\nう\n', status: 'saved' })
   })
 })
 

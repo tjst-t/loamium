@@ -57,28 +57,34 @@ function hunksOf(a: readonly string[], b: readonly string[]): Hunk[] {
  * 外で変わった doc へ、**違う所だけ**を差し替える (task #46)。
  * 触らない所にあるカーソルと選択は、ProseMirror が位置をずらして保ってくれる。
  * 同じなら null。
+ *
+ * `keepCaretLine`: カーソルのある空の段落を残す。Enter を押したばかりの行は Markdown に残らないので、
+ * そのまま当てると消えて、続きが前の段落に入ってしまう。
  */
-export function replaceDoc(state: EditorState, next: ProseNode): Transaction | null {
-  const { doc } = state
-  const hunks = hunksOf(doc.children.map(keyOf), next.children.map(keyOf))
+export function replaceDoc(state: EditorState, next: ProseNode, keepCaretLine = false): Transaction | null {
+  const { doc, selection } = state
+  const caret = keepCaretLine && selection.empty && selection.$from.depth === 1 && selection.$from.parent.content.size === 0
+    ? selection.$from.index(0) : -1
+  const blocks: { node: ProseNode; from: number }[] = []
+  doc.forEach((node, from, index) => { if (index !== caret) blocks.push({ node, from }) })
+  const hunks = hunksOf(blocks.map(({ node }) => keyOf(node)), next.children.map(keyOf))
   if (hunks.length === 0) return null
-
-  const offsets = [0]
-  for (const node of doc.children) offsets.push((offsets.at(-1) ?? 0) + node.nodeSize)
   // 取り消しで外の変更を巻き戻させない
   const tr = state.tr.setMeta('addToHistory', false)
   // 後ろから当てる。前の位置がずれない
   for (const { aFrom, aTo, bFrom, bTo } of hunks.reverse()) {
-    const old = doc.children.slice(aFrom, aTo)
+    const old = blocks.slice(aFrom, aTo)
     const fresh = next.children.slice(bFrom, bTo)
     if (old.length === fresh.length) {
       // 並んだブロックがそれぞれ書き換わっただけなら、1 つずつ狭く直す
       for (let k = old.length - 1; k >= 0; k -= 1) {
         const [a, b] = [old[k], fresh[k]]
-        if (a !== undefined && b !== undefined) replaceBlock(tr, offsets[aFrom + k] ?? 0, a, b)
+        if (a !== undefined && b !== undefined) replaceBlock(tr, a.from, a.node, b)
       }
     } else {
-      tr.replaceWith(offsets[aFrom] ?? 0, offsets[aTo] ?? doc.content.size, fresh)
+      const last = old.at(-1)
+      const from = old[0]?.from ?? blocks[aFrom]?.from ?? doc.content.size
+      tr.replaceWith(from, last === undefined ? from : last.from + last.node.nodeSize, fresh)
     }
   }
   return tr

@@ -1026,6 +1026,24 @@ button.property-chip-label:hover { text-decoration: underline; }
 .sync-files button { text-align: left; text-decoration: underline; color: inherit; }
 .dialog-warn details { margin-top: 8px; }
 .dialog-warn pre { margin: 6px 0 0; max-height: 160px; overflow: auto; font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.dialog:has(.merge-parts) { width: 760px; }
+.merge-all { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.merge-parts { display: flex; flex-direction: column; gap: 18px; max-height: 56vh; margin: 0 -6px; padding: 2px 6px; overflow: auto; overscroll-behavior: contain; list-style: none; }
+.merge-near { margin: 0 0 6px; overflow: hidden; font-size: 12px; color: var(--ink-2); text-overflow: ellipsis; white-space: nowrap; }
+.merge-sides { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.merge-side {
+  display: flex; flex-direction: column; gap: 6px; min-width: 0; padding: 10px 12px; text-align: left;
+  border: 1.5px solid var(--rule-strong); border-radius: 8px; background: var(--paper);
+}
+.merge-side:hover { background: var(--hover); }
+.merge-side strong { font-size: 12px; color: var(--ink-2); }
+.merge-side em { font-style: normal; font-size: 12.5px; color: var(--ink-2); }
+.merge-text { max-height: 220px; overflow: auto; font-family: var(--mono); font-size: 12.5px; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+.merge-text mark { border-radius: 3px; background: color-mix(in srgb, var(--warn) 24%, transparent); color: inherit; }
+.merge-side[aria-pressed='true'], .merge-both[aria-pressed='true'] { border-color: var(--accent); background: var(--accent-soft); }
+.merge-side[aria-pressed='true'] strong, .merge-both[aria-pressed='true'] { color: var(--accent-strong); }
+.merge-both { margin-top: 8px; }
+.merge-left { margin-right: auto; align-self: center; font-size: 12.5px; color: var(--ink-2); }
 .move-list { max-height: min(300px, 40vh); margin: 10px 0 0; padding: 4px; overflow: auto; overscroll-behavior: contain; list-style: none; border: 1px solid var(--rule); border-radius: 8px; }
 .move-item { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: var(--radius); font-size: 13px; cursor: pointer; }
 .move-item svg { flex: none; color: var(--ink-3); }
@@ -1368,6 +1386,8 @@ body.is-drawer-open { overflow: hidden; }
   .panel-tabs .panel-title, .agent-bar-title, .agent-bar-grants, .agent-presets button, .agent-grants label, .agent-reasoning summary,
   .agent-editing button, .agent-session > button { min-height: var(--tap); }
   .task-menu-item { display: flex; align-items: center; }
+  .merge-sides { grid-template-columns: 1fr; }
+  .merge-text { max-height: 30vh; }
   .search-line { align-items: center; }
   .tag-pill { min-height: 36px; padding-inline: 14px; }
   .save-status { min-height: 36px; }

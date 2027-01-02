@@ -1,4 +1,4 @@
-import { joinFrontmatter, normalizeForSave, splitFrontmatter } from '@loamium/shared'
+import { joinFrontmatter, merge3, mergedText, normalizeForSave, splitFrontmatter, type MergePart } from '@loamium/shared'
 import { ApiError, readNoteWithRevision, writeNote } from './api'
 
 /**
@@ -11,7 +11,8 @@ import { ApiError, readNoteWithRevision, writeNote } from './api'
  * - 打つのが止まったら保存する。ノートを離れる・画面が隠れるときは待たずに保存する
  * - 保存できるまで localStorage に控えを残し、次に開いたときに続きから保存する
  * - **自分の知らない変更を黙って上書きしない。** 書く前にディスクを読み、本文が
- *   最後に見たものと違えば `conflict` で止めて人に選んでもらう
+ *   最後に見たものと違えば、離れた所の変更は合わせ (`merge3`)、同じ所を変えていたときだけ
+ *   `conflict` で止めて人に選んでもらう (task #39 / ADR-0030)
  * - frontmatter は**ディスクにあるものを使う**。プロパティや ★ は別経路で 1 キーずつ
  *   書かれるので、手元の古いものを書き戻すと巻き戻してしまう
  */
@@ -28,7 +29,12 @@ export interface DraftSnapshot {
   /** いまの本文 (frontmatter を除く)。正規化はしていない */
   body: string
   status: SaveStatus
+  /** `conflict` の理由が、ノートごと消されたこと */
+  gone?: true
 }
+
+/** ぶつかっている所と、相手の本文 */
+export interface DraftConflict { parts: MergePart[]; theirs: string }
 
 export interface DraftIo {
   /** 無ければ null */
@@ -63,6 +69,8 @@ interface Entry {
   journaled: boolean
   /** 最後の保存を、サーバーが許さなかった */
   refused: boolean
+  /** ぶつかっている相手の本文 (正規形)。消されていれば null。`conflict` のときだけ意味を持つ */
+  theirs: string | null
 }
 
 interface JournalRecord { frontmatter: string | null; base: string; draft: string; tab: string; at: number }
@@ -154,13 +162,7 @@ export class DraftStore {
       return
     }
     entry.frontmatter = frontmatter
-    if (entry.base === disk) {
-      this.publish(entry, 'pending')
-      this.schedule(entry)
-    } else {
-      this.stopTimer(entry)
-      this.publish(entry, 'conflict')
-    }
+    this.absorb(entry, disk)
   }
 
   /** 手元に残っている下書きの全文。ディスクを読めないときに見せる */
@@ -177,7 +179,10 @@ export class DraftStore {
     if (!this.isDirty(entry) && entry.inFlight === null) {
       this.stopTimer(entry)
       this.dropJournal(entry)
+      const stopped = entry.snapshot.status === 'conflict'
       this.publish(entry, 'saved')
+      // 自分の編集を元に戻した。ぶつかっていた相手の変更は、まだ画面に無い
+      if (stopped) void this.sync(path)
       return
     }
     this.writeJournal(entry)
@@ -221,6 +226,7 @@ export class DraftStore {
       this.pull(path)
       if (disk === null) { // 外で消された。画面の中身は残して選んでもらう
         this.stopTimer(entry)
+        entry.theirs = null
         this.publish(entry, 'conflict')
         return
       }
@@ -245,14 +251,70 @@ export class DraftStore {
       this.dropJournal(entry)
       this.publish(entry, 'saved')
     } else if (theirs !== entry.base) {
-      this.stopTimer(entry)
-      this.publish(entry, 'conflict')
+      this.absorb(entry, theirs)
     } else if (entry.snapshot.status === 'conflict') { // 外の変更が元に戻った
       this.publish(entry, 'pending')
       this.schedule(entry)
     }
     const shown = joinFrontmatter({ frontmatter, body: entry.draft })
     for (const listener of this.syncedListeners) listener(entry.path, shown)
+  }
+
+  /** 編集を残したまま、外の変更 `theirs` を取り入れる。ぶつかったら止めて選んでもらう */
+  private absorb(entry: Entry, theirs: string): void {
+    this.stopTimer(entry)
+    if (!this.combine(entry, theirs)) { this.publish(entry, 'conflict'); return }
+    if (this.isDirty(entry)) {
+      this.writeJournal(entry)
+      this.publish(entry, 'pending')
+      this.schedule(entry)
+    } else {
+      this.dropJournal(entry)
+      this.publish(entry, 'saved')
+    }
+  }
+
+  /** 合わせられたら、画面の本文も差し替えて true。だめなら相手の本文を控えて false */
+  private combine(entry: Entry, theirs: string): boolean {
+    if (theirs === entry.base) return true
+    const text = mergedText(merge3(entry.base, normalizeForSave(entry.draft), theirs))
+    if (text === null) { entry.theirs = theirs; return false }
+    this.adopt(entry, text, theirs)
+    return true
+  }
+
+  private adopt(entry: Entry, text: string, theirs: string): void {
+    entry.base = theirs
+    if (normalizeForSave(text) === normalizeForSave(entry.draft)) return
+    entry.draft = text
+    this.ports.get(entry.path)?.replace(text)
+  }
+
+  /** ぶつかっている所。ぶつかっていない・ノートごと消されたなら null */
+  conflict(path: string): DraftConflict | null {
+    this.pull(path)
+    const entry = this.entries.get(path)
+    if (entry === undefined || entry.snapshot.status !== 'conflict' || entry.theirs === null) return null
+    const { theirs } = entry
+    return { parts: merge3(entry.base, normalizeForSave(entry.draft), theirs), theirs }
+  }
+
+  /**
+   * ぶつかった所を選び終えた本文にする。`theirs` は選ぶときに見ていた相手の本文。
+   * 選んでいる間にまた変わっていれば、保存の手前でもう一度合わせる
+   */
+  async resolve(path: string, text: string, theirs: string): Promise<void> {
+    const entry = this.entries.get(path)
+    if (entry === undefined || entry.inFlight !== null) return
+    this.adopt(entry, text, theirs)
+    this.writeJournal(entry)
+    this.publish(entry, 'pending')
+    await this.flush(path)
+    // 相手とまったく同じ文を選んだときは、書くものが無い
+    if (!this.isDirty(entry) && entry.snapshot.status === 'pending') {
+      this.dropJournal(entry)
+      this.publish(entry, 'saved')
+    }
   }
 
   // --- 保存 ---
@@ -310,14 +372,25 @@ export class DraftStore {
 
   private async save(entry: Entry, force: boolean): Promise<void> {
     // **書き戻しは必ず normalizeForSave を通す** (エディタとサーバーの正規形を一致させる)
-    const mine = normalizeForSave(entry.draft)
     try {
       for (;;) {
+        let mine = normalizeForSave(entry.draft)
         const disk = await this.io.read(entry.path)
         const split = disk === null ? null : splitFrontmatter(disk.text)
         const theirs = split === null ? null : normalizeForSave(split.body)
         if (theirs !== mine) {
-          if (!force && theirs !== entry.base) { this.outcome.set(entry, 'conflict'); return }
+          if (!force && theirs !== entry.base) {
+            // 変換中に本文を差し替えると、打っている文字が壊れる。確定したら合わせる
+            if (entry.composing) entry.stale = true
+            this.pull(entry.path)
+            if (theirs === null || entry.composing || !this.combine(entry, theirs)) {
+              entry.theirs = theirs
+              this.outcome.set(entry, 'conflict')
+              return
+            }
+            this.writeJournal(entry)
+            mine = normalizeForSave(entry.draft)
+          }
           const frontmatter = split === null ? entry.frontmatter : split.frontmatter
           const text = joinFrontmatter({ frontmatter, body: mine })
           // 読んでから書くまでに変わっていたら、読み直して判定からやり直す
@@ -338,7 +411,7 @@ export class DraftStore {
   private settle(entry: Entry): void {
     if (this.entries.get(entry.path) !== entry) return // 消された・読み直された
     const outcome = this.outcome.get(entry) ?? 'error'
-    if (outcome === 'conflict') { entry.stale = false; this.publish(entry, 'conflict'); return }
+    if (outcome === 'conflict') { if (!entry.composing) entry.stale = false; this.publish(entry, 'conflict'); return }
     if (outcome === 'error') {
       const delay = RETRY_DELAYS_MS[Math.min(entry.retries, RETRY_DELAYS_MS.length - 1)] ?? AUTOSAVE_DELAY_MS
       entry.retries += 1
@@ -458,7 +531,7 @@ export class DraftStore {
     const entry: Entry = {
       path, frontmatter, base, draft,
       snapshot: { body: draft, status: 'saved' },
-      timer: null, inFlight: null, retries: 0, composing: false, stale: false, journaled: false, refused: false,
+      timer: null, inFlight: null, retries: 0, composing: false, stale: false, journaled: false, refused: false, theirs: null,
     }
     this.entries.set(path, entry)
     return entry
@@ -473,8 +546,9 @@ export class DraftStore {
   }
 
   private publish(entry: Entry, status: SaveStatus): void {
-    if (entry.snapshot.status !== status || entry.snapshot.body !== entry.draft) {
-      entry.snapshot = { body: entry.draft, status }
+    const gone = status === 'conflict' && entry.theirs === null
+    if (entry.snapshot.status !== status || entry.snapshot.body !== entry.draft || (entry.snapshot.gone === true) !== gone) {
+      entry.snapshot = { body: entry.draft, status, ...(gone ? { gone } : {}) }
     }
     this.emit()
   }

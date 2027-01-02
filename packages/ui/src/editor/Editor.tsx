@@ -1,6 +1,7 @@
 import {
   useCallback, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type JSX, type ReactNode,
 } from 'react'
+import { createPortal } from 'react-dom'
 import { Editor as MilkdownEditor, rootCtx, defaultValueCtx, editorViewCtx, parserCtx, serializerCtx } from '@milkdown/kit/core'
 import { TextSelection } from '@milkdown/kit/prose/state'
 import type { Node as ProseNode } from '@milkdown/kit/prose/model'
@@ -10,9 +11,10 @@ import { gfm } from '@milkdown/kit/preset/gfm'
 import { history } from '@milkdown/kit/plugin/history'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
 import { Milkdown, MilkdownProvider, useEditor } from '@milkdown/react'
-import type { ServerMode } from '@loamium/shared'
+import { movedOffset, type ServerMode } from '@loamium/shared'
 import { Lock } from 'lucide-react'
-import { drafts, type SaveStatus } from '../drafts'
+import { MergeDialog } from '../components/MergeDialog'
+import { drafts, type DraftConflict, type DraftSnapshot, type SaveStatus } from '../drafts'
 import { applyLoamiumStringifyOptions } from './markdown-config'
 import { replaceDoc } from './replace-doc'
 import { exitNodeKeymap } from './exit-node'
@@ -131,7 +133,7 @@ function MilkdownHost({
     replace: (body) => {
       get()?.action((ctx) => {
         const view = ctx.get(editorViewCtx)
-        const tr = replaceDoc(view.state, ctx.get(parserCtx)(body))
+        const tr = replaceDoc(view.state, ctx.get(parserCtx)(body), true)
         if (tr !== null) view.dispatch(tr.setMeta(ALLOW_LOCKED, true))
         pushedDoc.current = view.state.doc
       })
@@ -217,7 +219,7 @@ export interface EditorProps {
   onDiscard: () => void
 }
 
-const EMPTY_DRAFT = { body: '', status: 'saved' } as const
+const EMPTY_DRAFT: DraftSnapshot = { body: '', status: 'saved' }
 
 /**
  * 自動保存なので、待っているだけの間は点の色だけ変える。
@@ -242,7 +244,8 @@ export function Editor({
 }: EditorProps): JSX.Element {
   const locked = serverMode !== 'full'
   const [mode, setMode] = useState<Mode>('wysiwyg')
-  const { body, status } = useSyncExternalStore(drafts.subscribe, () => drafts.get(path) ?? EMPTY_DRAFT)
+  const [merging, setMerging] = useState<DraftConflict | null>(null)
+  const { body, status, gone } = useSyncExternalStore(drafts.subscribe, () => drafts.get(path) ?? EMPTY_DRAFT)
 
   // ノートを離れるときは待たずに保存する
   useEffect(() => () => { void drafts.flush(path) }, [path])
@@ -252,9 +255,18 @@ export function Editor({
    * 本文のスクロール (`.main`) と二重になって迷子になる。
    */
   const sourceRef = useRef<HTMLTextAreaElement | null>(null)
+  /** ソースモードで最後に見えていた文と、カーソルの位置 */
+  const sourceShown = useRef<{ body: string | null; at: readonly [number, number] }>({ body: null, at: [0, 0] })
   useLayoutEffect(() => {
     const area = sourceRef.current
     if (area === null) return
+    // 外の変更が入ると、ブラウザはカーソルを末尾へ飛ばす。いた所に戻す
+    const shown = sourceShown.current
+    sourceShown.current = { body, at: shown.at }
+    if (shown.body !== null && shown.body !== body) {
+      const [start, end] = shown.at.map((offset) => movedOffset(shown.body ?? '', body, offset))
+      if (document.activeElement === area) area.setSelectionRange(start ?? 0, end ?? 0)
+    }
     area.style.height = 'auto'
     area.style.height = `${String(area.scrollHeight)}px`
   }, [body, mode])
@@ -307,12 +319,26 @@ export function Editor({
         {/* 上に貼り付くバーの中に置く。本文側だとスクロール中に見えない */}
         {status === 'conflict' && (
           <div className="save-conflict" role="alert">
-            <p>このノートは別の場所で変更されたか、削除されています。どちらを残しますか?</p>
-            <button type="button" onClick={() => { void drafts.overwrite(path) }}>自分の編集で上書き</button>
-            <button type="button" onClick={onDiscard}>自分の編集を捨てて読み直す</button>
+            <p>{gone === true ? 'このノートは別の場所で削除されました' : '同じ所が、別の場所でも変更されています。選ぶまで保存を止めています'}</p>
+            {gone === true
+              ? <button type="button" onClick={() => { void drafts.overwrite(path) }}>この本文で作り直す</button>
+              : <button type="button" onClick={() => { setMerging(drafts.conflict(path)) }}>違いを見て選ぶ</button>}
+            <button type="button" onClick={onDiscard}>自分の編集を捨てる</button>
           </div>
         )}
       </div>
+      {/* 貼り付くバーや本文の重なりに巻き込まれないよう、画面の上に直に出す */}
+      {merging !== null && createPortal(
+        <MergeDialog
+          title="どちらを残しますか"
+          sub={path}
+          parts={merging.parts}
+          theirsLabel="別の場所の変更"
+          onResolve={(text) => { setMerging(null); void drafts.resolve(path, text, merging.theirs) }}
+          onClose={() => { setMerging(null) }}
+        />,
+        document.body,
+      )}
 
       {/* 変換中かどうかは本文だけの話なので、下の onComposition の外に置く */}
       {header}
@@ -348,7 +374,15 @@ export function Editor({
             value={body}
             spellCheck={false}
             readOnly={locked}
-            onChange={(e) => { drafts.edit(path, e.target.value) }}
+            onSelect={(e) => {
+              const { value, selectionStart, selectionEnd } = e.currentTarget
+              sourceShown.current = { body: value, at: [selectionStart, selectionEnd] }
+            }}
+            onChange={(e) => {
+              const { value, selectionStart, selectionEnd } = e.target
+              sourceShown.current = { body: value, at: [selectionStart, selectionEnd] }
+              drafts.edit(path, value)
+            }}
           />
         )}
       </div>
