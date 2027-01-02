@@ -23,6 +23,8 @@ export interface Picked {
   path: string
   /** 本文の中で見せたい文 */
   needle: string
+  /** その文のある行 (ファイルの行番号)。ノートごと選んだときは無い */
+  line?: number | undefined
 }
 
 /** 検索の一覧の隣に出す、読むだけのノート (task #66) */
@@ -51,7 +53,7 @@ export function Preview({ picked, onClose }: { picked: Picked; onClose: () => vo
     if (body.current === null || text === null) return
     setEditorEnv({
       notes, tags, currentPath: path,
-      open: (to, find) => { if (find === undefined) actions.current.openNote(to); else actions.current.openHit(to, find) },
+      open: (to, find, line) => { if (find === undefined) actions.current.openNote(to); else actions.current.openHit(to, find, line) },
       create: (target) => { actions.current.createEntry('', newPath(target, path), 'note') },
       openTag: (tag) => { actions.current.openTag(tag) },
     })
@@ -61,9 +63,12 @@ export function Preview({ picked, onClose }: { picked: Picked; onClose: () => vo
 
   // 選び直したときだけ動かす。中身の描き直しでは、読んでいる所から動かさない
   const ready = text !== null
+  const source = useRef('')
+  source.current = text ?? ''
   useEffect(() => {
     if (!ready || body.current === null) return
-    if (picked.needle.trim() === '' || !scrollToText(body.current, picked.needle)) body.current.parentElement?.scrollTo({ top: 0 })
+    const spot = { text: picked.needle, line: picked.line }
+    if (picked.needle.trim() === '' || !scrollToText(body.current, spot, source.current)) body.current.parentElement?.scrollTo({ top: 0 })
   }, [picked, ready])
 
   return (
@@ -74,7 +79,7 @@ export function Preview({ picked, onClose }: { picked: Picked; onClose: () => vo
           <strong>{nameOf(path)}</strong>
           <small>{path}</small>
         </span>
-        <button type="button" className="btn" onClick={() => { openHit(path, picked.needle) }}>開く</button>
+        <button type="button" className="btn" onClick={() => { openHit(path, picked.needle, picked.line) }}>開く</button>
         <button type="button" className="icon-button" aria-label="プレビューを閉じる" title="プレビューを閉じる" onClick={onClose}><X size={15} /></button>
       </header>
       {text === null

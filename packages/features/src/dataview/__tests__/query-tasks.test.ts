@@ -180,10 +180,10 @@ describe('TASK の結果', () => {
     note = `${NOTE}- [ ] [[人/井上|井上]]に連絡する\n`
     await show('TASK')
     press(row('図を描く').querySelector('.query-task-text'))
-    expect(open).toHaveBeenCalledWith('計画.md', '図を描く')
+    expect(open).toHaveBeenCalledWith('計画.md', '図を描く', 4)
     expect(view.state.doc.textContent).toBe('TASK')
     // リンクは、隠れている記号をまたがないように分けて探す
     press(row('井上に連絡する').querySelector('.query-task-text'))
-    expect(open).toHaveBeenLastCalledWith('計画.md', '井上 に連絡する')
+    expect(open).toHaveBeenLastCalledWith('計画.md', '井上 に連絡する', note.split('\n').length - 1)
   })
 })

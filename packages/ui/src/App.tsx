@@ -18,7 +18,7 @@ import { vaultEvents } from './vault-events'
 import { BREAKPOINT, useIsMobile } from './use-media'
 import { matchesKeys, ShellProvider, type Shell } from './feature'
 import { editorPlugins, enabledFeatures } from './features'
-import { scrollToTextWhenReady } from './scroll-to-text'
+import { scrollToTextWhenReady, type Spot } from './scroll-to-text'
 import { EMPTY_SEARCH, pathFromSearch, searchParamsFromSearch, useRoute } from './route'
 import { forgetNoteViewState, renameNoteViewState } from './editor/view-state'
 import {
@@ -81,7 +81,7 @@ export function App(): JSX.Element {
     return stored !== 'false'
   })
   /** 開いた直後に本文中で光らせる語 (検索から飛んできたとき) */
-  const [pendingNeedle, setPendingNeedle] = useState<{ text: string } | null>(null)
+  const [pendingNeedle, setPendingNeedle] = useState<Spot | null>(null)
 
   /** 失敗しても画面は生かす。理由はそのまま出す (409「すでに存在します」等) */
   const run = useCallback(async (fn: () => Promise<void>): Promise<void> => {
@@ -235,20 +235,20 @@ export function App(): JSX.Element {
   }, [])
 
   /** 検索結果を開く。本文が描画されてから該当箇所までスクロールする */
-  const openHit = useCallback((path: string, needle: string) => {
+  const openHit = useCallback((path: string, needle: string, line?: number) => {
     if (path !== current) open(path) // 同じノート内の移動は再読み込み不要
-    setPendingNeedle({ text: needle })
+    setPendingNeedle({ text: needle, line })
   }, [current, open])
 
-  const openLink = useCallback((path: string, find?: string) => {
+  const openLink = useCallback((path: string, find?: string, line?: number) => {
     if (find === undefined) open(path)
-    else openHit(path, find)
+    else openHit(path, find, line)
   }, [open, openHit])
 
   useEffect(() => {
     if (pendingNeedle === null || content === null) return undefined
     // 済んだら忘れる。残すと、自動保存で本文が変わるたびにそこへ引き戻される
-    return scrollToTextWhenReady(pendingNeedle.text, () => { setPendingNeedle(null) })
+    return scrollToTextWhenReady(pendingNeedle, content, () => { setPendingNeedle(null) })
   }, [pendingNeedle, content])
 
   /**

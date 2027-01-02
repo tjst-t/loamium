@@ -3,6 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { FakeLlm } from '../packages/features/src/agent/__tests__/fake-llm'
+import type { Page } from '@playwright/test'
 import { expect, test } from './harness'
 
 /**
@@ -298,6 +299,61 @@ test.describe('検索', () => {
     await expect(page.locator('.palette-item', { hasText: '果物' })).toBeVisible()
     await page.keyboard.press('Enter')
     await expect(body).toContainText('青いりんごの話')
+  })
+
+  test.describe('同じ語が何度も出るノート', () => {
+    const filler = (name: string): string => Array.from({ length: 30 }, (_, i) => `${name}の${String(i)}\n\n`).join('')
+    const code = Array.from({ length: 120 }, (_, i) => (i === 90 ? 'りんご in code' : `line ${String(i)}`)).join('\n')
+    const note = `---\ntags: [果物]\n---\nりんご\n\n${filler('あ')}- りんご\n\n${filler('い')}りんご\n\n${filler('う')}\`\`\`\n${code}\n\`\`\`\n`
+    test.use({ notes: { '今日.md': '今日の本文\n', '果物.md': note } })
+
+    /** 塗られている文字の位置が、見えている範囲の中ほどにあるか */
+    const marked = (page: Page): Promise<{ text: string; near: string; middle: boolean } | null> => page.evaluate(() => {
+      const [range] = [...CSS.highlights.get('found-text') ?? []] as Range[]
+      if (range === undefined) return null
+      const { top } = range.getBoundingClientRect()
+      const block = range.startContainer.parentElement?.closest('p, pre')
+      const before = block?.closest('ul')?.previousElementSibling ?? block?.previousElementSibling
+      return { text: range.toString(), near: before?.textContent ?? '', middle: top > innerHeight * 0.25 && top < innerHeight * 0.75 }
+    })
+
+    test('押した行へ行く (プレビュー・開いたノート・長いコードの中)', async ({ page, openNote }) => {
+      await openNote('今日.md')
+      await page.keyboard.press('Control+Shift+F')
+      await page.getByLabel('キーワード').fill('りんご')
+      const lines = page.locator('.search-line')
+      await expect(lines).toHaveCount(4)
+      await lines.nth(2).click()
+      await expect.poll(() => marked(page)).toEqual({ text: 'りんご', near: 'いの29', middle: true })
+      await lines.nth(1).click()
+      await expect.poll(() => marked(page)).toEqual({ text: 'りんご', near: 'あの29', middle: true })
+      await lines.nth(3).click()
+      await expect.poll(() => marked(page)).toEqual({ text: 'りんご', near: 'うの29', middle: true })
+
+      await lines.nth(2).dblclick()
+      await expect(page.locator('.editor-body .ProseMirror')).toBeVisible()
+      await expect.poll(() => marked(page)).toEqual({ text: 'りんご', near: 'いの29', middle: true })
+    })
+
+    test('パレットからは、開いているノートの .md 表示の中でもその行へ行く', async ({ page, openNote }) => {
+      await openNote('果物.md')
+      const pick = async (index: number): Promise<void> => {
+        await page.keyboard.press('Control+k')
+        await page.keyboard.type('りんご')
+        await page.locator('.palette-item', { hasText: 'りんご' }).nth(index).click()
+      }
+      await pick(3)
+      await expect.poll(() => marked(page)).toEqual({ text: 'りんご', near: 'うの29', middle: true })
+      await page.getByRole('button', { name: '.md', exact: true }).click()
+      await pick(1)
+      const area = page.locator('.source-view')
+      await expect.poll(() => area.evaluate((el: HTMLTextAreaElement) => el.value.slice(el.selectionStart - 6, el.selectionEnd))).toBe('あの29\n\n- りんご')
+      await expect.poll(() => area.evaluate((el: HTMLTextAreaElement) => {
+        const row = el.value.slice(0, el.selectionStart).split('\n').length - 1
+        const top = el.getBoundingClientRect().top + row * parseFloat(getComputedStyle(el).lineHeight)
+        return top > innerHeight * 0.25 && top < innerHeight * 0.75
+      })).toBe(true)
+    })
   })
 
   test.describe('詳細検索', () => {

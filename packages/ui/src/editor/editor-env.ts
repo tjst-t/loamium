@@ -11,8 +11,8 @@ export interface EditorEnv {
   tags: readonly string[]
   /** 編集中のノート。同名ノートの解決でリンク元のフォルダを優先するために要る */
   currentPath: string
-  /** 解決できたリンクを開く。`find` を渡すと、その文まで移動して光らせる */
-  open: (path: string, find?: string) => void
+  /** 解決できたリンクを開く。`find` を渡すと、その文まで移動して光らせる。`line` はその文のあるファイルの行番号 */
+  open: (path: string, find?: string, line?: number) => void
   /** 壊れリンクをクリックしたとき (新規作成の導線) */
   create: (target: string) => void
   /** タグをクリックしたとき (詳細検索へ) */

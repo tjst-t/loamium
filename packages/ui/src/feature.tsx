@@ -165,8 +165,8 @@ export interface Shell {
   search: SearchParams | null
   /** ノートを開く */
   openNote: (path: string) => void
-  /** 検索結果を開いて該当箇所へ */
-  openHit: (path: string, needle: string) => void
+  /** 検索結果を開いて該当箇所へ。`line` (ファイルの行番号) があれば、同じ語が何度出てもその行へ行く */
+  openHit: (path: string, needle: string, line?: number) => void
   /** タグで絞った検索ページへ */
   openTag: (tag: string) => void
   /** 空の検索ページへ */

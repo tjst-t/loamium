@@ -103,14 +103,14 @@ function SearchPage(): JSX.Element {
   const preview = narrow || idle ? null : picked
   const rest = tags.filter((entry) => !params.tags.includes(entry.tag))
 
-  const pick = (path: string, needle: string): void => {
+  const pick = (path: string, needle: string, line?: number): void => {
     setHistory(addHistory(params))
-    if (narrow) onOpen(path, needle)
-    else setPicked({ path, needle })
+    if (narrow) onOpen(path, needle, line)
+    else setPicked({ path, needle, line })
   }
-  const pickable = (path: string, needle: string): { onClick: () => void; onDoubleClick: () => void } => ({
-    onClick: () => { pick(path, needle) },
-    onDoubleClick: () => { onOpen(path, needle) },
+  const pickable = (path: string, needle: string, line?: number): { onClick: () => void; onDoubleClick: () => void } => ({
+    onClick: () => { pick(path, needle, line) },
+    onDoubleClick: () => { onOpen(path, needle, line) },
   })
 
   return (
@@ -183,7 +183,7 @@ function SearchPage(): JSX.Element {
                     key={`${String(hit.line)}:${String(hit.match.start)}`}
                     type="button"
                     className="search-line"
-                    {...pickable(hit.path, matchedText(hit))}
+                    {...pickable(hit.path, matchedText(hit), hit.line)}
                   >
                     <span className="search-line-no">L{hit.line}</span>
                     <span className="search-line-text">{highlight(hit)}</span>
@@ -219,7 +219,7 @@ function Palette(): JSX.Element {
   const open = useSyncExternalStore(subscribe, () => paletteOpen)
   const { openHit, openSearch, setSearch, commands, loadCommands } = useShell()
   const close = useCallback(() => { setPaletteOpen(false) }, [])
-  return <SearchPalette open={open} onClose={close} onPick={(path, needle) => { close(); openHit(path, needle) }} onAdvanced={(q) => { close(); openSearch(); setSearch({ q }) }} commands={commands} loadCommands={loadCommands} />
+  return <SearchPalette open={open} onClose={close} onPick={(path, needle, line) => { close(); openHit(path, needle, line) }} onAdvanced={(q) => { close(); openSearch(); setSearch({ q }) }} commands={commands} loadCommands={loadCommands} />
 }
 
 /** ロゴの右の虫めがね。Ctrl+K と同じ */

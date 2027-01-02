@@ -279,7 +279,7 @@ function renderTasks(view: EditorView, source: string, result: QueryResult, box:
     check.addEventListener('change', () => { change({ checked: check.checked }) })
 
     const label = button(`query-task-text${task.checked ? ' is-done' : ''}`, words, () => {
-      getEditorEnv().open(path, needleOf(task.text))
+      getEditorEnv().open(path, needleOf(task.text), task.line + 1)
     })
     label.title = `${path} のこの行へ`
     line.append(check, label)

@@ -9,8 +9,8 @@ import { searchApi, type SearchResult } from './contract'
 export interface SearchPaletteProps {
   open: boolean
   onClose: () => void
-  /** 選択されたヒットを開く。needle は本文中で光らせる語 */
-  onPick: (path: string, needle: string) => void
+  /** 選択されたヒットを開く。needle は本文中で光らせる語、line はその行 (ノート名の一致なら無い) */
+  onPick: (path: string, needle: string, line?: number) => void
   /** 詳細検索の画面へ移る */
   onAdvanced: (query: string) => void
   /** すぐ出せるコマンド */
@@ -94,7 +94,7 @@ export function SearchPalette(props: SearchPaletteProps): JSX.Element | null {
   const notes = (
     <>
       <HitGroup label="ノート" hits={hits.filter((hit) => hit.kind === 'title')} onPick={(hit) => { props.onPick(hit.path, query) }} />
-      <HitGroup label="全文" hits={hits.filter((hit) => hit.kind === 'body')} onPick={(hit) => { props.onPick(hit.path, matchedText(hit)) }} />
+      <HitGroup label="全文" hits={hits.filter((hit) => hit.kind === 'body')} onPick={(hit) => { props.onPick(hit.path, matchedText(hit), hit.line) }} />
     </>
   )
 

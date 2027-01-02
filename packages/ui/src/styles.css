@@ -181,6 +181,9 @@ mark {
   background: var(--accent-soft); color: var(--accent-strong); font-weight: 700;
 }
 
+/* 検索結果から来たとき、一致した文字を少しの間だけ塗る (scroll-to-text.ts) */
+::highlight(found-text) { background-color: color-mix(in srgb, var(--accent) 35%, transparent); }
+
 /* 丸いチェックボックス。本文・クエリの結果・プロパティで同じもの */
 .check {
   appearance: none;
@@ -622,7 +625,8 @@ button.property-chip-label:hover { text-decoration: underline; }
 
 /* 高さは中身に合わせて JS が伸ばす (中でスクロールさせると本文のスクロールと二重になる) */
 .source-view {
-  flex: 1; align-self: stretch; min-height: 60vh; padding: 0; overflow: hidden;
+  /* 基準を 0 にすると、Editor が付ける高さ (中身の高さ) が効かず、長いノートの下が見られなくなる */
+  flex: 1 0 auto; align-self: stretch; min-height: 60vh; padding: 0; overflow: hidden;
   border: 0; outline: none; resize: none; background: none; caret-color: var(--accent);
   font-family: var(--mono); font-size: 15px; line-height: 1.75;
 }
