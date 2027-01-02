@@ -405,7 +405,8 @@ export class VaultService extends Service {
 
   /** 添付をそのまま読む (画像・PDF)。テキストとして解釈しない */
   async readBytes(path: string): Promise<Uint8Array> {
-    return new Uint8Array(await readFile(this.fullOf(path)))
+    const full = this.fullOf(path)
+    return new Uint8Array(await readFile(full).catch((error: unknown) => { throw this.readFailure(path, error) }))
   }
 
   /**
@@ -429,9 +430,18 @@ export class VaultService extends Service {
     })
   }
 
+  /** fs の失敗の文にはサーバーの絶対パスが入る。エージェントを通して外の LLM に渡るので、vault の中の言い方に直す */
+  private readFailure(path: string, error: unknown): unknown {
+    const code = (error as NodeJS.ErrnoException)?.code
+    if (code === 'ENOENT' || code === 'ENOTDIR') return new VaultNotFoundError(`存在しません: ${this.relOf(path)}`)
+    if (code === 'EISDIR') return new VaultPathError(`フォルダなので読めません: ${this.relOf(path)}`)
+    return error
+  }
+
   async read(path: string): Promise<string> {
     // vault 脱出の検証込み。URL エンコードされた `..` もデコード後にここで弾かれる
-    return readFile(this.fullOf(path), 'utf8')
+    const full = this.fullOf(path)
+    return readFile(full, 'utf8').catch((error: unknown) => { throw this.readFailure(path, error) })
   }
 
   /** 全文を書く。**今の中身をもとに直すなら `update` を使う** (`read` → `write` は間の変更を消す) */

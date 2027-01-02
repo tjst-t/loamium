@@ -48,7 +48,7 @@ export const exportFeature = defineFeature({
       name: 'check_export',
       description: 'ノートを PDF か HTML に書き出す前に、抜けるもの (見つからない画像や埋め込み、ほかのサイトの画像) と、PDF を作れるサーバーかを調べる。書き出すのは人 (画面か CLI)。',
       capability: 'read',
-      parameters: { path: { type: 'string', description: 'vault 内のノートのパス', required: true } },
+      parameters: { path: { type: 'string', description: 'vault 内のノートのパス', note: true, required: true } },
       run: (ctx, args) => check(ctx, notePath(String(args['path']))),
     },
   ],

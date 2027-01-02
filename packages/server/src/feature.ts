@@ -5,6 +5,14 @@ import type { Context } from 'cordis'
 import type { Hono } from 'hono'
 import type { Capability } from '@loamium/shared'
 
+export interface ToolParameter {
+  type: string
+  description: string
+  required?: boolean
+  /** 今あるノートを指すパス。`.md` を省いて渡されても、`ToolsService` が補ってからツールに渡す */
+  note?: true
+}
+
 /** エージェントに公開するツール。監査済みサービス層 (ctx 経由) だけを呼ぶこと (ADR-0016) */
 export interface AgentTool {
   name: string
@@ -14,7 +22,7 @@ export interface AgentTool {
   /** 権限が 1 つも無くても使える (使い方を引くだけの `help`) */
   always?: true
   /** JSON Schema 相当の簡易記述。引数なしなら省略 */
-  parameters?: Record<string, { type: string; description: string; required?: boolean }>
+  parameters?: Record<string, ToolParameter>
   run: (ctx: Context, args: Record<string, unknown>) => Promise<unknown>
 }
 

@@ -209,7 +209,7 @@ export const tasksFeature = defineFeature({
       name: 'list_tasks',
       description: 'vault のタスク (`- [ ]` の行) を返す。path を渡すとそのノートだけ。',
       capability: 'read',
-      parameters: { path: { type: 'string', description: 'vault 内のノートのパス (省略すると全部)' } },
+      parameters: { path: { type: 'string', description: 'vault 内のノートのパス (省略すると全部)', note: true } },
       run: async (ctx, args) => {
         const path = typeof args['path'] === 'string' ? args['path'] : undefined
         return { tasks: await listTasks(ctx, path) }
@@ -226,7 +226,7 @@ export const tasksFeature = defineFeature({
       description: 'タスク 1 行の完了状態やインラインフィールド ([status:: …] など) を書き換える。',
       capability: 'note_edit',
       parameters: {
-        path: { type: 'string', description: 'vault 内のノートのパス', required: true },
+        path: { type: 'string', description: 'vault 内のノートのパス', note: true, required: true },
         line: { type: 'number', description: '0 始まりの行番号 (list_tasks が返す)', required: true },
         raw: { type: 'string', description: 'list_tasks が返した raw。渡すと、そのあと行が変わっていたときに書かずに断る' },
         checked: { type: 'boolean', description: 'チェックの入り切り' },

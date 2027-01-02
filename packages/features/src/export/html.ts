@@ -6,7 +6,6 @@ import {
   type FieldValue, type QueryTask, type WikiLink,
 } from '@loamium/shared'
 import { EXPORT_ASSETS } from '@loamium/server/src/export-assets'
-import { VaultNotFoundError } from '@loamium/server/src/errors'
 import type { Context } from 'cordis'
 import { parseCalloutHead } from '../callout/head'
 import { tokenize } from '../code/tokens'
@@ -65,10 +64,7 @@ const lost = (text: string): string => `<span class="lost">${esc(text)}</span>`
 const anchorOf = (heading: string): string => `h-${foldTarget(heading.trim())}`
 
 export async function exportHtml(ctx: Context, path: string, { offline = false }: { offline?: boolean } = {}): Promise<Exported> {
-  const content = await ctx.vault.read(path).catch((error: unknown) => {
-    if ((error as NodeJS.ErrnoException).code === 'ENOENT') throw new VaultNotFoundError(`ノートがありません: ${path}`)
-    throw error
-  })
+  const content = await ctx.vault.read(path)
   const job: Job = {
     ctx, offline,
     notes: ctx.noteIndex.paths(),

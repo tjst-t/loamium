@@ -168,7 +168,7 @@ export const propertiesFeature = defineFeature({
       name: 'get_properties',
       description: 'ノートの frontmatter プロパティを型つきで返す。',
       capability: 'read',
-      parameters: { path: { type: 'string', description: 'vault 内のノートのパス', required: true } },
+      parameters: { path: { type: 'string', description: 'vault 内のノートのパス', note: true, required: true } },
       run: async (ctx, args) => ({ properties: readProperties(await ctx.vault.read(String(args['path'])), await defsOf(ctx)) }),
     },
     {
@@ -176,7 +176,7 @@ export const propertiesFeature = defineFeature({
       description: 'ノートの frontmatter のプロパティを 1 つ設定する (無ければ frontmatter ごと作る)。',
       capability: 'note_edit',
       parameters: {
-        path: { type: 'string', description: 'vault 内のノートのパス', required: true },
+        path: { type: 'string', description: 'vault 内のノートのパス', note: true, required: true },
         key: { type: 'string', description: 'プロパティ名', required: true },
         value: { type: 'string', description: '値。list / tags / multi-select はカンマ区切り。star は 0〜5、progress は 0〜100', required: true },
         type: { type: 'string', description: `${PROPERTY_TYPES.join(' | ')}。省くと、今の種類か、そのキーに決めてある種類` },
@@ -191,7 +191,7 @@ export const propertiesFeature = defineFeature({
       description: 'ノートの frontmatter からプロパティを 1 つ消す。',
       capability: 'note_edit',
       parameters: {
-        path: { type: 'string', description: 'vault 内のノートのパス', required: true },
+        path: { type: 'string', description: 'vault 内のノートのパス', note: true, required: true },
         key: { type: 'string', description: 'プロパティ名', required: true },
       },
       run: async (ctx, args) => edit(ctx, String(args['path']), { key: String(args['key']), remove: true }),

@@ -102,14 +102,14 @@ export const linksFeature = defineFeature({
       name: 'list_backlinks',
       description: 'そのノートを [[リンク]] で参照しているノートを、行番号つきで返す。',
       capability: 'read',
-      parameters: { path: { type: 'string', description: 'vault 相対パス', required: true } },
+      parameters: { path: { type: 'string', description: 'vault 相対パス', note: true, required: true } },
       run: async (ctx, args) => ({ backlinks: await backlinksOf(ctx, String(args['path'])) }),
     },
     {
       name: 'list_links',
       description: 'そのノートから出ている [[リンク]] を返す。解決できなければ path が null (壊れリンク)。',
       capability: 'read',
-      parameters: { path: { type: 'string', description: 'vault 相対パス', required: true } },
+      parameters: { path: { type: 'string', description: 'vault 相対パス', note: true, required: true } },
       run: async (ctx, args) => ({ links: await outgoingOf(ctx, String(args['path'])) }),
     },
     {

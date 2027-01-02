@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { streamSSE } from 'hono/streaming'
 import { VaultNotFoundError } from '@loamium/server/src/errors'
 import { defineFeature } from '@loamium/server/src/feature'
+import { asNote, noteTarget } from '@loamium/server/src/tool-notes'
 import { VERSION } from '@loamium/server/src/version'
 import { appendToNote, convertNoteLists, patchNote, positionOf } from './edit'
 
@@ -156,7 +157,7 @@ export const notesFeature = defineFeature({
       name: 'read_note',
       description: 'ノートの本文を読む。パスは vault 相対。',
       capability: 'read',
-      parameters: { path: { type: 'string', description: 'vault 相対パス', required: true } },
+      parameters: { path: { type: 'string', description: 'vault 相対パス', note: true, required: true } },
       run: async (ctx, args) => ({ content: await ctx.vault.read(String(args['path'])) }),
     },
     {
@@ -164,7 +165,7 @@ export const notesFeature = defineFeature({
       description: '既存のノートの全文を書き換える。無ければ失敗する (作るなら note_create)。内容は保存前に標準 Markdown へ正規化される。',
       capability: 'note_edit',
       parameters: {
-        path: { type: 'string', description: 'vault 相対パス', required: true },
+        path: { type: 'string', description: 'vault 相対パス', note: true, required: true },
         content: { type: 'string', description: 'Markdown 本文', required: true },
       },
       run: async (ctx, args) => {
@@ -178,7 +179,7 @@ export const notesFeature = defineFeature({
       description: '既存のノートに追記する。ほかの行には触らない。section を渡すとその見出しの節の末尾に足す (無ければ作る)。',
       capability: 'note_edit',
       parameters: {
-        path: { type: 'string', description: 'vault 相対パス (.md)', required: true },
+        path: { type: 'string', description: 'vault 相対パス (.md)', note: true, required: true },
         text: { type: 'string', description: '追記する Markdown', required: true },
         section: { type: 'string', description: '見出しの文字。省略時はノート全体が対象' },
         at: { type: 'string', description: 'top (frontmatter の直後) か bottom。既定は bottom。section とは併用しない' },
@@ -192,7 +193,7 @@ export const notesFeature = defineFeature({
       description: 'ノートの 1 か所だけを old から new に置き換える。old が無い・複数あるときは失敗し、何も変えない。',
       capability: 'note_edit',
       parameters: {
-        path: { type: 'string', description: 'vault 相対パス (.md)', required: true },
+        path: { type: 'string', description: 'vault 相対パス (.md)', note: true, required: true },
         old: { type: 'string', description: '今ある文字列。1 か所に決まるよう前後も含める', required: true },
         new: { type: 'string', description: '置き換えたあとの文字列 (空なら消す)', required: true },
       },
@@ -205,7 +206,7 @@ export const notesFeature = defineFeature({
       description: 'リストを箇条書きか番号付きに変える。入れ子もチェックボックスも保つ。section を渡すとその見出しの節だけ。変えたリストの数 (lists) を返す。',
       capability: 'note_edit',
       parameters: {
-        path: { type: 'string', description: 'vault 相対パス (.md)', required: true },
+        path: { type: 'string', description: 'vault 相対パス (.md)', note: true, required: true },
         to: { type: 'string', description: 'bullet (箇条書き) か ordered (番号付き)', required: true },
         section: { type: 'string', description: '見出しの文字。省略時はノート全体' },
       },
@@ -225,7 +226,7 @@ export const notesFeature = defineFeature({
         content: { type: 'string', description: 'Markdown 本文。省略時は空' },
       },
       run: async (ctx, args) => ({
-        path: await ctx.vault.create(String(args['path']), String(args['content'] ?? '')),
+        path: await ctx.vault.create(asNote(String(args['path'])), String(args['content'] ?? '')),
       }),
     },
     {
@@ -233,28 +234,28 @@ export const notesFeature = defineFeature({
       description: 'ノート・フォルダ・添付をリネーム・移動する。指しているリンクと埋め込みも書き換わる。',
       capability: 'note_edit',
       parameters: {
-        from: { type: 'string', description: '現在の vault 相対パス', required: true },
+        from: { type: 'string', description: '現在の vault 相対パス', note: true, required: true },
         to: { type: 'string', description: '移動先の vault 相対パス', required: true },
       },
-      run: (ctx, args) => ctx.vault.move(String(args['from']), String(args['to'])),
+      run: (ctx, args) => ctx.vault.move(String(args['from']), noteTarget(String(args['from']), String(args['to']))),
     },
     {
       name: 'note_copy',
       description: 'ノートか添付を複製する。to を省くと同じフォルダに「名前_2」の形で作る。今あるものは上書きしない。作ったパスを返す。',
       capability: 'note_create',
       parameters: {
-        path: { type: 'string', description: '元の vault 相対パス', required: true },
+        path: { type: 'string', description: '元の vault 相対パス', note: true, required: true },
         to: { type: 'string', description: '作る先の vault 相対パス (拡張子も)' },
       },
       run: async (ctx, args) => ({
-        path: await ctx.vault.copy(String(args['path']), typeof args['to'] === 'string' && args['to'] !== '' ? args['to'] : undefined),
+        path: await ctx.vault.copy(String(args['path']), typeof args['to'] === 'string' && args['to'] !== '' ? noteTarget(String(args['path']), args['to']) : undefined),
       }),
     },
     {
       name: 'note_delete',
       description: 'ノートまたはフォルダを削除する。フォルダは中身ごと消える。',
       capability: 'note_delete',
-      parameters: { path: { type: 'string', description: 'vault 相対パス', required: true } },
+      parameters: { path: { type: 'string', description: 'vault 相対パス', note: true, required: true } },
       run: async (ctx, args) => ({ path: await ctx.vault.remove(String(args['path'])) }),
     },
     {
@@ -302,6 +303,7 @@ vault 内のノートは標準 Markdown ファイルです。パスは vault ル
 
 ## 注意
 
+- パスの \`.md\` を省いても、そのノートがあれば補います。違うフォルダのノートには読み替えません
 - \`..\` を含むパスと、\`.\` で始まる名前 (\`.loamium\` など) は拒否されます
 - \`system/\` は設定の置き場なので、ノートのツールでは変えられません
 - 書き込んだ内容は保存前に**標準 Markdown へ正規化**されます。リストマーカーや

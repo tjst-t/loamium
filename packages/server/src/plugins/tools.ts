@@ -4,6 +4,7 @@ import { loadPrivacy } from '../agent-privacy'
 import { runAsAgent } from '../agent-scope'
 import { CapabilityError, ModeError } from '../errors'
 import type { AgentTool, HelpTopic } from '../feature'
+import { completeNotePaths, explainFailure, notesIn } from '../tool-notes'
 
 /**
  * エージェント操作ツールと help 知識ベースのレジストリ。
@@ -79,6 +80,15 @@ export class ToolsService extends Service {
     }
     // 呼んだ側 (`this.ctx`) ではなく、登録した機能の文脈で動かす。どこから呼んでも同じに動く
     const owner = this.owners.get(name) ?? this.ctx
-    return runAsAgent(granted, await loadPrivacy(this.ctx.vault.config.root), () => tool.run(owner, args))
+    return runAsAgent(granted, await loadPrivacy(this.ctx.vault.config.root), async () => {
+      const vault = this.ctx.vault
+      const given_ = await completeNotePaths(vault, tool, args)
+      try {
+        return await tool.run(owner, given_)
+      } catch (error: unknown) {
+        // 名前の一覧は、読む権限があるときだけ見せる
+        throw await explainFailure(vault, error, granted.includes('read') ? notesIn(tool, given_) : [])
+      }
+    })
   }
 }
