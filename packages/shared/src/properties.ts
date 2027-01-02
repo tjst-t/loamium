@@ -273,7 +273,8 @@ export function countPropertyKeys(notes: readonly { content: string }[], defs: P
       found.count += 1
       if (type !== 'select' && type !== 'multi-select') continue
       for (const item of Array.isArray(value) ? value : [String(value ?? '')]) {
-        if (item !== '') found.values.set(item, (found.values.get(item) ?? 0) + 1)
+        // テンプレートの `{{ステータス}}` は、選べる値ではない
+        if (item !== '' && !item.includes('{{')) found.values.set(item, (found.values.get(item) ?? 0) + 1)
       }
     }
   }

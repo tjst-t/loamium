@@ -153,6 +153,7 @@ describe('意味のある種類 (task #60)', () => {
 
   it('キーの一覧に、選べる値と、まだ使っていない定義も入れる', () => {
     const notes = ['進行中', '完了', '完了'].map((status) => ({ content: `---\nstatus: ${status}\n---\n` }))
+    expect(countPropertyKeys([{ content: '---\nstatus: "{{状態}}"\n---\n' }])).toEqual([{ key: 'status', type: 'select', count: 1, values: [] }])
     expect(countPropertyKeys(notes)).toEqual([{ key: 'status', type: 'select', count: 3, values: ['完了', '進行中'] }])
     const defs = parsePropertyDefs({ status: { type: 'select', options: ['未着手'] }, 面白さ: { type: 'star' } })
     expect(countPropertyKeys(notes, defs)).toEqual([
