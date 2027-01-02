@@ -12,7 +12,7 @@ import { TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { normalizeForSave } from '@loamium/shared'
 import { applyLoamiumStringifyOptions } from '@loamium/ui/src/editor/markdown-config'
-import { callout, parseCalloutHead } from '../callout'
+import { callout, parseCalloutHead, toggleCallout } from '../callout'
 
 let editor: Editor
 let view: EditorView
@@ -63,9 +63,25 @@ describe('見出し行の解析', () => {
     expect(parseCalloutHead('[!WARNING]')).toMatchObject({ type: 'warning', title: '' })
   })
 
-  it('知らない種別は callout にしない', () => {
-    expect(parseCalloutHead('[!unknown] x')).toBeNull()
-    expect(parseCalloutHead('ふつうの引用')).toBeNull()
+  it('知らない種別は note の見た目で、書かれた名前を出す', () => {
+    expect(parseCalloutHead('[!question]')).toMatchObject({ type: 'note', label: 'Question', title: '' })
+    expect(parseCalloutHead('[!決定事項] 題')).toMatchObject({ type: 'note', label: '決定事項', title: '題' })
+    expect(parseCalloutHead('[!constructor]')).toMatchObject({ type: 'note', label: 'Constructor' })
+  })
+
+  it('よく使われる別名は近い見た目に寄せる', () => {
+    expect(parseCalloutHead('[!caution]')).toMatchObject({ type: 'warning', label: 'Caution' })
+    expect(parseCalloutHead('[!IMPORTANT]')).toMatchObject({ type: 'tip' })
+  })
+
+  it('畳む記号は題に残さない', () => {
+    expect(parseCalloutHead('[!note]- 題')).toMatchObject({ fold: '-', title: '題', markerLength: 9 })
+    expect(parseCalloutHead('[!note]+')).toMatchObject({ fold: '+', title: '', markerLength: 8 })
+    expect(parseCalloutHead('[!note] - 題')).toMatchObject({ fold: '', title: '- 題' })
+  })
+
+  it('callout でないもの', () => {
+    for (const line of ['ふつうの引用', '[!]', '[! note]', '[note]', '前 [!note]']) expect(parseCalloutHead(line)).toBeNull()
   })
 })
 
@@ -73,6 +89,20 @@ describe('callout', () => {
   it('引用に種別の印を付ける', () => {
     load('> [!warning] 気をつける\n> 本文\n')
     expect(classes()).toContain('callout callout-warning')
+  })
+
+  it('題が無ければ、種別の名前を段落に付ける (CSS がそこから読む)', () => {
+    load('> [!question]\n> 本文\n')
+    expect(host.querySelector('.callout > p')?.getAttribute('data-untitled')).toBe('Question')
+  })
+
+  it('記法は普段隠し、カーソルが触れている間だけ出す', () => {
+    load('> [!note] 題\n')
+    const cursor = (offset: number): void => { view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, 2 + offset))) }
+    cursor('[!note] 題'.length)
+    expect(classes()).toContain('callout-marker')
+    cursor('[!note] '.length)
+    expect(classes()).toContain('callout-marker is-touched')
   })
 
   it('ふつうの引用には付けない', () => {
@@ -84,6 +114,69 @@ describe('callout', () => {
     const body = '> [!tip] ヒント\n> 中身\n'
     load(body)
     expect(save()).toBe(body)
+  })
+})
+
+describe('callout の折りたたみ', () => {
+  const box = (): HTMLElement => {
+    const found = host.querySelector<HTMLElement>('.callout')
+    if (found === null) throw new Error('callout が無い')
+    return found
+  }
+  const folded = (): boolean => box().dataset['folded'] === 'true'
+  const button = (): HTMLElement | null => host.querySelector('.callout-fold-toggle')
+  const press = (): void => { button()?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })) }
+  const cursorTo = (text: string): void => {
+    let at = -1
+    view.state.doc.descendants((node, pos) => { if (node.isText && node.text?.includes(text) === true) at = pos + node.text.indexOf(text) })
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, at + 1)))
+  }
+  const BODY = '> [!note]- 題\n> 続き\n>\n> 次の段落\n\n外\n'
+
+  it('`-` は畳んで出て、押すと開け閉めできる。ファイルは変わらない', () => {
+    load(BODY)
+    expect(folded()).toBe(true)
+    expect(host.querySelector('.callout-title')?.textContent).toBe('題')
+    expect(host.querySelector('.callout-rest')?.textContent).toBe('続き')
+    press()
+    expect([folded(), button()?.getAttribute('aria-expanded')]).toEqual([false, 'true'])
+    press()
+    expect(folded()).toBe(true)
+    expect(save()).toBe(BODY)
+  })
+
+  it('`+` は開いて出る。記号が無いもの・中身が無いものにはつまみを出さない', () => {
+    load('> [!note]+ 題\n> 続き\n')
+    expect(folded()).toBe(false)
+    press()
+    expect(folded()).toBe(true)
+    load('> [!note] 題\n> 続き\n')
+    expect(button()).toBeNull()
+    load('> [!note]- 題だけ\n')
+    expect([button(), folded()]).toEqual([null, false])
+  })
+
+  it('前を編集して位置がずれても、開けた状態は付いていく', () => {
+    load(`前\n\n${BODY}`)
+    press()
+    view.dispatch(view.state.tr.insertText('手', 1))
+    expect(folded()).toBe(false)
+  })
+
+  it('カーソルが中へ入ったら開き、中にいるまま畳むと題の終わりへ戻る', () => {
+    load(BODY)
+    cursorTo('次の段落')
+    expect(folded()).toBe(false)
+    expect(toggleCallout(view.state, view.dispatch)).toBe(true)
+    expect(folded()).toBe(true)
+    expect(view.state.selection.$from.parent.textBetween(0, view.state.selection.$from.parentOffset)).toBe('[!note]- 題')
+    cursorTo('外')
+    expect(toggleCallout(view.state, view.dispatch)).toBe(false)
+  })
+
+  it('太字のある題も、改行の手前までが題', () => {
+    load('> [!tip] **大事** な題\n> 本文\n')
+    expect([...host.querySelectorAll('.callout-title')].map((x) => x.textContent).join('')).toBe('大事 な題')
   })
 })
 

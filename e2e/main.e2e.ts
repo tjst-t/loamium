@@ -54,6 +54,51 @@ test.describe('編集と保存', () => {
   })
 })
 
+test.describe('callout の折りたたみ', () => {
+  test.use({ notes: { '畳む.md': '> [!question]- 答えは？\n> 続きの行\n>\n> 次の段落\n\nおわり\n', '空.md': 'はじめ\n', '題なし.md': '> [!question]-\n> 中身\n' } })
+
+  test('畳んで出て、つまみで開け閉めできる。ファイルは変わらない', async ({ page, vault, openNote }) => {
+    const before = await vault.read('畳む.md')
+    const body = await openNote('畳む.md')
+    await expect(body.getByText('答えは？')).toBeVisible()
+    await expect(body.getByText('続きの行')).toBeHidden()
+    await expect(body.getByText('次の段落')).toBeHidden()
+    await body.getByRole('button', { name: '注記を開く' }).click()
+    await expect(body.getByText('続きの行')).toBeVisible()
+    await expect(body.getByText('次の段落')).toBeVisible()
+
+    // 中にいるまま畳んで打っても、見えない所には入らない
+    await body.getByText('次の段落').click()
+    await page.keyboard.press('Control+.')
+    await expect(body.getByText('次の段落')).toBeHidden()
+    expect(await vault.read('畳む.md')).toBe(before)
+    await page.keyboard.type('!')
+    await expect.poll(() => vault.read('畳む.md')).toBe(before.replace('答えは？', '答えは？!'))
+  })
+
+  test('題が無ければ、畳んでいても種別の名前が見える', async ({ openNote }) => {
+    const body = await openNote('題なし.md')
+    const label = await body.locator('.callout > p').evaluate((p) => {
+      const before = getComputedStyle(p, '::before')
+      return [before.content, before.display]
+    })
+    expect(label).toEqual(['"Question"', 'block'])
+    await expect(body.getByText('中身')).toBeHidden()
+  })
+
+  test('打って作れて、題で Enter を押すと中が開く', async ({ page, vault, openNote }) => {
+    const body = await openNote('空.md')
+    await body.getByText('はじめ').click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('> [!note]- 題')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('中身')
+    await expect(body.getByText('中身')).toBeVisible()
+    await expect.poll(() => vault.read('空.md')).toBe('はじめ\n\n> [!note]- 題\n>\n> 中身\n')
+  })
+})
+
 test.describe('編集中の外からの変更', () => {
   test.use({ notes: { 'メモ.md': 'はじめ\n\nまんなか\n\nおわり\n' } })
 

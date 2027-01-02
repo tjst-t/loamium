@@ -1,7 +1,7 @@
 import type { Definition, PhrasingContent, Root, RootContent } from 'mdast'
 import { foldTarget, isAttachment, isExternalHref, parseInlineFields, parseInlineTags, parseMarkdown, parseWikiLinks, resolveHref, resolveWikiLink, type WikiLink } from '@loamium/shared'
 import { getEditorEnv } from '@loamium/ui/src/editor/editor-env'
-import { parseCalloutHead } from '../callout/callout'
+import { foldButton, labelFold, parseCalloutHead } from '../callout/callout'
 import { tokenize } from '../code/code'
 import { readOnlyDiagram } from '../diagram/diagram'
 import { attachmentPreview } from '../files/attach'
@@ -123,12 +123,25 @@ function quote(children: readonly RootContent[], scope: Scope): HTMLElement {
     body.push({ type: 'text', value: value.slice(at + 1) })
   }
   const named = inline(title, scope)
-  const box = el('blockquote', `callout callout-${head.type}`, [
-    el('p', '', [...(named.length > 0 ? [el('span', 'callout-title', named)] : []), ...inline(body, scope)]),
-    ...blocks(rest, scope),
+  const more = inline(body, scope)
+  const lines = el('p', '', [
+    ...(named.length > 0 ? [el('span', 'callout-title', named)] : []),
+    ...(more.length > 0 ? [el('span', 'callout-break'), el('span', 'callout-rest', more)] : []),
   ])
-  box.dataset['callout'] = head.type
-  if (named.length === 0) box.dataset['untitled'] = 'true'
+  const box = el('blockquote', `callout callout-${head.type}`, [lines, ...blocks(rest, scope)])
+  if (named.length === 0) lines.dataset['untitled'] = head.label
+  if (head.fold !== '' && (more.length > 0 || rest.length > 0)) {
+    const show = (folded: boolean): void => {
+      if (folded) box.dataset['folded'] = 'true'
+      else delete box.dataset['folded']
+    }
+    show(head.fold === '-')
+    lines.prepend(foldButton(head.fold === '-', (button) => {
+      const folded = box.dataset['folded'] === undefined
+      show(folded)
+      labelFold(button, folded)
+    }))
+  }
   return box
 }
 

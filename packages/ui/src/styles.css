@@ -694,18 +694,32 @@ button.property-chip-label:hover { text-decoration: underline; }
   --icon: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5.5 1.8h5L14.2 5.5v5L10.5 14.2h-5L1.8 10.5v-5z'/%3E%3Cpath d='M8 5v3.5M8 11h.01'/%3E%3C/svg%3E");
 }
 .milkdown .ProseMirror .callout-quote { --tone: var(--slate); }
-.milkdown .ProseMirror .callout-title { display: block; white-space: pre-line; font-weight: 700; color: var(--tone); }
-/* 題と本文の間の改行は、題を 1 行に立てたので幅を取らせない */
-.milkdown .ProseMirror :is(.callout-title, .callout-marker) + [data-type='hardbreak'] { font-size: 0; }
+.milkdown .ProseMirror .callout-title { font-weight: 700; color: var(--tone); }
+/* 題は 1 行目だけ。続きの本文との間の改行を、高さの無い段にする (ソフト改行は空白として描かれるため) */
+.milkdown .ProseMirror .callout-break { display: block; height: 0; font-size: 0; }
 /* `[!note]` の記法そのものは畳んで見せる */
 .milkdown .ProseMirror .callout-marker { display: none; }
-.milkdown .ProseMirror .callout[data-untitled] > p:first-child::before { content: 'メモ'; display: block; font-weight: 700; color: var(--tone); }
-.milkdown .ProseMirror .callout-info[data-untitled] > p:first-child::before { content: 'Info'; }
-.milkdown .ProseMirror .callout-tip[data-untitled] > p:first-child::before { content: 'Tip'; }
-.milkdown .ProseMirror .callout-warning[data-untitled] > p:first-child::before { content: 'Warning'; }
-.milkdown .ProseMirror .callout-danger[data-untitled] > p:first-child::before { content: 'Danger'; }
-.milkdown .ProseMirror .callout-quote[data-untitled] > p:first-child::before { content: 'Quote'; }
-.milkdown .ProseMirror .callout-example[data-untitled] > p:first-child::before { content: 'Example'; }
+/* 打っている間 (カーソルが触れている間) は記法を出す。開いただけのノートでは出さない */
+.milkdown .ProseMirror.ProseMirror-focused .callout-marker.is-touched { display: inline; font-weight: 400; color: var(--ink-3); }
+.milkdown .ProseMirror .callout > [data-untitled]::before { content: attr(data-untitled); display: block; font-weight: 700; color: var(--tone); }
+.milkdown .ProseMirror .callout > [data-untitled] > .callout-break { display: none; }
+.milkdown .ProseMirror.ProseMirror-focused .callout > [data-untitled]:has(> .is-touched)::before { display: none; }
+.milkdown .ProseMirror.ProseMirror-focused .callout:not([data-folded]) > [data-untitled]:has(> .is-touched) > .callout-break { display: block; }
+/* 折りたたみ (`[!note]-` / `[!note]+`)。つまみは右上、題に重ねない */
+.milkdown .ProseMirror .callout:has(> p:first-child > .callout-fold-toggle) > p:first-child { padding-right: 22px; }
+.milkdown .ProseMirror .callout-fold-toggle {
+  position: absolute; right: 8px; top: 8px; width: 24px; height: 24px; border-radius: 5px; color: var(--tone); cursor: pointer;
+}
+.milkdown .ProseMirror .callout-fold-toggle::before {
+  content: ''; position: absolute; inset: 5px; background: currentcolor; transition: transform .12s ease;
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='%23000' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 6l4 4 4-4'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.milkdown .ProseMirror .callout-fold-toggle[aria-expanded='false']::before { transform: rotate(-90deg); }
+.milkdown .ProseMirror .callout-fold-toggle:hover { background: color-mix(in srgb, var(--tone) 16%, transparent); }
+.milkdown .ProseMirror .callout[data-folded] > :not(:first-child),
+.milkdown .ProseMirror .callout[data-folded] > p:first-child > .callout-break,
+.milkdown .ProseMirror .callout[data-folded] > p:first-child > .callout-break ~ *,
+.milkdown .ProseMirror .callout[data-folded] > p:first-child .callout-rest { display: none; }
 
 /* --- 埋め込み --- */
 
@@ -1496,6 +1510,7 @@ body.is-drawer-open { overflow: hidden; }
   .milkdown .ProseMirror :is(ul, ol) { padding-left: 1.9em; }
   .heading-fold-toggle { left: -18px; opacity: 1; }
   .heading-fold-toggle::after { content: ''; position: absolute; inset: -14px -2px -14px -10px; }
+  .callout-fold-toggle::after { content: ''; position: absolute; inset: -10px -8px; }
   .palette-item { min-height: var(--tap); }
   .vocab-controls { width: 214px; }
   .vocab-heads { padding-right: 220px; }

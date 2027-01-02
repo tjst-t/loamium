@@ -52,9 +52,21 @@ describe('埋め込みの中身を Markdown として描く', () => {
     expect(tip?.className).toBe('callout callout-tip')
     expect(tip?.querySelector('.callout-title')?.textContent).toBe('大事 な題')
     expect(tip?.textContent).toBe('大事 な題本文')
-    expect(note?.dataset['untitled']).toBe('true')
+    expect(note?.querySelector('p')?.dataset['untitled']).toBe('メモ')
     expect(note?.textContent).toBe('題なし')
     expect(quote?.className).toBe('')
+  })
+
+  it('畳める callout は、埋め込みの中でも開け閉めできる', () => {
+    const box = draw('> [!question]- 題\n> 本文\n\n> [!note]- 題だけ\n')
+    const [quote, alone] = [...box.querySelectorAll('blockquote')]
+    const button = quote?.querySelector('button')
+    expect(quote?.className).toBe('callout callout-note')
+    expect(quote?.textContent).toBe('題本文')
+    expect([quote?.dataset['folded'], button?.getAttribute('aria-expanded')]).toEqual(['true', 'false'])
+    button?.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }))
+    expect([quote?.dataset['folded'], button?.getAttribute('aria-expanded')]).toEqual([undefined, 'true'])
+    expect(alone?.querySelector('button')).toBeNull()
   })
 
   it('リンクの行き先は、書かれているノートから数える', () => {
