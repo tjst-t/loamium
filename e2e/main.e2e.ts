@@ -217,6 +217,73 @@ test.describe('スマホの幅', () => {
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
     expect(overflow).toBeLessThanOrEqual(0)
   })
+
+  test('書いて保存し、虫めがねから探し、エージェントを開ける', async ({ page, vault, openNote }) => {
+    const body = await openNote('いち.md')
+    await body.getByText('いちの本文').tap()
+    await page.keyboard.press('End')
+    await page.keyboard.type('に足す')
+    await expect.poll(() => vault.read('いち.md')).toBe('いちの本文に足す\n')
+
+    await page.getByRole('button', { name: '検索' }).tap()
+    await page.keyboard.type('にの本文')
+    await page.locator('.palette-item', { hasText: 'に' }).first().tap()
+    await expect(body).toHaveText('にの本文')
+
+    await page.getByRole('button', { name: '情報パネルを開く' }).tap()
+    await page.locator('.panel-title', { hasText: 'Agent' }).tap()
+    await expect(page.getByRole('textbox', { name: 'エージェントへの発言' })).toBeInViewport()
+  })
+})
+
+test.describe('タブレット', () => {
+  test.use({
+    viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true,
+    notes: { 'いち.md': '# 見出し\n\n本文\n', '資料/果物.md': 'りんご\n' },
+  })
+
+  test('横に広くても、ボタンは指で押せる大きさで、行のメニューが見えている', async ({ page, openNote }) => {
+    await openNote('いち.md')
+    await expect(page.getByRole('button', { name: 'いち の操作' })).toHaveCSS('opacity', '1')
+    const low = await page.locator('.icon-button:visible, .tree-label:visible').evaluateAll((all) =>
+      all.filter((el) => el.getBoundingClientRect().height < 44).map((el) => el.getAttribute('aria-label') ?? el.textContent))
+    expect(low).toEqual([])
+    // 隣のボタンと重ならない
+    const date = await page.locator('.journal-date').evaluate((el) => el.scrollWidth - el.clientWidth)
+    expect(date).toBeLessThanOrEqual(0)
+    await page.getByRole('button', { name: 'いち の操作' }).tap()
+    await expect(page.getByRole('menuitem', { name: /移動/ })).toBeVisible()
+  })
+})
+
+test.describe('アプリとして入れる', () => {
+  test.use({ notes: { 'いち.md': 'いちの本文\n' } })
+
+  test('入れられる条件を満たし、つながらないときは専用の画面が出て、戻れば開ける', async ({ page, context, openNote }) => {
+    const body = await openNote('いち.md')
+    const cdp = await context.newCDPSession(page)
+    const { errors } = await cdp.send('Page.getAppManifest')
+    expect(errors).toEqual([])
+    // シークレットの窓では入れられない、だけは Playwright の都合で必ず出る
+    const { installabilityErrors } = await cdp.send('Page.getInstallabilityErrors')
+    expect(installabilityErrors.map((error) => error.errorId).filter((id) => id !== 'in-incognito')).toEqual([])
+
+    await page.evaluate(() => navigator.serviceWorker.ready)
+    // ノートも画面のコードも控えない
+    const kept = await page.evaluate(async () => {
+      const names = await caches.keys()
+      const urls = await Promise.all(names.map(async (name) => (await (await caches.open(name)).keys()).map((request) => new URL(request.url).pathname)))
+      return urls.flat()
+    })
+    expect(kept).toEqual(['/offline.html'])
+
+    await context.setOffline(true)
+    await page.reload()
+    await expect(page.getByRole('heading', { name: 'サーバーにつながりません' })).toBeVisible()
+    await context.setOffline(false)
+    // 数秒おきに見ているので、押さなくても戻る
+    await expect(body).toHaveText('いちの本文', { timeout: 15_000 })
+  })
 })
 
 test.describe('プロパティ', () => {

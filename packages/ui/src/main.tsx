@@ -12,3 +12,8 @@ createRoot(el).render(
     <App />
   </StrictMode>,
 )
+
+// つながらないときの画面のため。開発サーバーでは入れない。入らなくても (http で開いたときなど) ふつうに使える
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  navigator.serviceWorker.register('/sw.js').catch((error: unknown) => { console.warn('Service Worker を登録できません', error) })
+}
