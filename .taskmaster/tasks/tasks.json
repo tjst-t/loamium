@@ -481,14 +481,15 @@
       },
       {
         "id": "37",
-        "title": "Vault 同期 (git 委譲)",
+        "title": "Vault 同期 (git 委譲): 手動の「今すぐ同期」",
         "description": "vault を git リモートと同期する。自動 commit/push (debounce)、定期/フォーカス時 pull、オフライン時のキュー、同期状態の表示。",
-        "details": "旧実装: ADR-0032 / SyncEngine (システム git 委譲) / sync API / SyncStatusIndicator / 認証情報 (PAT) の委譲。vault が git リポジトリでない場合に親リポジトリを触らないガード必須。\n\n注意: .loamium/ は同期に含めない。agent.json に API キーが入ることがあり、agent-sessions/ には会話が残る (#29)。",
-        "testStrategy": "編集→自動 commit/push。リモート更新→pull で反映。オフライン→復帰時に送信。",
+        "details": "旧実装: ADR-0032 / SyncEngine (システム git 委譲) / sync API / SyncStatusIndicator / 認証情報 (PAT) の委譲。vault が git リポジトリでない場合に親リポジトリを触らないガード必須。\n\n注意: .loamium/ は同期に含めない。agent.json に API キーが入ることがあり、agent-sessions/ には会話が残る (#29)。\n\n【2027-01-02 分割】大きいので、自動同期 (debounce の自動 commit/push・定期/フォーカス時 pull) は #75 に分けた。ここは手動の同期まで。\n\n実装: features/sync (engine.ts・git.ts)。同期先は git の origin をそのまま使い、設定を二重に持たない。ブランチも今いるもの。取り込みは一時フォルダの worktree で rebase し (だめなら merge)、できあがりだけを reset --keep で一度に反映する。ぶつかったときは vault を変えない。Loamium の書き込みは VaultService.exclusive で待たせる。.loamium/ は送らず、同期先に入っていても受け取らない (agent.json の権限を書き換えられないため)。除外は .gitignore ではなく .git/info/exclude に書く。トークンは .loamium/sync-credentials.json (0600) か LOAMIUM_SYNC_TOKEN で、git には環境変数で渡す。同期先を変えるエージェントのツールは置かない。",
+        "testStrategy": "本物の git で 2 台ぶんを作り、送受信・合流・競合・オフライン・親リポジトリ・.loamium を確かめる (server/src/__tests__/sync.test.ts)。",
         "priority": "high",
         "dependencies": [],
-        "status": "pending",
-        "subtasks": []
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T03:20:00.000Z"
       },
       {
         "id": "38",
@@ -501,20 +502,22 @@
           "37"
         ],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2027-01-02T03:20:00.000Z"
       },
       {
         "id": "39",
         "title": "リモート変更時の 3-way 自動マージと競合解決 UI",
         "description": "編集中にリモート変更が来たとき、非競合の差分は自動統合し、競合ハンクだけ UI で解決させる。",
-        "details": "旧実装: ADR-0030 / diff3 ベースの自動マージ + ConflictResolverDialog。モバイルでも破綻しないこと。",
+        "details": "旧実装: ADR-0030 / diff3 ベースの自動マージ + ConflictResolverDialog。モバイルでも破綻しないこと。 【2027-01-02】git の同期でぶつかったときは SyncResult.conflicts にノートの名前が入る (#37)。相手の版は git show refs/remotes/origin/<ブランチ>:<パス> で読める。",
         "testStrategy": "非競合は自動統合。競合は選択 UI が出て、選択結果が保存される。",
         "priority": "medium",
         "dependencies": [
           "37"
         ],
         "status": "pending",
-        "subtasks": []
+        "subtasks": [],
+        "updatedAt": "2027-01-02T03:20:00.000Z"
       },
       {
         "id": "40",
@@ -976,6 +979,20 @@
         "status": "done",
         "subtasks": [],
         "updatedAt": "2027-01-01T15:40:00.000Z"
+      },
+      {
+        "id": "75",
+        "title": "Vault の自動同期",
+        "description": "変更を自動で記録して送り、ほかの端末の変更を自動で受け取る。#37 の続き。",
+        "details": "#37 から分けた残り。編集が止まって 30〜60 秒で sync、画面に戻ったとき・定期 (10〜15 分) に受け取り、終了時に残りを送る (ADR-0032 (4))。入/切の設定を同期のダイアログに足す (既定は切)。Sync.now() をそのまま呼べばよい (同時に頼まれても 1 回だけ動く)。同期が起こした vault/change で、また同期しないこと。conflict・auth のときは繰り返さず、offline は間隔を空けて繰り返す。",
+        "testStrategy": "編集→自動で送られる。ほかの端末の変更→自動で届く。オフライン→戻ったら送る。競合したら繰り返さない。",
+        "priority": "high",
+        "dependencies": [
+          "37"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T03:20:00.000Z"
       }
     ],
     "metadata": {

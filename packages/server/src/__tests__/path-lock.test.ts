@@ -27,6 +27,10 @@ describe('PathLock', () => {
       .toEqual(['+d/x.md', '-d/x.md', '+d', '-d', '+d/y.md', '-d/y.md'])
   })
 
+  it('空のパス (vault 全体) は、どれともぶつかる', async () => {
+    expect(await trace([['a.md'], [''], ['d/b.md']])).toEqual(['+a.md', '-a.md', '+', '-', '+d/b.md', '-d/b.md'])
+  })
+
   it('逆向きの移動が同時に来ても固まらない', async () => {
     expect(await trace([['a', 'b'], ['b', 'a']])).toHaveLength(4)
   })

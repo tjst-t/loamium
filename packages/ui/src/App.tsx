@@ -8,7 +8,7 @@ import { InfoPanel } from './components/InfoPanel'
 import { Resizer } from './components/Resizer'
 import { AppBar } from './components/AppBar'
 import { PageLead } from './components/PageLead'
-import { SidebarBody, SidebarBrand } from './components/Sidebar'
+import { SidebarActions, SidebarBody, SidebarBrand } from './components/Sidebar'
 import { Drawer } from './components/Drawer'
 import { drafts } from './drafts'
 import { vaultEvents } from './vault-events'
@@ -531,7 +531,7 @@ export function App(): JSX.Element {
     </div>
     {/* モバイルの 2 面はドロワーで重ねる (縦に積まない) */}
     {isMobile && (
-      <Drawer open={navOpen} onClose={() => { setNavOpen(false) }} side="left" title="ノート">
+      <Drawer open={navOpen} onClose={() => { setNavOpen(false) }} side="left" title="ノート" actions={<SidebarActions features={features} />}>
         <SidebarBody features={features} />
       </Drawer>
     )}

@@ -12,6 +12,17 @@ const TABS: { id: SidebarTab; label: string }[] = [
   { id: 'smart', label: 'スマート' },
 ]
 
+/** 機能が頭に出すボタン。デスクトップではロゴの右、モバイルではドロワーの頭 */
+export function SidebarActions({ features }: { features: readonly UiFeature[] }): JSX.Element {
+  return (
+    <>
+      {features.map((feature) => (
+        feature.sidebarAction === undefined ? null : <Fragment key={feature.name}>{feature.sidebarAction()}</Fragment>
+      ))}
+    </>
+  )
+}
+
 /** サイドバーの頭。ロゴと、機能が出す操作 (検索など) */
 export function SidebarBrand({ features }: { features: readonly UiFeature[] }): JSX.Element {
   return (
@@ -19,9 +30,7 @@ export function SidebarBrand({ features }: { features: readonly UiFeature[] }): 
       <LogoMark />
       <h1 className="brand-name">Loamium</h1>
       <span className="brand-version" title={version}>{version.replace(/-(\d+)-g[0-9a-f]+$/, '+$1')}</span>
-      {features.map((feature) => (
-        feature.sidebarAction === undefined ? null : <Fragment key={feature.name}>{feature.sidebarAction()}</Fragment>
-      ))}
+      <SidebarActions features={features} />
     </div>
   )
 }

@@ -46,7 +46,7 @@ export interface UiFeature {
   noteAction?: (props: { path: string }) => JSX.Element | null
   /** 左サイドバーの上に常に出す区画 (並び順は features.ts の登録順) */
   sidebarItem?: () => JSX.Element | null
-  /** ロゴの右に並べるボタン */
+  /** ロゴの右に並べるボタン (モバイルではドロワーの頭) */
   sidebarAction?: () => JSX.Element | null
   /** 左サイドバーのタブの中身。同じタブに複数の機能が出してよい (登録順に並ぶ) */
   sidebarView?: {

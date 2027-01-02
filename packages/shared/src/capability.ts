@@ -14,6 +14,7 @@ export const CAPABILITIES = [
   { id: 'smartfolder_write', label: 'スマートフォルダを変える', hint: '定義の作成・更新・削除' },
   { id: 'command_run', label: 'スマートコマンドを実行', hint: 'コマンドに書かれた手順どおりに書き込む' },
   { id: 'command_write', label: 'スマートコマンドを変える', hint: '定義の作成・書き換え・削除。手順に書けるのは、付いている権限の範囲だけ' },
+  { id: 'sync', label: '同期する', hint: '変更を同期先に送り、届いた変更を取り込む。同期先は変えられない' },
   { id: 'vault_format', label: 'vault 全体を整形', hint: '全部のノートの書き方を揃える' },
 ] as const
 

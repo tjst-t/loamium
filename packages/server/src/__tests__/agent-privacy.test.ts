@@ -52,7 +52,7 @@ const READS: Record<string, Record<string, unknown>[]> = {
   command_options: [{ id: 'pick', param: 'n' }],
 }
 /** vault のノートを返さないもの */
-const HARMLESS = ['help', 'commands_list', 'list_smart_folders', 'task_vocab']
+const HARMLESS = ['sync_status', 'help', 'commands_list', 'list_smart_folders', 'task_vocab']
 
 /** 渡した引数がそのまま返るのは漏れではないので、除いて見る */
 async function leaks(name: string, args: Record<string, unknown>): Promise<boolean> {

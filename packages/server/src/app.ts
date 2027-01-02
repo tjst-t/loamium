@@ -8,7 +8,6 @@ import { SseService } from './plugins/sse'
 import { WatcherService } from './plugins/watcher'
 import { HttpService } from './plugins/http'
 import { ToolsService } from './plugins/tools'
-import { sync } from './plugins/sync'
 import { notesFeature } from '@loamium/features/notes/server'
 import { fmtFeature } from '@loamium/features/fmt/server'
 import { journalFeature } from '@loamium/features/journal/server'
@@ -24,6 +23,7 @@ import { dataviewFeature } from '@loamium/features/dataview/server'
 import { smartFoldersFeature } from '@loamium/features/smart-folders/server'
 import { templatesFeature } from '@loamium/features/templates/server'
 import { commandsFeature } from '@loamium/features/commands/server'
+import { syncFeature } from '@loamium/features/sync/server'
 import { agentFeature } from '@loamium/features/agent/server'
 
 export interface AppConfig {
@@ -52,7 +52,6 @@ export async function createApp(config: AppConfig): Promise<Context> {
   ctx.plugin(WatcherService)
   ctx.plugin(ToolsService)
   ctx.plugin(HttpService, { port: config.port, hostname: config.hostname })
-  ctx.plugin(sync, { debounceMs: 500 })
 
   // 1 機能 = 1 プラグイン。REST・エージェントツール・help を同時に登録する
   ctx.plugin(notesFeature)
@@ -70,6 +69,7 @@ export async function createApp(config: AppConfig): Promise<Context> {
   ctx.plugin(templatesFeature)
   ctx.plugin(commandsFeature)
   ctx.plugin(fmtFeature)
+  ctx.plugin(syncFeature)
   ctx.plugin(agentFeature)
 
   // インデックスは使い捨て・ファイルが正。全走査が終わってから受け付ける。

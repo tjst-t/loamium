@@ -1,5 +1,6 @@
 /** @vitest-environment node */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { execFileSync } from 'node:child_process'
 import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
@@ -71,6 +72,7 @@ describe('REST と 1:1', () => {
       ['upload', join(root, 'a.md'), 'x.txt'], ['files'], ['file', 'assets/x.txt'],
       ['agent'], ['agent', 'config'], ['agent', 'config', '--model', 'm'], ['agent', 'hide', '日記'],
       ['agent', 'ask', 'x'], ['agent', 'show', 'x'], ['agent', 'allow', 'x', 'full'], ['agent', 'stop', 'x'], ['agent', 'rm', 'x'],
+      ['sync'], ['sync', 'status'], ['sync', 'config', '--no-token'],
       ['tools'], ['help'], ['help', 'notes'],
     ]
     for (const args of all) await cli(args)
@@ -102,6 +104,7 @@ describe('REST と 1:1', () => {
     [['smart-folder', 'run', 'work'], '/api/smart-folders/work/run'],
     [['files'], '/api/files'],
     [['templates'], '/api/templates'],
+    [['sync', 'status'], '/api/sync/status'],
     [['tools'], '/api/agent/tools'],
   ])('%j --json は REST の応答そのまま', async (args, path) => {
     expect(await jsonOf(args)).toEqual(await rest(path))
@@ -270,5 +273,31 @@ describe('表示', () => {
     expect((await cli(['broken-links'])).out).toBe('a.md:8: [[無い]]\n')
     expect((await cli(['backlinks', 'b.md'])).out).toMatch(/^a\.md:8: /)
     expect((await cli(['embed', 'b#節'])).out).toBe('ほんぶん\n')
+  })
+})
+
+describe('sync', () => {
+  const git = (...args: string[]): string => execFileSync('git', args, { cwd: root, encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+
+  it('できないときは理由を出して 1 で終わる。トークンは引数では受けない', async () => {
+    expect(await cli(['sync'])).toMatchObject({ code: 1, err: expect.stringContaining('git init') as unknown })
+    expect(JSON.parse((await cli(['sync', '--json'])).err)).toMatchObject({ error: 'no_repo' })
+    expect((await cli(['sync', 'config', '--token', 'secret'])).code).toBe(2)
+    expect((await cli(['sync', 'config', '--token', '-'], '\n')).code).toBe(2)
+    expect(await cli(['sync', 'config', '--token', '-'], 'secret\n')).toMatchObject({ code: 0, out: expect.stringContaining('トークン: あり') as unknown })
+  })
+
+  it('同期先を決めて送る', async () => {
+    const remote = await mkdtemp(join(tmpdir(), 'loamium-cli-remote-'))
+    try {
+      git('init', '-q', '-b', 'main')
+      git('init', '-q', '--bare', '-b', 'main', remote)
+      expect((await cli(['sync', 'config', '--remote', remote])).out).toContain(`同期先: ${remote} (main)`)
+      expect(await cli(['sync'])).toMatchObject({ code: 0, out: '送りました\n' })
+      expect(await cli(['sync'])).toMatchObject({ code: 0, out: '変わったものはありません\n' })
+      expect(git('-C', remote, 'show', 'main:b.md')).toContain('ほんぶん')
+    } finally {
+      await rm(remote, { recursive: true, force: true })
+    }
   })
 })

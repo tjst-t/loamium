@@ -851,6 +851,22 @@ button.property-chip-label:hover { text-decoration: underline; }
 .notice > span { min-width: 0; display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 3; overflow-wrap: anywhere; }
 .notice .btn { flex: none; }
 .notice small { flex: none; font-size: 11.5px; font-variant-numeric: tabular-nums; color: var(--ink-2); }
+.sync-button { position: relative; }
+.sync-button:is(.is-waiting, .is-trouble)::before {
+  content: ''; position: absolute; top: 3px; right: 3px; width: 7px; height: 7px;
+  border-radius: 50%; background: var(--accent);
+}
+.sync-button.is-trouble::before { background: var(--flag); }
+.sync-button.is-busy svg { animation: sync-pulse 1s ease-in-out infinite alternate; }
+@keyframes sync-pulse { to { opacity: .3; } }
+@media (prefers-reduced-motion: reduce) { .sync-button.is-busy svg { animation: none; } }
+.sync-facts { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 13px; }
+.sync-facts dt { color: var(--ink-2); }
+.sync-facts dd { margin: 0; overflow-wrap: anywhere; }
+.sync-files { margin: 6px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
+.sync-files button { text-align: left; text-decoration: underline; color: inherit; }
+.dialog-warn details { margin-top: 8px; }
+.dialog-warn pre { margin: 6px 0 0; max-height: 160px; overflow: auto; font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 @keyframes fade { from { opacity: 0 } }
 
@@ -1164,6 +1180,7 @@ body.is-drawer-open { overflow: hidden; }
   .search-results { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 
   /* 触れるものは 44px */
+  .sync-button:is(.is-waiting, .is-trouble)::before { top: 11px; right: 11px; }
   .icon-button, .drawer-head .icon-button { width: var(--tap); height: var(--tap); }
   .sidebar-view-actions { gap: 0; }
   .sidebar-views { padding-inline: 10px 6px; }
@@ -1174,7 +1191,7 @@ body.is-drawer-open { overflow: hidden; }
   .tree-row:hover .tree-count { visibility: visible; }
   .journal-date { min-height: var(--tap); font-size: 15px; }
   .calendar-day { min-height: 40px; font-size: 14px; }
-  .btn, .sidebar-footer-button, .menu-item, .task-menu-item, .save-conflict button, .unsaved-notice button,
+  .btn, .sidebar-footer-button, .menu-item, .task-menu-item, .save-conflict button, .unsaved-notice button, .sync-files button,
   .search-result, .search-line, .outgoing-link, .toc-link, .info-section-header,
   .palette-footer button, .property-start, .property-toggle, .property-more,
   .panel-tabs .panel-title, .agent-bar-title, .agent-bar-grants, .agent-presets button, .agent-grants label, .agent-reasoning summary,

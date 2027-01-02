@@ -7,6 +7,7 @@ import { filesApi, type VaultFile } from '@loamium/features/files/contract'
 import { linksApi, type Backlink, type OutgoingLink } from '@loamium/features/links/contract'
 import { propertiesApi, type NoteProperties, type PropertyKeyCount } from '@loamium/features/properties/contract'
 import { smartFoldersApi, type SmartFolder, type SmartFolderResult } from '@loamium/features/smart-folders/contract'
+import { syncApi, type SyncConfigRequest, type SyncResult, type SyncStatus } from '@loamium/features/sync/contract'
 import { tagsApi, type TagCount } from '@loamium/features/tags/contract'
 import { tasksApi, type TaskItem, type TaskVocab } from '@loamium/features/tasks/contract'
 
@@ -209,6 +210,11 @@ export const api = {
   files: async () => (await call<{ files: VaultFile[] }>(filesApi.list())).files,
   readFile: async (path: string) => new Uint8Array(await (await request(filesApi.raw(normalizeVaultPath(path)))).arrayBuffer()),
   upload: (path: string, body: Uint8Array<ArrayBuffer>) => call<{ path: string; size: number }>(filesApi.upload(normalizeVaultPath(path)), { method: 'POST', body }),
+
+  // 同期
+  syncStatus: () => call<SyncStatus>(syncApi.status()),
+  syncNow: () => call<SyncResult>(syncApi.now(), { method: 'POST' }),
+  setSync: (change: SyncConfigRequest) => call<SyncStatus>(syncApi.config(), json('PUT', change)),
 
   // エージェント
   agentConfig: () => call<AgentConfigDto>('/api/agent/config'),

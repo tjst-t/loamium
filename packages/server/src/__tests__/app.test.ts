@@ -235,7 +235,7 @@ describe('REST: agent', () => {
         'list_smart_folders', 'list_tags', 'list_tasks', 'list_tree',
         'note_append', 'note_convert_list', 'note_create', 'note_delete', 'note_move', 'note_patch', 'notes_by_tag', 'read_embed', 'read_file',
         'read_note', 'remove_property', 'run_query', 'run_smart_folder', 'save_command', 'save_smart_folder', 'save_template',
-        'search', 'set_bookmark', 'set_property', 'set_task', 'task_vocab', 'template_instantiate', 'template_options',
+        'search', 'set_bookmark', 'set_property', 'set_task', 'sync_now', 'sync_status', 'task_vocab', 'template_instantiate', 'template_options',
         'templates_list', 'write_file', 'write_note',
       ],
     )
@@ -248,7 +248,7 @@ describe('REST: agent', () => {
         'command_options', 'commands_list', 'find_broken_links', 'get_properties', 'help', 'journal_read', 'list_backlinks',
         'list_bookmarks', 'list_files', 'list_links', 'list_notes', 'list_property_keys',
         'list_smart_folders', 'list_tags', 'list_tasks', 'list_tree', 'notes_by_tag', 'read_embed',
-        'read_file', 'read_note', 'run_query', 'run_smart_folder', 'search', 'task_vocab',
+        'read_file', 'read_note', 'run_query', 'run_smart_folder', 'search', 'sync_status', 'task_vocab',
         'template_options', 'templates_list',
       ])
   })
@@ -257,7 +257,7 @@ describe('REST: agent', () => {
     const body = (await (await call('/api/agent/help')).json()) as { topics: string[] }
     expect(body.topics.sort()).toEqual([
       'bookmarks', 'commands', 'dataview', 'embed', 'files', 'fmt', 'help', 'journal', 'links', 'notes',
-      'permissions', 'properties', 'search', 'smart-folders', 'tags', 'tasks', 'templates',
+      'permissions', 'properties', 'search', 'smart-folders', 'sync', 'tags', 'tasks', 'templates',
     ])
   })
 

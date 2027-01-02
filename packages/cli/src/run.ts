@@ -5,14 +5,15 @@ import { agentCommands } from './commands/agent'
 import { automationCommands } from './commands/automation'
 import { findCommands } from './commands/find'
 import { noteCommands } from './commands/notes'
+import { syncCommands } from './commands/sync'
 
 /** 全部のコマンド。使い方の表示も、ここから作る */
 export const COMMANDS: Readonly<Record<string, Command>> = {
-  ...noteCommands, ...findCommands, ...automationCommands, ...agentCommands,
+  ...noteCommands, ...findCommands, ...automationCommands, ...syncCommands, ...agentCommands,
 }
 
 const GROUPS: readonly (readonly [string, Record<string, Command>])[] = [
-  ['ノート', noteCommands], ['調べる・直す', findCommands], ['テンプレート・スマートコマンド・サーバー', automationCommands], ['エージェント', agentCommands],
+  ['ノート', noteCommands], ['調べる・直す', findCommands], ['テンプレート・スマートコマンド・サーバー', automationCommands], ['同期', syncCommands], ['エージェント', agentCommands],
 ]
 
 const linesOf = (command: Command): string =>

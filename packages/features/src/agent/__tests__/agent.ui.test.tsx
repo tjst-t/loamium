@@ -82,7 +82,7 @@ describe('見せない場所', () => {
     const second = createRoot(overlay)
     await act(async () => { second.render(<ShellProvider value={shell}>{feature.overlay?.()}</ShellProvider>) })
     expect(host.querySelector('.agent-context')?.textContent).toBe('メモ')
-    await press('権限 (1 / 12)')
+    await press('権限 (1 / 13)')
     await act(async () => { [...host.querySelectorAll('button')].find((item) => item.textContent === '見せない場所')?.click() })
     const box = document.querySelector<HTMLTextAreaElement>('.dialog textarea')
     await act(async () => {

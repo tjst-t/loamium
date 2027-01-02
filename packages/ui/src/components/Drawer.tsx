@@ -7,6 +7,8 @@ export interface DrawerProps {
   /** 出てくる向き。左 = ナビゲーション、右 = いま開いているものの情報 */
   side: 'left' | 'right'
   title: string
+  /** 閉じるボタンの手前に並べるボタン */
+  actions?: ReactNode
   children: ReactNode
 }
 
@@ -19,7 +21,7 @@ export interface DrawerProps {
  * - 開いたらフォーカスを中へ移し、閉じたら元へ戻す
  * - `aria-modal` + `role="dialog"`。閉じるボタンは 44px
  */
-export function Drawer({ open, onClose, side, title, children }: DrawerProps): JSX.Element | null {
+export function Drawer({ open, onClose, side, title, actions, children }: DrawerProps): JSX.Element | null {
   const panel = useRef<HTMLDivElement>(null)
   const restoreTo = useRef<HTMLElement | null>(null)
 
@@ -57,6 +59,7 @@ export function Drawer({ open, onClose, side, title, children }: DrawerProps): J
       >
         <div className="drawer-head">
           <span className="drawer-title">{title}</span>
+          {actions}
           <button type="button" className="icon-button" onClick={onClose} aria-label="閉じる">
             <X size={18} />
           </button>

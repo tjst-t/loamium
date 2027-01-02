@@ -52,6 +52,12 @@ pi SDK(`@earendil-works/pi-coding-agent`)をサーバー内蔵し、エージェ
 - **Location**: `packages/shared`
 - **Key interfaces**: `normalizeVaultPath()`, `parseNote()`(frontmatter 抽出), `extractTags()` / `extractLinks()`(コードフェンス除外・NFC), `resolveLinkTarget()`(#heading・拡張子省略・NFC/NFD・フォルダ横断解決), `rewriteLinks()`(リネーム追従の [[リンク]] ターゲット書き換え — heading/alias/embed 保存・フェンス/インラインコード/frontmatter 不変。S6fbf45), `preferredLinkTarget()`(最短一意リンク表記 — rename 書き換え先とオートコンプリート挿入の共通ロジック。S6fbf45), `resolveFileLinkTarget()` / `preferredFileLinkTarget()`(添付 = 非 .md 版のリンク解決・最短表記。.md 非補完・拡張子込み — Sf53ad6), `normalizeVaultFilePath()`(.md 非補完の任意ファイル版。隠しセグメントは `HiddenVaultPathError` — S9e5ca4), `extractSection()`(![[note#見出し]] の見出しセクション抽出。フェンス内 # 除外・NFC・大小不区別 — S9e5ca4), `journalPath(date)`, `extractTasks()`(- [ ]/- [x] のタスク抽出 — 行番号・indent、フェンス/frontmatter 除外 — Sb1593c), `parseQuery()` / `executeQuery()`(dataview 風 DQL のパーサー + 純関数評価器。構文エラーは位置情報付き `DqlParseError` — Sb1593c), `parsePropertiesModel()` / `serializeFrontmatterBlock()` / `parsePropInput()`(frontmatter プロパティモデル — スカラー/フラット配列のみ WYSIWYG 編集可、ネスト・アンカー等は complex として原文 verbatim 保持、未編集エントリはバイト不変、直列化は parseNote と同じ yaml パッケージで round-trip 保証 — S9df823), API schema 群
 
+### Vault 同期 (`packages/features/src/sync/`) (手動は実装済 — #37、自動は #75)
+
+- **Responsibility**: システムの git に任せて、vault を `origin` とそろえる(ADR-0032)。記録 → fetch → 合流 → push
+- **安全の約束**: vault 自身がリポジトリのときだけ動く(親には触らない)/ 合流は一時フォルダの worktree で作り、できあがりだけを `reset --keep` で一度に反映する。ぶつかったら vault は変えない / その間の書き込みは `VaultService.exclusive` で待たせる / `.loamium/` は送らず、受け取らない / トークンは git に環境変数で渡し、引数と `.git/config` には書かない
+- 同期先の変更は REST と CLI だけ。エージェントには `sync_now` / `sync_status` だけを渡す
+
 ### CLI (`loamium`) (実装済 — S0c9a48)
 
 - **Responsibility**: REST API の薄いラッパー。エンドポイントと 1:1 のサブコマンド(一覧は `loamium --help`。表は `src/run.ts` の `COMMANDS`)。全コマンド `--json` で REST の応答をそのまま出力。成功 = exit 0、失敗 = exit 1(API/接続)・2(使い方)、`--json` なら stderr に 1 行 JSON `{"error","message"}`。エンドポイントを足して CLI を足し忘れると `packages/cli/src/__tests__/cli.test.ts` が落ちる

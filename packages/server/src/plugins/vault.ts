@@ -66,6 +66,11 @@ export class VaultService extends Service {
       : 'このサーバーは追記のみ (LOAMIUM_MODE=append-only) で動いているので、今あるものの変更・移動・削除はできません'))
   }
 
+  /** vault 全体を止めて動かす。終わるまで、ほかの書き込みは待つ。⚠️ 中で vault の書き込みを呼ばないこと (自分を待って固まる) */
+  exclusive<T>(task: () => Promise<T>): Promise<T> {
+    return this.lock.run([''], task)
+  }
+
   /** 断ったことを監査ログに残してから投げる */
   async refuse(op: string, path: string, error: unknown): Promise<never> {
     await this.audit(op, path, { denied: error instanceof Error ? error.message : String(error) })
@@ -454,8 +459,8 @@ export class VaultService extends Service {
     return { scanned: paths.length, changed }
   }
 
-  /** 書き込みと、断った書き込み (`denied`) を監査ログに残す */
-  private async audit(op: string, path: string, extra: Record<string, unknown> = {}): Promise<void> {
+  /** 書き込みと、断った書き込み (`denied`) を監査ログに残す。vault を通らずにファイルを変えた機能 (同期) も、ここに残す */
+  async audit(op: string, path: string, extra: Record<string, unknown> = {}): Promise<void> {
     const dir = join(this.config.root, '.loamium')
     const line = JSON.stringify({ ts: new Date().toISOString(), op, path, ...(isAgent() ? { by: 'agent' } : {}), ...extra }) + '\n'
     try {
