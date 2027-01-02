@@ -624,13 +624,13 @@
         "id": "47",
         "title": "デスクトップアプリとして配布",
         "description": "インストールして単体で起動できるデスクトップアプリを提供する (vault フォルダを選んで開く)。",
-        "details": "旧実装: Electron ビルド (Windows ローカルビルド対応・アイコン) と Tauri sidecar MVP (ADR-0027)。rebuild ではサーバーを bun --compile 単一実行ファイルにする前提と整合させる。 【2026-12-31 追記】.github/workflows/electron-build.yml は存在しない packages/app-electron を参照しており、v* タグを打つと失敗する見込み。直すか外す。ブラウザの枠が無いので、画面内に戻る / 進むのボタンが要る (main にはある)。 【2027-01-02 追記】動かない electron-build.yml は #48 で消した (元は git show main:.github/workflows/electron-build.yml)。サーバーは隣の ui/ を自分で配るので、デスクトップ版は loamium-server と ui/ を同梱し、そのポートを開くだけでよい。",
+        "details": "旧実装: Electron ビルド (Windows ローカルビルド対応・アイコン) と Tauri sidecar MVP (ADR-0027)。rebuild ではサーバーを bun --compile 単一実行ファイルにする前提と整合させる。 【2026-12-31 追記】.github/workflows/electron-build.yml は存在しない packages/app-electron を参照しており、v* タグを打つと失敗する見込み。直すか外す。ブラウザの枠が無いので、画面内に戻る / 進むのボタンが要る (main にはある)。 【2027-01-02 追記】動かない electron-build.yml は #48 で消した (元は git show main:.github/workflows/electron-build.yml)。サーバーは隣の ui/ を自分で配るので、デスクトップ版は loamium-server と ui/ を同梱し、そのポートを開くだけでよい。 【2027-01-02 完了】desktop/ に Electron の殻 (ADR-0027 の追記)。フォルダを選ぶ・替える、閉じる前の保存、サーバーの後始末、同梱と配布 (Windows の exe / zip、Linux の AppImage、.github/workflows/desktop.yml) まで。Windows と Linux の実機 (CI) で、詰めたアプリを起こして確かめている。戻る / 進むは rebuild の画面に既にあった。旧版のような枠なしの見た目は #92、macOS は #93 に分けた。",
         "testStrategy": "インストーラ/zip から起動→vault 選択→編集できる。",
         "priority": "low",
         "dependencies": [],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-02T10:10:00.000Z"
+        "updatedAt": "2027-01-02T11:05:00.000Z"
       },
       {
         "id": "48",
@@ -1210,6 +1210,34 @@
         "status": "deferred",
         "subtasks": [],
         "updatedAt": "2027-01-02T10:10:00.000Z"
+      },
+      {
+        "id": "92",
+        "title": "デスクトップ版の見た目を旧版に合わせる (枠なし)",
+        "description": "OS のタイトルバーとメニューバーをなくし、上の帯をつかんで動かせるようにする。#47 から分けた残り。",
+        "details": "旧版: git show main:packages/app-electron/src/main.ts と preload.ts。titleBarStyle hidden + titleBarOverlay、左上の名前を押すとアプリのメニュー。旧版は preload からクラス名あてに CSS を差し込んでいたが、画面側に「枠なしの窓の中」の印を持たせて styles.css に書くほうが壊れにくい。上の帯の色はアプリのテーマ (data-theme) に合わせる。今は desktop/src/main.ts が OS の枠とメニューバーを出している。",
+        "testStrategy": "make desktop-e2e。窓の最小化などのボタンと、右パネル・同期・メニューのボタンが、広い幅・狭い幅・右パネルを閉じたときに重ならない。",
+        "priority": "low",
+        "dependencies": [
+          "47"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T11:05:00.000Z"
+      },
+      {
+        "id": "93",
+        "title": "【提案】macOS のデスクトップ版を配る",
+        "description": "desktop.yml に macOS を足し、dmg を作って起動を確かめる。",
+        "details": "殻は macOS でも動く作りだが、詰める設定と CI が無い。署名と公証には Apple Developer Program (年額) が要る。無しで配ると、開くのに手間がかかる。Windows の署名も同じく費用が要るので、いまは無し。人の判断が要る: Mac で使うか、費用をかけるか。",
+        "testStrategy": "macOS の CI で make desktop-e2e が通る。",
+        "priority": "low",
+        "dependencies": [
+          "47"
+        ],
+        "status": "deferred",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T11:05:00.000Z"
       }
     ],
     "metadata": {
