@@ -1,9 +1,10 @@
 import { isBlankTask, parseTasks, setTaskChecked, setTaskField } from '@loamium/shared'
-import { VaultConflictError, VaultNotFoundError } from '@loamium/server/src/errors'
+import { InputError, VaultConflictError, VaultNotFoundError } from '@loamium/server/src/errors'
 import { defineFeature } from '@loamium/server/src/feature'
+import { SETTINGS_PATH, updateSettings } from '@loamium/server/src/settings-file'
 import type { Context } from 'cordis'
-import { parse as parseYaml } from 'yaml'
-import { VOCAB_PATH, type TaskItem, type TaskVocab, type VocabItem } from './contract'
+import { isMap, isNode, isSeq, parse as parseYaml, type Document, type YAMLMap } from 'yaml'
+import { vocabProblem, type TaskItem, type TaskVocab, type TaskVocabChange, type VocabItem } from './contract'
 
 /**
  * タスク (task #19 / ADR-0029)。
@@ -44,7 +45,7 @@ function toItems(raw: unknown, fallback: VocabItem[]): VocabItem[] {
 
 async function vocabOf(ctx: Context): Promise<TaskVocab> {
   try {
-    const raw: unknown = parseYaml(await ctx.vault.read(VOCAB_PATH))
+    const raw: unknown = parseYaml(await ctx.vault.read(SETTINGS_PATH))
     const tasks = (raw as { tasks?: Record<string, unknown> } | null)?.tasks
     if (tasks === undefined) return DEFAULT_VOCAB
     return {
@@ -55,6 +56,57 @@ async function vocabOf(ctx: Context): Promise<TaskVocab> {
     // 設定が無い / 壊れている vault でもタスクは使えるべき
     return DEFAULT_VOCAB
   }
+}
+
+const KINDS = ['status', 'priority'] as const
+
+/** 1 つの語彙を `items` の並びにする。残る選択肢は元の行を使い、コメントや知らない欄 (旧版の `color` など) を消さない */
+function writeItems(doc: Document, kind: (typeof KINDS)[number], items: readonly VocabItem[]): void {
+  const at = ['tasks', kind]
+  const list = doc.getIn(at)
+  if (!isSeq(list)) { doc.setIn(at, doc.createNode(items)); return }
+  const old = new Map<string, YAMLMap>()
+  for (const node of list.items) {
+    const key = isMap(node) ? node.get('key') : undefined
+    if (typeof key === 'string' && !old.has(key)) old.set(key, node as YAMLMap)
+  }
+  // 読めない行は、選択肢として出していないだけ。消さずに後ろへ残す
+  const unread = list.items.filter((node) => toItems([isNode(node) ? node.toJS(doc) : node], []).length === 0)
+  list.items = [...items.map((item) => {
+    const node = old.get(item.key)
+    if (node === undefined) return doc.createNode(item)
+    if ((node.get('label') ?? item.key) !== item.label) node.set('label', item.label)
+    if (item.done !== true) node.delete('done')
+    else if (node.get('done') !== true) node.set('done', true)
+    return node
+  }), ...unread]
+}
+
+async function saveVocab(ctx: Context, change: TaskVocabChange): Promise<TaskVocab> {
+  await updateSettings(ctx, 'task-vocab', '選択肢', (doc) => {
+    if (!isMap(doc.get('tasks'))) doc.set('tasks', doc.createNode({}))
+    for (const kind of KINDS) {
+      const items = change[kind]
+      if (items !== undefined) writeItems(doc, kind, items)
+    }
+  })
+  return vocabOf(ctx)
+}
+
+function vocabChangeOf(raw: unknown): TaskVocabChange {
+  const body = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
+  const change: TaskVocabChange = {}
+  for (const kind of KINDS) {
+    const list = body[kind]
+    if (list === undefined) continue
+    const items = toItems(list, [])
+    if (!Array.isArray(list) || items.length !== list.length) throw new InputError('invalid_vocab', `${kind} は { key, label } の並びで渡してください`, [kind])
+    const problem = vocabProblem(items)
+    if (problem !== null) throw new InputError('invalid_vocab', problem, [kind])
+    change[kind] = items
+  }
+  if (Object.keys(change).length === 0) throw new InputError('vocab_required', 'status か priority を渡してください', [...KINDS])
+  return change
 }
 
 async function listTasks(ctx: Context, only?: string): Promise<TaskItem[]> {
@@ -110,7 +162,9 @@ async function patchTask(ctx: Context, patch: Patch): Promise<{ path: string; li
     if (patch.checked !== undefined) {
       next = setTaskChecked(next, patch.line, patch.checked)
       // status を持っているタスクだけ追従させる (持たないものに勝手に足さない)
-      if (task.fields['status'] !== undefined) {
+      // もう合っている状態は変えない (「完了」とみなす状態は 2 つ以上あってよい)
+      const fits = vocab.status.some((s) => s.key === task.fields['status'] && (s.done === true) === patch.checked)
+      if (task.fields['status'] !== undefined && !fits) {
         const wanted = patch.checked
           ? vocab.status.find((s) => s.done === true)
           : vocab.status.find((s) => s.done !== true)
@@ -129,6 +183,7 @@ export const tasksFeature = defineFeature({
 
   routes: (app, ctx) => {
     app.get('/api/tasks/vocab', async (c) => c.json(await vocabOf(ctx)))
+    app.put('/api/tasks/vocab', async (c) => c.json(await saveVocab(ctx, vocabChangeOf(await c.req.json()))))
 
     app.get('/api/tasks', async (c) => c.json({ tasks: await listTasks(ctx, c.req.query('path')) }))
 
@@ -229,6 +284,7 @@ tasks:
 
 \`done: true\` の status を付けるとチェックも入り、チェックを外すと status も未完了側に戻ります。
 **status を持たないタスクには何も足しません。**
+語彙を変えられるのは人だけです (設定の画面・CLI)。
 
 ## ツール
 

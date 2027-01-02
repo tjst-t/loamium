@@ -4,11 +4,12 @@ import {
 } from '@loamium/shared'
 import { defineFeature } from '@loamium/server/src/feature'
 import { InputError, VaultConflictError, VaultNotFoundError } from '@loamium/server/src/errors'
+import { SETTINGS_PATH, updateSettings } from '@loamium/server/src/settings-file'
 import type { Context } from 'cordis'
 import { readFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { isMap, parse as parseYaml, parseDocument, type Document } from 'yaml'
-import { DEFS_PATH, OLD_DEFS_PATH, type PropertyKeyCount, type PropertyTypeChange } from './contract'
+import { isMap, parse as parseYaml } from 'yaml'
+import { OLD_DEFS_PATH, type PropertyKeyCount, type PropertyTypeChange } from './contract'
 
 /**
  * frontmatter のプロパティ (task #17)。
@@ -46,7 +47,7 @@ async function oldDefs(ctx: Context): Promise<Record<string, PropertyDef>> {
 /** キーごとの種類と選択肢。設定が無い・壊れている vault でも、値の形から当てて使える */
 async function defsOf(ctx: Context): Promise<Record<string, PropertyDef>> {
   try {
-    const settings = parseYaml(await ctx.vault.read(DEFS_PATH)) as { properties?: unknown } | null
+    const settings = parseYaml(await ctx.vault.read(SETTINGS_PATH)) as { properties?: unknown } | null
     if (settings?.properties !== undefined) return parsePropertyDefs(settings.properties)
   } catch {
     // 下で旧版の定義を見る
@@ -60,20 +61,11 @@ const toYaml = ({ type, options }: PropertyDef): unknown => (options === undefin
 
 /**
  * 1 キーの定義だけを書き換える。ほかの設定 (タスクの語彙など)・コメント・読めない定義は残す。
- * 初めて書くときに旧版の定義も一緒に移す (以後は `DEFS_PATH` だけを見る)。
+ * 初めて書くときに旧版の定義も一緒に移す (以後は `SETTINGS_PATH` だけを見る)。
  */
 async function saveDef(ctx: Context, { key, type, options }: PropertyTypeChange): Promise<Record<string, PropertyDef>> {
-  // 設定ファイルがまだ無くても「足す」ではない。追記だけのサーバーでは、見え方を変えさせない
-  await ctx.vault.assertMode('property-types', DEFS_PATH, 'change')
   const old = await oldDefs(ctx)
-  const { content } = await ctx.vault.update(DEFS_PATH, (text) => {
-    const parsed = parseDocument(text)
-    // ⚠️ 壊れた設定を新しいもので置き換えない。タスクの語彙まで消える
-    if (parsed.errors.length > 0 || (parsed.contents !== null && !isMap(parsed.contents))) {
-      throw new VaultConflictError(`${DEFS_PATH} を読めないので、種類を保存できません。ファイルを直してください`)
-    }
-    const doc = parsed as Document
-    if (doc.contents === null) doc.contents = doc.createNode({})
+  const content = await updateSettings(ctx, 'property-types', '種類', (doc) => {
     if (!isMap(doc.get('properties'))) {
       doc.set('properties', doc.createNode(Object.fromEntries(Object.entries(old).map(([name, def]) => [name, toYaml(def)]))))
     }
@@ -83,8 +75,7 @@ async function saveDef(ctx: Context, { key, type, options }: PropertyTypeChange)
       const kept = options ?? (Object.hasOwn(current, key) ? current[key]?.options : undefined) ?? []
       doc.setIn(['properties', key], doc.createNode(toYaml(kept.length === 0 ? { type } : { type, options: kept })))
     }
-    return doc.toString({ lineWidth: 0 })
-  }, { initial: '' })
+  })
   return parsePropertyDefs((parseYaml(content) as { properties?: unknown } | null)?.properties)
 }
 

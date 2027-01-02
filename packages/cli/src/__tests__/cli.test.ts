@@ -64,7 +64,7 @@ describe('REST と 1:1', () => {
       ['journal', '2026-01-01'], ['journal-append', 'x', '--date', '2026-01-01'], ['fmt', '--dry-run'],
       ['search', 'A'], ['query', 'LIST'], ['backlinks', 'b.md'], ['links', 'a.md'], ['broken-links'], ['tags'], ['tag', '仕事'], ['embed', 'b'],
       ['props'], ['props', 'a.md'], ['prop', 'set', 'a.md', 'k', 'v'], ['prop', 'types'], ['prop', 'type', 'k', 'select'], ['bookmarks'], ['bookmark', 'a.md'],
-      ['tasks'], ['task', 'vocab'], ['task', 'done', 'b.md', '0'],
+      ['tasks'], ['task', 'vocab'], ['task', 'vocab', 'status', 'todo'], ['task', 'done', 'b.md', '0'],
       ['smart-folders'], ['smart-folder', 'run', 'work'], ['smart-folder', 'save', 'x', 'LIST'], ['smart-folder', 'order', 'x'], ['smart-folder', 'rm', 'x'],
       ['templates'], ['template-options', 'memo', 'x'], ['new', '--template', 'memo'],
       ['commands'], ['command', 'run', 'x'], ['command', 'options', 'x', 'y'],
@@ -344,5 +344,19 @@ describe('sync', () => {
     } finally {
       await rm(remote, { recursive: true, force: true })
     }
+  })
+})
+
+describe('task vocab', () => {
+  it('渡した並びに置き換える。書かなかった名前と完了は引き継ぐ', async () => {
+    const { out, code } = await cli(['task', 'vocab', 'status', 'todo', 'review=レビュー待ち', 'done'])
+    expect([code, out.split('\n').slice(0, 4)]).toEqual([0, ['status\ttodo\t未着手', 'status\treview\tレビュー待ち', 'status\tdone\t完了\t完了', 'priority\tlow\t低']])
+    expect((await cli(['task', 'vocab', 'status', 'todo', 'fin=おわり', '--done', 'fin'])).out).toContain('status\tfin\tおわり\t完了\n')
+  })
+
+  it('知らない種類や、選択肢に無い --done は書かずに断る', async () => {
+    expect((await cli(['task', 'vocab', 'due', 'x'])).code).toBe(2)
+    expect((await cli(['task', 'vocab', 'status', 'todo', '--done', 'fin'])).code).toBe(2)
+    await expect(note('system/settings.yaml')).rejects.toThrow()
   })
 })

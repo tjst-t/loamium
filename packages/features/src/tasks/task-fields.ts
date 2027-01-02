@@ -20,11 +20,20 @@ import { tasksApi, type TaskVocab, type VocabItem } from './contract'
 
 let vocab: TaskVocab = { status: [], priority: [] }
 let vocabLoaded = false
+/** 語彙が変わるたびに増える。同じ値でも、ピルの言葉を描き直すため */
+let vocabVersion = 0
 let vocabLoading: Promise<void> | null = null
+
+/** 画面で使う語彙を替える (設定で保存した直後もここを通る) */
+export function replaceVocab(next: TaskVocab): void {
+  if (JSON.stringify(next) !== JSON.stringify(vocab)) vocabVersion += 1
+  vocab = next
+  vocabLoaded = true
+}
 
 async function loadVocab(): Promise<void> {
   try {
-    vocab = await apiJson<TaskVocab>(tasksApi.vocab())
+    replaceVocab(await apiJson<TaskVocab>(tasksApi.vocab()))
   } catch {
     // 取れなくても素のテキストとして編集はできる
   }
@@ -130,7 +139,7 @@ function setValue(view: EditorView, found: Found, value: string | null): void {
     ?? fieldsOf(view.state).find((f) => f.key === found.key && f.value === found.value)
   if (current === undefined) return
   const text = value === null ? '' : `[${found.key}:: ${value}]`
-  const tr = view.state.tr.insertText(text, current.from, current.to)
+  const tr = view.state.tr.insertText(text, current.from, current.to).setMeta(fieldsKey, CHOSEN)
   if (found.key === 'status' && value !== null) {
     const item = vocab.status.find((s) => s.key === value)
     const list = listItemAt(view.state, current.from)
@@ -305,6 +314,8 @@ function pillFor(view: EditorView, found: Found): HTMLElement {
 }
 
 const fieldsKey = new PluginKey<number | null>('loamium-task-fields')
+/** もう値を選んだ書き換え。差し込みと同じ形なので、印が無いとメニューがまた開く */
+const CHOSEN = 'chosen'
 
 /** 差し込まれたテキストが丸ごと 1 つのインラインフィールドか */
 const INSERTED_FIELD = /^\[[A-Za-z_][\w-]*::[^\]]*\]$/
@@ -320,6 +331,7 @@ const fieldsPlugin = new Plugin<number | null>({
   state: {
     init: () => null,
     apply(tr, value) {
+      if (tr.getMeta(fieldsKey) === CHOSEN) return null
       let inserted: number | null = null
       for (const step of tr.steps) {
         // ⚠️ **テキストだけの差し込みに限る。** ノードを含む slice に textBetween(0, size) を
@@ -390,11 +402,13 @@ const fieldsPlugin = new Plugin<number | null>({
       const field = fieldsOf(newState).find((f) =>
         f.key === 'status' && f.from >= pos && f.to <= pos + node.nodeSize)
       if (field === undefined) return true
+      // もう合っているなら触らない。「完了」の状態が 2 つ以上あると、選んだものが先頭のものに化ける
+      if (vocab.status.some((s) => s.key === field.value && (s.done === true) === checked)) return true
       const wanted = checked
         ? vocab.status.find((s) => s.done === true)
         : vocab.status.find((s) => s.done !== true)
       if (wanted === undefined || wanted.key === field.value) return true
-      tr = (tr ?? newState.tr).insertText(`[status:: ${wanted.key}]`, field.from, field.to)
+      tr = (tr ?? newState.tr).insertText(`[status:: ${wanted.key}]`, field.from, field.to).setMeta(fieldsKey, CHOSEN)
       return false
     })
     return tr
@@ -437,7 +451,7 @@ const fieldsPlugin = new Plugin<number | null>({
           // ⚠️ side: -1 で「ピルの後ろにカーソルが来る」ようにする。1 だと範囲の末尾に
           //    置いたカーソルがピルの**左**に描かれ、→ を押しても動いていないように見える
           side: -1,
-          key: `task-${String(found.from)}-${found.key}-${found.value}-${vocabLoaded ? 'ready' : 'loading'}`,
+          key: `task-${String(found.from)}-${found.key}-${found.value}-${vocabLoaded ? String(vocabVersion) : 'loading'}`,
           ignoreSelection: true,
         }))
       }

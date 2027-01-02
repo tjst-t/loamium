@@ -55,6 +55,7 @@ const CHANGES: [string, string, unknown?][] = [
   ['POST', '/api/patch', { path: 'b.md', old: 'b', new: 'c' }],
   ['PUT', '/api/properties', { path: 'a.md', key: 'k', type: 'text', value: '2' }],
   ['PUT', '/api/property-types', { key: 'k', type: 'select' }],
+  ['PUT', '/api/tasks/vocab', { status: [{ key: 'now', label: 'いま' }] }],
   ['PUT', '/api/bookmarks', { path: 'a.md', bookmark: true }],
   ['PATCH', '/api/tasks', { path: 'a.md', line: 6, checked: true }],
   ['DELETE', '/api/files/図.png'],

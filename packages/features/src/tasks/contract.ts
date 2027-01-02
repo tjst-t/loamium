@@ -24,11 +24,22 @@ export interface TaskItem {
   raw: string
 }
 
-/** 語彙を置く場所 (ADR-0029: 設定は vault の system/ に置く) */
-export const VOCAB_PATH = 'system/settings.yaml'
+/** 語彙を変える (PUT)。渡したほうだけを、渡した並びに置き換える */
+export type TaskVocabChange = Partial<TaskVocab>
+
+/** 語彙として保存できないわけ。できるなら null。画面とサーバーで同じものを使う */
+export function vocabProblem(items: readonly VocabItem[]): string | null {
+  if (items.length === 0) return '選択肢を 1 つは残してください'
+  const keys = items.map((item) => item.key)
+  // ファイルには `[status:: 値]` と書く。記法と混ざる文字は、書いたあとに読めなくなる
+  const broken = keys.find((key) => key.trim() !== key || key === '' || /[[\]`*<>|\\\r\n]/.test(key))
+  if (broken !== undefined) return `ファイルに書く値に使えない文字があります: ${broken} ([ ] * < > | \\ \` は使えません)`
+  const twice = keys.find((key, i) => keys.indexOf(key) !== i)
+  return twice === undefined ? null : `ファイルに書く値が同じものが 2 つあります: ${twice}`
+}
 
 export const tasksApi = {
-  /** 語彙 (status / priority の取りうる値) */
+  /** 語彙 (status / priority の取りうる値)。PUT で変える */
   vocab: (): string => '/api/tasks/vocab',
   /** タスクの一覧。path を渡すとそのノートだけ */
   list: (path?: string): string =>

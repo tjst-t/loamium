@@ -6,6 +6,7 @@ import {
 } from 'lucide-react'
 import { CAPABILITIES, grantsInMode, PRESETS, privacyMatcher, sortGrants, type Capability } from '@loamium/shared'
 import { ConfirmDialog, Dialog } from '@loamium/ui/src/components/Dialog'
+import { SaveActions, useSave } from '@loamium/ui/src/components/SaveForm'
 import { Markdown } from '@loamium/ui/src/components/Markdown'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { chat, type ChatState } from './chat'
@@ -52,45 +53,6 @@ function Overlay(): JSX.Element | null {
 
 const CONNECTION_SUB = '話した内容と、エージェントが読んだノートの中身が、この接続先に送られます。'
 const PRIVACY_SUB = 'どの権限を付けても、読むことも変えることもできません。一覧や検索にも出ません。'
-
-interface Save {
-  busy: boolean
-  error: string | null
-  /** 保存したまま、まだ変えていない */
-  done: boolean
-  run: (save: () => Promise<void>) => void
-  touch: () => void
-}
-
-/** フォームの保存。ダイアログなら終わったら閉じ、設定の画面なら「保存しました」を出す */
-function useSave(onClose?: () => void): Save {
-  const [state, setState] = useState<Pick<Save, 'busy' | 'error' | 'done'>>({ busy: false, error: null, done: false })
-  return {
-    ...state,
-    touch: () => { if (state.done) setState({ ...state, done: false }) },
-    run: (save) => {
-      if (state.busy) return
-      setState({ busy: true, error: null, done: false })
-      save().then(() => {
-        setState({ busy: false, error: null, done: true })
-        onClose?.()
-      }, (cause: unknown) => { setState({ busy: false, error: cause instanceof Error ? cause.message : String(cause), done: false }) })
-    },
-  }
-}
-
-function SaveActions({ save, disabled = false, onClose }: { save: Save; disabled?: boolean; onClose?: (() => void) | undefined }): JSX.Element {
-  return (
-    <>
-      {save.error !== null && <p className="dialog-error" role="alert">{save.error}</p>}
-      <div className="dialog-actions">
-        {onClose !== undefined && <button type="button" className="btn" onClick={onClose}>キャンセル</button>}
-        {onClose === undefined && <span className="settings-saved" role="status">{save.done && '保存しました'}</span>}
-        <button type="submit" className="btn is-primary" disabled={save.busy || disabled}>保存</button>
-      </div>
-    </>
-  )
-}
 
 const APIS: { id: AgentApi; label: string; url: string }[] = [
   { id: 'openai', label: 'OpenAI 互換', url: 'https://api.openai.com/v1' },

@@ -3,9 +3,7 @@ import type { Property, PropertyDef } from '@loamium/shared'
 /** properties 機能の REST 契約。**両側が import する**ので React も Node も含めない */
 export type { PropertyKeyCount } from '@loamium/shared'
 
-/** 種類と選択肢の定義を置く場所 (`properties:` の下)。タスクの語彙と同じファイル */
-export const DEFS_PATH = 'system/settings.yaml'
-/** 旧版の置き場所。`DEFS_PATH` に `properties:` が無い間だけ読む */
+/** 旧版の置き場所。`system/settings.yaml` に `properties:` が無い間だけ読む */
 export const OLD_DEFS_PATH = '.loamium/property-types.json'
 
 export interface PropertyTypes {

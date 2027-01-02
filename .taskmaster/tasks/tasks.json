@@ -1106,15 +1106,15 @@
         "id": "84",
         "title": "設定の画面: タスクの語彙",
         "description": "状態と優先度の選択肢 (キー・表示名・完了扱い・並び) を、設定の画面で変えられるようにする。",
-        "details": "#40 から分けた。正本は system/settings.yaml の tasks:。いまは GET /api/tasks/vocab だけなので PUT と CLI を足す。properties/server.ts の saveDef と同じく、ほかの設定・コメントを残し、壊れたファイルは上書きせず 409、assertMode(…, change)。エージェントのツールにはしない。task-fields.ts の語彙は画面で 1 回しか読まないので、変えたら読み直す。旧版は main:packages/ui/src/components/TaskVocabPanel.tsx。",
+        "details": "#40 から分けた。正本は system/settings.yaml の tasks:。いまは GET /api/tasks/vocab だけなので PUT と CLI を足す。properties/server.ts の saveDef と同じく、ほかの設定・コメントを残し、壊れたファイルは上書きせず 409、assertMode(…, change)。エージェントのツールにはしない。task-fields.ts の語彙は画面で 1 回しか読まないので、変えたら読み直す。旧版は main:packages/ui/src/components/TaskVocabPanel.tsx。\n\n実装: PUT /api/tasks/vocab (渡した status / priority だけを置き換える)、CLI は `task vocab <status|priority> <値[=名前]...> --done`、画面は features/src/tasks/vocab-settings.tsx。設定ファイルの書き換えは packages/server/src/settings-file.ts の updateSettings に集め、プロパティの定義と共用。フォームの保存は ui/src/components/SaveForm.tsx。色は #88。あわせて直したもの: 「完了」の状態が 2 つ以上あると選んだものが先頭の完了に化ける、ピルで値を選ぶとメニューがもう一度開く。",
         "testStrategy": "画面で足した状態が system/settings.yaml に入り、読み直さなくても本文のピルで選べる。ほかの設定とコメントが残る。",
         "priority": "medium",
         "dependencies": [
           "40"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-02T07:10:00.000Z"
+        "updatedAt": "2027-01-02T07:40:00.000Z"
       },
       {
         "id": "85",
@@ -1157,6 +1157,20 @@
         "status": "pending",
         "subtasks": [],
         "updatedAt": "2027-01-02T07:10:00.000Z"
+      },
+      {
+        "id": "88",
+        "title": "【提案】タスクの状態・優先度の色を選べるようにする",
+        "description": "自分で足した状態や優先度のピルは全部同じ灰色になる。設定の画面で色を選べるようにする。",
+        "details": "#84 で見つけた。ADR-0029 の語彙には color があるが、いまの rebuild は既定のキー (progress・blocked・done など) にだけ CSS で色を付けている。旧版は #rrggbb を自由に選ぶ作り。プロパティの選択肢と同じ 6 色にそろえるのが案。system/settings.yaml に旧版の color があれば、保存しても消さずに残している。",
+        "testStrategy": "色を選んで保存すると、本文・埋め込み・クエリの結果のピルが同じ色になる。",
+        "priority": "low",
+        "dependencies": [
+          "84"
+        ],
+        "status": "deferred",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T07:40:00.000Z"
       }
     ],
     "metadata": {

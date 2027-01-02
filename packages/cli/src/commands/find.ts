@@ -1,5 +1,6 @@
 import { OPTION_COLORS, PROPERTY_TYPES as TYPES, type PropertyDef, type PropertyOption, type PropertyType, type QueryResult } from '@loamium/shared'
 import type { SmartFolder } from '@loamium/features/smart-folders/contract'
+import type { TaskVocab, VocabItem } from '@loamium/features/tasks/contract'
 import { api } from '../client'
 import { FailedError, need, textOf, UsageError, wholeNumber, type Command, type Io } from '../command'
 
@@ -19,6 +20,26 @@ const optionsOf = (text: string): PropertyOption[] => text.split(',').map((item)
 function printTypes(types: Readonly<Record<string, PropertyDef>>, io: Io): void {
   for (const [key, { type, options = [] }] of Object.entries(types)) {
     io.out(`${key}\t${type}\t${options.map(({ value, color }) => (color === undefined ? value : `${value}:${color}`)).join(',')}\n`)
+  }
+}
+
+/** `todo=未着手 done=完了` → 語彙。書かなかった名前と完了は、今のものを引き継ぐ */
+function vocabOf(words: readonly string[], now: readonly VocabItem[], done: string | undefined): VocabItem[] {
+  const finished = done?.split(',').map((key) => key.trim()).filter((key) => key !== '') ?? now.filter((item) => item.done === true).map(({ key }) => key)
+  const items = words.map((word): VocabItem => {
+    const at = word.indexOf('=')
+    const key = at < 0 ? word : word.slice(0, at)
+    const label = at < 0 ? now.find((item) => item.key === key)?.label ?? key : word.slice(at + 1)
+    return { key, label, ...(finished.includes(key) ? { done: true } : {}) }
+  })
+  const unknown = done === undefined ? undefined : finished.find((key) => !items.some((item) => item.key === key))
+  if (unknown !== undefined) throw new UsageError(`--done の値が選択肢にありません: ${unknown}`)
+  return items
+}
+
+function printVocab(vocab: TaskVocab, io: Io): void {
+  for (const kind of ['status', 'priority'] as const) {
+    for (const { key, label, done } of vocab[kind]) io.out(`${kind}\t${key}\t${label}${done === true ? '\t完了' : ''}\n`)
   }
 }
 
@@ -174,12 +195,17 @@ export const findCommands: Record<string, Command> = {
       ['task set <path> <行番号> <key> <値>', '状態・優先度・期限などを変える (例: priority high)'],
       ['task unset <path> <行番号> <key>', '状態・優先度・期限などを消す'],
       ['task vocab', '状態と優先度に使える値'],
+      ['task vocab <status|priority> <値[=名前]...>', '選択肢を、渡した並びに置き換える (--done 値,値 で完了とみなす状態。省くと今の名前と完了を引き継ぐ)'],
     ],
-    async run({ rest: [action, target, lineText, key, value] }, io) {
+    options: ['done'],
+    async run(args, io) {
+      const [action, target, lineText, key, value] = args.rest
       if (action === 'vocab') {
-        for (const [kind, items] of Object.entries(await api.taskVocab()) as [string, { key: string; label: string }[]][]) {
-          for (const item of items) io.out(`${kind}\t${item.key}\t${item.label}\n`)
-        }
+        const now = await api.taskVocab()
+        if (target === undefined) { printVocab(now, io); return }
+        if (target !== 'status' && target !== 'priority') throw new UsageError('変えるものは status か priority です')
+        need(lineText, '選択肢')
+        printVocab(await api.saveTaskVocab({ [target]: vocabOf(args.rest.slice(2), now[target], args.value('done')) }), io)
         return
       }
       if (action !== 'done' && action !== 'undone' && action !== 'set' && action !== 'unset') {

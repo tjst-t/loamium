@@ -263,6 +263,37 @@ test.describe('設定の画面', () => {
     await expect(page.locator('.settings-page')).toBeHidden()
   })
 
+  test.describe('タスクの選択肢', () => {
+    test.use({ notes: {
+      'いち.md': '- [ ] 仕事 [status:: todo]\n',
+      'system/settings.yaml': '# 手で書いた\nproperties:\n  genre:\n    type: select\n',
+    } })
+    test('足した状態を、読み直さずに本文のピルで選べる。ほかの設定は残る', async ({ page, vault, openNote }) => {
+      await openNote('いち.md')
+      await expect(page.locator('.task-field')).toHaveText('未着手')
+      await page.keyboard.press('Control+,')
+      await page.getByRole('navigation', { name: '設定の項目' }).getByRole('button', { name: 'タスク' }).click()
+      await page.getByLabel('状態 1 の名前').fill('これから')
+      await page.getByRole('button', { name: '状態を足す' }).click()
+      await page.keyboard.type('確認済み')
+      await page.getByLabel('状態 5 のファイルに書く値').fill('checked')
+      await page.getByLabel('確認済み を完了とみなす').check()
+      await page.getByRole('button', { name: '保存', exact: true }).click()
+      await expect(page.getByText('保存しました')).toBeVisible()
+      const settings = await vault.read('system/settings.yaml')
+      expect(settings).toContain('# 手で書いた\nproperties:\n  genre:\n    type: select\n')
+      expect(settings).toContain('- key: checked\n      label: 確認済み\n      done: true')
+      expect(settings).not.toContain('priority')
+
+      await page.getByRole('button', { name: '設定を閉じる' }).click()
+      await expect(page.locator('.task-field')).toHaveText('これから')
+      await page.locator('.task-field').click()
+      await page.getByRole('option', { name: '確認済み' }).click()
+      await expect.poll(() => vault.read('いち.md')).toBe('- [x] 仕事 [status:: checked]\n')
+      await expect(page.locator('.task-menu')).toHaveCount(0)
+    })
+  })
+
   test.describe('スマホ', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
     test('一覧から項目に入って、一覧へ戻れる', async ({ page, openNote }) => {
@@ -296,6 +327,14 @@ test.describe('タブレット', () => {
     expect(date).toBeLessThanOrEqual(0)
     await page.getByRole('button', { name: 'いち の操作' }).tap()
     await expect(page.getByRole('menuitem', { name: /移動/ })).toBeVisible()
+  })
+
+  test('タスクの選択肢の行が、狭い欄でも端で切れない', async ({ page, openNote }) => {
+    await openNote('いち.md')
+    await page.getByRole('button', { name: '設定', exact: true }).tap()
+    await page.getByRole('button', { name: 'タスク', exact: true }).tap()
+    await expect(page.getByRole('button', { name: '未着手 を消す' })).toBeInViewport({ ratio: 1 })
+    expect(await page.locator('.settings-page').evaluate((el) => el.scrollWidth - el.clientWidth)).toBeLessThanOrEqual(0)
   })
 })
 

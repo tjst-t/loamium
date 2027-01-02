@@ -9,7 +9,7 @@ import { propertiesApi, type NoteProperties, type PropertyKeyCount, type Propert
 import { smartFoldersApi, type SmartFolder, type SmartFolderInput, type SmartFolderResult } from '@loamium/features/smart-folders/contract'
 import { syncApi, type SyncConfigRequest, type SyncConflict, type SyncLinkRequest, type SyncPick, type SyncResult, type SyncStatus } from '@loamium/features/sync/contract'
 import { tagsApi, type TagCount } from '@loamium/features/tags/contract'
-import { tasksApi, type TaskItem, type TaskVocab } from '@loamium/features/tasks/contract'
+import { tasksApi, type TaskItem, type TaskVocab, type TaskVocabChange } from '@loamium/features/tasks/contract'
 
 /** CLI は REST API を叩くだけの薄いラッパー。エンドポイントと 1:1 で対応させる。 */
 export class ApiError extends Error {
@@ -187,6 +187,7 @@ export const api = {
   setBookmark: (path: string, bookmark: boolean) => call(bookmarksApi.toggle(), json('PUT', { path, bookmark })),
   tasks: async (path?: string) => (await call<{ tasks: TaskItem[] }>(tasksApi.list(path))).tasks,
   taskVocab: () => call<TaskVocab>(tasksApi.vocab()),
+  saveTaskVocab: (change: TaskVocabChange) => call<TaskVocab>(tasksApi.vocab(), json('PUT', change)),
   patchTask: (path: string, line: number, raw: string | undefined, change: { checked: boolean } | { key: string; value: string | null }) =>
     call(tasksApi.patch(), json('PATCH', { path, line, raw, ...change })),
 
