@@ -67,6 +67,7 @@ describe('REST と 1:1', () => {
       ['smart-folders'], ['smart-folder', 'run', 'work'], ['smart-folder', 'save', 'x', 'LIST'], ['smart-folder', 'rm', 'x'],
       ['templates'], ['template-options', 'memo', 'x'], ['new', '--template', 'memo'],
       ['commands'], ['command', 'run', 'x'], ['command', 'options', 'x', 'y'],
+      ['command', 'save', 'x', 'steps: [{ kind: journal-append, content: a }]'], ['command', 'rm', 'x'],
       ['upload', join(root, 'a.md'), 'x.txt'], ['files'], ['file', 'assets/x.txt'],
       ['agent'], ['agent', 'config'], ['agent', 'config', '--model', 'm'], ['agent', 'hide', '日記'],
       ['agent', 'ask', 'x'], ['agent', 'show', 'x'], ['agent', 'allow', 'x', 'full'], ['agent', 'stop', 'x'], ['agent', 'rm', 'x'],

@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { streamSSE } from 'hono/streaming'
 import { VaultNotFoundError } from '@loamium/server/src/errors'
 import { defineFeature } from '@loamium/server/src/feature'
-import { appendToNote, patchNote, positionOf } from './edit'
+import { appendToNote, convertNoteLists, patchNote, positionOf } from './edit'
 
 /** 中身から決まる版。読んだあとに変わったかを確かめるのに使う */
 const revisionOf = (content: string): string => `"${createHash('sha256').update(content).digest('hex').slice(0, 32)}"`
@@ -191,6 +191,22 @@ export const notesFeature = defineFeature({
       }),
     },
     {
+      name: 'note_convert_list',
+      description: 'リストを箇条書きか番号付きに変える。入れ子もチェックボックスも保つ。section を渡すとその見出しの節だけ。変えたリストの数 (lists) を返す。',
+      capability: 'note_edit',
+      parameters: {
+        path: { type: 'string', description: 'vault 相対パス (.md)', required: true },
+        to: { type: 'string', description: 'bullet (箇条書き) か ordered (番号付き)', required: true },
+        section: { type: 'string', description: '見出しの文字。省略時はノート全体' },
+      },
+      run: async (ctx, args) => {
+        const to = args['to']
+        if (to !== 'bullet' && to !== 'ordered') throw new Error('to は bullet か ordered で指定してください')
+        const section = args['section']
+        return convertNoteLists(ctx, String(args['path']), to, typeof section === 'string' && section.trim() !== '' ? section : undefined)
+      },
+    },
+    {
       name: 'note_create',
       description: 'ノートを新規作成する。すでに存在する場合は失敗する (直すなら note_patch / note_append)。',
       capability: 'note_create',
@@ -241,6 +257,7 @@ vault 内のノートは標準 Markdown ファイルです。パスは vault ル
 - \`write_note\` — 既存のノートの全文を書き換える (無ければ失敗する)
 - \`note_append\` — 追記する (末尾・先頭・見出しの下)
 - \`note_patch\` — 1 か所だけ置き換える
+- \`note_convert_list\` — リストを箇条書き ⇄ 番号付きに変える (節だけも可)
 - \`note_create\` — 新規作成 (既存なら失敗する)
 - \`note_move\` — リネーム / 移動 (ノートでもフォルダでも同じ)
 - \`note_delete\` — 削除 (フォルダは中身ごと)

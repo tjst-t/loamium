@@ -229,14 +229,14 @@ describe('REST: agent', () => {
     const body = (await (await call('/api/agent/tools')).json()) as { tools: { name: string }[] }
     expect(body.tools.map((t) => t.name).sort()).toEqual(
       [
-        'command_options', 'command_run', 'commands_list', 'delete_file', 'delete_smart_folder', 'find_broken_links', 'fmt_vault', 'folder_create',
+        'command_options', 'command_run', 'commands_list', 'delete_command', 'delete_file', 'delete_smart_folder', 'delete_template', 'find_broken_links', 'fmt_vault', 'folder_create',
         'get_properties', 'help', 'journal_append', 'journal_read', 'list_backlinks',
         'list_bookmarks', 'list_files', 'list_links', 'list_notes', 'list_property_keys',
         'list_smart_folders', 'list_tags', 'list_tasks', 'list_tree',
-        'note_append', 'note_create', 'note_delete', 'note_move', 'note_patch', 'notes_by_tag', 'read_embed', 'read_file',
-        'read_note', 'remove_property', 'run_query', 'run_smart_folder', 'save_smart_folder',
+        'note_append', 'note_convert_list', 'note_create', 'note_delete', 'note_move', 'note_patch', 'notes_by_tag', 'read_embed', 'read_file',
+        'read_note', 'remove_property', 'run_query', 'run_smart_folder', 'save_command', 'save_smart_folder', 'save_template',
         'search', 'set_bookmark', 'set_property', 'set_task', 'task_vocab', 'template_instantiate', 'template_options',
-        'templates_list', 'write_note',
+        'templates_list', 'write_file', 'write_note',
       ],
     )
   })

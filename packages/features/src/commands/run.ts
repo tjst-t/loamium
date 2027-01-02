@@ -18,7 +18,7 @@ import type { CommandSummary, RunResponse, StepResult } from './contract'
  * ここは決まった手順を、ほかの機能と同じ入口で上から行うだけ。独自の書き込みは持たない。
  */
 
-async function filesOf(ctx: Context): Promise<{ id: string; path: string }[]> {
+export async function filesOf(ctx: Context): Promise<{ id: string; path: string }[]> {
   const found = new Map<string, string>()
   for (const { path } of await ctx.vault.listFiles()) {
     if (!path.startsWith(`${COMMAND_DIR}/`) || !/\.ya?ml$/i.test(path)) continue

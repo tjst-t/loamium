@@ -442,16 +442,16 @@
         "id": "34",
         "title": "エージェント操作ツール群 (ノート/ファイル/テンプレ/スマートフォルダ/コマンド/同期)",
         "description": "各機能をエージェントから操作できるツールとして提供し、help 知識ベースに使い方を載せる。",
-        "details": "旧実装の全ツール: note_create/note_edit/note_move/note_delete/note_property/note_convert_list/journal_append/search/query/backlinks/tags/file_write/file_move/file_delete/dataview_write/templates_list/template_write/template_instantiate/template_delete/smartfolders_list/smartfolder_notes/smartfolder_write/smartfolder_delete/commands_list/command_run/command_write/command_delete/task_set_fields/sync_now/sync_status/vault_seed/web_search/web_fetch/help。rebuild には list_notes/read_note/write_note/fmt_vault/help しかない。各機能タスクと同時に実装する規約 (1 機能 = 1 プラグイン)。 【2026-12-31 追記】部分編集のツール (note_edit 相当) は #55 で入れる。\n\n#30 の前提: エージェントは system/ に書けない (smart-folders だけ smartfolder_write で可)。テンプレート・コマンドの定義を書くツールを足すときは、権限を足して server/agent-scope.ts の SETTINGS に場所を登録する。コマンドの定義を書けると command_run と合わせて権限を広げられるので、必ず別の権限にする。\n\n【2027-01-02 棚卸し】ノート・ジャーナル・検索・クエリ・リンク・タグ・プロパティ・タスク・ブックマーク・スマートフォルダ・テンプレート実行・コマンド実行・添付の一覧/読み/削除のツールはもうある。残りは template_write / template_delete、command_write / command_delete (別の権限にする)、file_write (テキストの添付)、note_convert_list。file_move は #64、sync は #37、web は #32、vault_seed は #42 で入れる。dataview_write は note_append / note_patch で足りる。",
+        "details": "旧実装の全ツール: note_create/note_edit/note_move/note_delete/note_property/note_convert_list/journal_append/search/query/backlinks/tags/file_write/file_move/file_delete/dataview_write/templates_list/template_write/template_instantiate/template_delete/smartfolders_list/smartfolder_notes/smartfolder_write/smartfolder_delete/commands_list/command_run/command_write/command_delete/task_set_fields/sync_now/sync_status/vault_seed/web_search/web_fetch/help。rebuild には list_notes/read_note/write_note/fmt_vault/help しかない。各機能タスクと同時に実装する規約 (1 機能 = 1 プラグイン)。 【2026-12-31 追記】部分編集のツール (note_edit 相当) は #55 で入れる。\n\n#30 の前提: エージェントは system/ に書けない (smart-folders だけ smartfolder_write で可)。テンプレート・コマンドの定義を書くツールを足すときは、権限を足して server/agent-scope.ts の SETTINGS に場所を登録する。コマンドの定義を書けると command_run と合わせて権限を広げられるので、必ず別の権限にする。\n\n【2027-01-02 棚卸し】ノート・ジャーナル・検索・クエリ・リンク・タグ・プロパティ・タスク・ブックマーク・スマートフォルダ・テンプレート実行・コマンド実行・添付の一覧/読み/削除のツールはもうある。残りは template_write / template_delete、command_write / command_delete (別の権限にする)、file_write (テキストの添付)、note_convert_list。file_move は #64、sync は #37、web は #32、vault_seed は #42 で入れる。dataview_write は note_append / note_patch で足りる。\n\n実装 (2027-01-02): save_template / delete_template (権限 template_edit)、save_command / delete_command (権限 command_write、commands/define.ts)、write_file (file_write)、note_convert_list (note_edit、shared/list.ts)。権限を広げられないよう、エージェントがコマンドに書ける手順は自分の権限の範囲だけで、agent-run は書けない。system/commands/ は openingSetting を通る専用ツールからしか書けない (write_note や note_move の回り道も断る)。REST は PUT・DELETE /api/commands/:id、CLI は command save / rm。#27 の定義エディタはこの REST を使える。",
         "testStrategy": "各ツールが監査ログを残し、権限で制御され、help から使い方が引けること。",
         "priority": "high",
         "dependencies": [
           "29",
           "55"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-01T18:30:00.000Z"
+        "updatedAt": "2027-01-02T02:40:00.000Z"
       },
       {
         "id": "35",

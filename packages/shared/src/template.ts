@@ -176,6 +176,25 @@ function readConfig(config: string): Omit<Template, 'name'> {
   return { target: target === '' ? null : target, vars, ...(description === undefined ? {} : { description }) }
 }
 
+/** 設定 (`loamium-template`) が書いてあるのに読めない理由。読むときは無視して使えるが、**新しく書くときは断る** */
+export function templateProblem(content: string): string | undefined {
+  const { config } = splitConfig(content)
+  if (config === '') return undefined
+  try {
+    const parsed: unknown = parseYaml(config)
+    const raw = isRecord(parsed) ? parsed[CONFIG_KEY] : undefined
+    if (raw === null || raw === undefined) return undefined
+    if (!isRecord(raw)) return `${CONFIG_KEY} は「名前: 値」の形で書いてください`
+    const vars = raw['vars']
+    if (vars !== undefined && !(Array.isArray(vars) && vars.every((item) => toVar(item) !== null))) {
+      return 'vars は { name: 名前, type: text } の一覧で書いてください'
+    }
+    return undefined
+  } catch (error: unknown) {
+    return `${CONFIG_KEY} を YAML として読めません: ${error instanceof Error ? error.message.split('\n')[0] ?? '' : ''}`
+  }
+}
+
 /**
  * テンプレートの設定を読む。本文や保存先で使っているのに `vars` に無い変数は、
  * 必須の文字入力として足す (聞かずに失敗させない)。

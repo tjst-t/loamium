@@ -1,4 +1,4 @@
-import type { CommandParam, CommandStepKind } from '@loamium/shared'
+import { encodePath, type CommandParam, type CommandStepKind } from '@loamium/shared'
 
 /** スマートコマンドの REST 契約。**両側が import する**ので React も Node も含めない */
 
@@ -15,6 +15,9 @@ export interface CommandSummary {
   agent?: true
 }
 export interface CommandListResponse { commands: CommandSummary[] }
+
+/** 定義の全文 (YAML)。今あるものは `overwrite` のときだけ書き換える */
+export interface SaveRequest { source: string; overwrite?: boolean }
 
 export interface RunRequest { id: string; params: Record<string, string> }
 export interface StepResult {
@@ -40,4 +43,6 @@ export const commandsApi = {
   list: (): string => '/api/commands',
   run: (): string => '/api/commands/run',
   options: (): string => '/api/commands/options',
+  /** 定義を書く (PUT)・消す (DELETE) */
+  definition: (id: string): string => `/api/commands/${encodePath(id)}`,
 }

@@ -1,4 +1,4 @@
-import { insertMarkdown, VaultPathError, type InsertPosition } from '@loamium/shared'
+import { convertLists, insertMarkdown, VaultPathError, type InsertPosition, type ListKind } from '@loamium/shared'
 import { VaultConflictError } from '@loamium/server/src/errors'
 import type { Context } from 'cordis'
 
@@ -35,4 +35,17 @@ export async function patchNote(ctx: Context, path: string, old: string, next: s
     }
     return content.slice(0, at) + next + content.slice(at + old.length)
   })).path
+}
+
+/** ノート (か、その見出しの節) のリストを、箇条書きか番号付きに揃える。変えた数を返す */
+export async function convertNoteLists(ctx: Context, path: string, to: ListKind, section?: string): Promise<{ path: string; lists: number }> {
+  assertNote(path)
+  let lists = 0
+  const saved = await ctx.vault.update(path, (content) => {
+    const converted = convertLists(content, to, section)
+    if (converted === null) throw new VaultConflictError(`見出しが見つかりません: ${section ?? ''}`)
+    lists = converted.lists
+    return converted.content
+  })
+  return { path: saved.path, lists }
 }

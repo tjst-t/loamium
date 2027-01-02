@@ -1,5 +1,6 @@
 import { encodePath, normalizeVaultPath, type Property, type PropertyType, type ServerMode } from '@loamium/shared'
 import { bookmarksApi, type Bookmark } from '@loamium/features/bookmarks/contract'
+import { commandsApi } from '@loamium/features/commands/contract'
 import { dataviewApi, type QueryResponse } from '@loamium/features/dataview/contract'
 import { embedApi, type EmbedResult } from '@loamium/features/embed/contract'
 import { filesApi, type VaultFile } from '@loamium/features/files/contract'
@@ -198,6 +199,9 @@ export const api = {
     (await call<{ path: string }>('/api/templates/instantiate', json('POST', { name, vars, date }))).path,
   commands: async () => (await call<{ commands: CommandDto[] }>('/api/commands')).commands,
   runCommand: (id: string, params: Record<string, string>) => call<CommandRunDto>('/api/commands/run', json('POST', { id, params })),
+  saveCommand: (id: string, source: string, overwrite: boolean) =>
+    call<CommandDto>(commandsApi.definition(normalizeVaultPath(id)), json('PUT', { source, overwrite })),
+  removeCommand: (id: string) => call(commandsApi.definition(normalizeVaultPath(id)), { method: 'DELETE' }),
   commandOptions: (id: string, param: string, params: Record<string, string>) =>
     call<Options>('/api/commands/options', json('POST', { id, param, params })),
 

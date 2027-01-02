@@ -19,6 +19,16 @@ function headingText(body: string, node: Heading): string {
     .replace(MARKER, '').replace(/\s+#+\s*$/, '').replace(/\n[=-]+\s*$/, '')
 }
 
+/** その見出しの節 (下位の見出しも節のうち) が、上位のブロックの何番目から何番目の手前までか。無ければ null */
+export function sectionRange(source: string, blocks: readonly RootContent[], section: string): [number, number] | null {
+  const wanted = keyOf(section.trim().replace(MARKER, ''))
+  const start = blocks.findIndex((node) => node.type === 'heading' && keyOf(headingText(source, node)) === wanted)
+  const found = blocks[start]
+  if (found?.type !== 'heading') return null
+  const next = blocks.findIndex((node, index) => index > start && node.type === 'heading' && node.depth <= found.depth)
+  return [start + 1, next === -1 ? blocks.length : next]
+}
+
 /** 前後が同じ種類のリストなら 1 つのリストとして続け、それ以外は段落として離す */
 function glue(before: string, after: string): string {
   const last = parseMarkdown(before).children.at(-1)

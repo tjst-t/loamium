@@ -1,5 +1,5 @@
 import { api } from '../client'
-import { FailedError, need, pairsOf, UsageError, type Command, type Io } from '../command'
+import { FailedError, need, pairsOf, textOf, UsageError, type Command, type Io } from '../command'
 
 interface Field { name: string; type: string; required: boolean; options?: string[] }
 
@@ -46,8 +46,11 @@ export const automationCommands: Record<string, Command> = {
     usage: [
       ['command run <id>', 'スマートコマンドを実行する (--param 名前=値 を必要なだけ)'],
       ['command options <id> <名前>', '動く選択肢 (optionsQuery) の候補 (--param 名前=値)'],
+      ['command save <id> [YAML]', '定義を作る。省くと標準入力から読む (今あるものは --overwrite で書き換える)'],
+      ['command rm <id>', '定義を消す'],
     ],
     options: ['param'],
+    flags: ['overwrite'],
     async run(args, io) {
       const [action, id, param] = args.rest
       const params = pairsOf(args, 'param')
@@ -55,7 +58,19 @@ export const automationCommands: Record<string, Command> = {
         printOptions(await api.commandOptions(need(id, 'コマンドの id'), need(param, '聞く値の名前'), params), io)
         return
       }
-      if (action !== 'run') throw new UsageError('command run <id> か command options <id> <名前> の形で指定してください')
+      if (action === 'save') {
+        const source = need((await textOf(args.rest.slice(2), io)).trim(), '定義 (YAML)')
+        const saved = await api.saveCommand(need(id, 'コマンドの id'), `${source}\n`, args.has('overwrite'))
+        io.out(`保存しました: ${saved.id}\n`)
+        if (saved.problem !== undefined) io.note(`⚠ ${saved.problem}\n`)
+        return
+      }
+      if (action === 'rm') {
+        await api.removeCommand(need(id, 'コマンドの id'))
+        io.out(`削除しました: ${id ?? ''}\n`)
+        return
+      }
+      if (action !== 'run') throw new UsageError('command run / options / save / rm のどれかを指定してください')
       const { ok, results, open } = await api.runCommand(need(id, 'コマンドの id'), params)
       // 1 手順 1 行 (タブ区切り)
       for (const item of results) {

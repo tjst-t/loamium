@@ -9,9 +9,11 @@ export const CAPABILITIES = [
   { id: 'note_edit', label: 'ノートを直す', hint: '本文・プロパティ・タスクの変更と、移動・リネーム' },
   { id: 'note_delete', label: 'ノートを消す', hint: 'フォルダは中身ごと消える。元に戻せない' },
   { id: 'template_write', label: 'テンプレートから作る', hint: 'テンプレートを使って新しいノートを作る' },
-  { id: 'file_write', label: '添付ファイルを変える', hint: '添付の移動と削除' },
+  { id: 'template_edit', label: 'テンプレートを変える', hint: 'テンプレートそのものの作成・書き換え・削除' },
+  { id: 'file_write', label: '添付ファイルを変える', hint: 'テキストの添付の作成と、添付の移動・削除' },
   { id: 'smartfolder_write', label: 'スマートフォルダを変える', hint: '定義の作成・更新・削除' },
   { id: 'command_run', label: 'スマートコマンドを実行', hint: 'コマンドに書かれた手順どおりに書き込む' },
+  { id: 'command_write', label: 'スマートコマンドを変える', hint: '定義の作成・書き換え・削除。手順に書けるのは、付いている権限の範囲だけ' },
   { id: 'vault_format', label: 'vault 全体を整形', hint: '全部のノートの書き方を揃える' },
 ] as const
 

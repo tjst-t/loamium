@@ -1,7 +1,7 @@
 import type { TemplateInput } from '@loamium/shared'
 import { defineFeature } from '@loamium/server/src/feature'
 import { valuesOf } from '@loamium/server/src/field-options'
-import { instantiate, list, options } from './create'
+import { instantiate, list, options, remove, save } from './create'
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -64,6 +64,26 @@ export const templatesFeature = defineFeature({
       },
       run: (ctx, args) => instantiate(ctx, String(args['name']), inputOf(args['vars'], args['date'])),
     },
+    {
+      name: 'save_template',
+      description:
+        'テンプレートそのものを作る / 書き換える (system/templates/<名前>.md)。今あるものは overwrite: true のときだけ書き換える。'
+        + '書き方は help の templates。保存した変数と保存先を返すので、意図どおりか確かめる。',
+      capability: 'template_edit',
+      parameters: {
+        name: { type: 'string', description: 'テンプレートの名前 (.md は要らない)', required: true },
+        content: { type: 'string', description: 'テンプレートの全文 (frontmatter の loamium-template も含む)', required: true },
+        overwrite: { type: 'boolean', description: '今あるテンプレートを全文で書き換える' },
+      },
+      run: (ctx, args) => save(ctx, String(args['name']), String(args['content']), args['overwrite'] === true),
+    },
+    {
+      name: 'delete_template',
+      description: 'テンプレートを消す。作ったノートは消えない。',
+      capability: 'template_edit',
+      parameters: { name: { type: 'string', description: 'テンプレートの名前', required: true } },
+      run: async (ctx, args) => ({ path: await remove(ctx, String(args['name'])), removed: true }),
+    },
   ],
 
   help: [
@@ -76,6 +96,10 @@ export const templatesFeature = defineFeature({
 - \`templates_list\` — 一覧と、埋める変数
 - \`template_options\` — \`optionsQuery\` のある変数に使える値
 - \`template_instantiate\` — 変数を埋めてノートを作る
+- \`save_template\` — テンプレートそのものを作る / 書き換える (今あるものは \`overwrite: true\` のときだけ)
+- \`delete_template\` — テンプレートを消す (作ったノートは消えない)
+
+書き換えるときは、先に \`read_note\` で \`system/templates/<名前>.md\` を読み、頼まれたところだけを変えて全文を渡します。
 
 ## 書き方
 

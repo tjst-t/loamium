@@ -100,6 +100,28 @@ export const filesFeature = defineFeature({
       },
     },
     {
+      name: 'write_file',
+      description:
+        'テキストの添付 (txt / csv / コード) を作る。フォルダを書かなければ assets/ に入る。今あるものは overwrite: true のときだけ全文で書き換える。'
+        + 'ノート (.md) は note_create を使うこと。',
+      capability: 'file_write',
+      parameters: {
+        path: { type: 'string', description: 'vault 内のファイルパス (拡張子も)', required: true },
+        content: { type: 'string', description: '中身の全文', required: true },
+        overwrite: { type: 'boolean', description: '今あるファイルを書き換える' },
+      },
+      run: async (ctx, args) => {
+        const requested = String(args['path']).replace(/^\/+/, '')
+        const path = requested.includes('/') ? requested : `${ASSETS_DIR}/${requested}`
+        if (/\.md$/i.test(path)) throw new Error('ノートを作るのは note_create、直すのは note_patch / note_append を使ってください')
+        if (!isTextual(path)) throw new Error(`テキストとして書けない種類です: ${path}`)
+        const content = String(args['content'])
+        if (args['overwrite'] === true) await ctx.vault.write(path, content)
+        else await ctx.vault.create(path, content)
+        return { path }
+      },
+    },
+    {
       name: 'delete_file',
       description: '添付ファイルを削除する。ノート (.md) は note_delete を使うこと。',
       capability: 'file_write',
@@ -140,6 +162,7 @@ export const filesFeature = defineFeature({
 
 - \`list_files\` — 添付の一覧 (サイズ・更新時刻)
 - \`read_file\` — テキストの添付を読む
+- \`write_file\` — テキストの添付を作る (今あるものは \`overwrite: true\` のときだけ書き換える)
 - \`delete_file\` — 添付を消す
 
 ⚠️ \`.md\` はこの機能では書けません。ノートの書き込みは \`write_note\` を使ってください

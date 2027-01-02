@@ -1,5 +1,5 @@
 import {
-  fillTemplate, missingVars, parseTemplate, templateScope, TEMPLATE_DIR, type Template, type TemplateInput,
+  fillTemplate, missingVars, parseTemplate, templateProblem, templateScope, TEMPLATE_DIR, type Template, type TemplateInput,
 } from '@loamium/shared'
 import { InputError, VaultNotFoundError } from '@loamium/server/src/errors'
 import { checkOptions, optionsOf } from '@loamium/server/src/field-options'
@@ -12,12 +12,16 @@ import type { OptionsResponse } from './contract'
  * REST・エージェントツール・CLI・スマートコマンドはすべてここを通る。
  */
 
-async function load(ctx: Context, name: string): Promise<{ template: Template; content: string }> {
+function pathOf(ctx: Context, name: string): string {
   const wanted = `${TEMPLATE_DIR}/${name}.md`.normalize('NFC')
   // 索引から選ぶ。名前に `..` を書いて、ほかのノートを読ませない
   const path = ctx.noteIndex.paths().find((item) => item.normalize('NFC') === wanted)
   if (path === undefined) throw new VaultNotFoundError(`テンプレートが見つかりません: ${name}`)
-  const content = await ctx.vault.read(path)
+  return path
+}
+
+async function load(ctx: Context, name: string): Promise<{ template: Template; content: string }> {
+  const content = await ctx.vault.read(pathOf(ctx, name))
   return { template: parseTemplate(name, content), content }
 }
 
@@ -47,3 +51,17 @@ export async function instantiate(ctx: Context, name: string, input: TemplateInp
   const filled = fillTemplate(template, content, scope)
   return { path: await ctx.vault.createNumbered(filled.path, filled.content) }
 }
+
+/** テンプレートそのものを書く。**設定が読めないものは書かない。** 今あるものは `overwrite` のときだけ書き換える */
+export async function save(ctx: Context, given: string, content: string, overwrite: boolean): Promise<Template & { path: string }> {
+  const name = given.trim().replace(/\.md$/i, '')
+  if (name === '') throw new InputError('name_required', 'テンプレートの名前を指定してください')
+  const problem = templateProblem(content)
+  if (problem !== undefined) throw new InputError('invalid_template', problem)
+  const path = `${TEMPLATE_DIR}/${name}.md`
+  if (overwrite) await ctx.vault.write(path, content)
+  else await ctx.vault.create(path, content)
+  return { path, ...parseTemplate(name, content) }
+}
+
+export const remove = (ctx: Context, name: string): Promise<string> => ctx.vault.remove(pathOf(ctx, name))
