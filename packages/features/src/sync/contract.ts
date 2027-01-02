@@ -4,13 +4,14 @@
  * うまくいかなかった理由。**次に何をすればよいか**が変わるものだけを分ける。
  *
  * - `no_git` / `no_repo` / `no_remote` / `no_branch`: 準備ができていない
+ * - `not_owner`: フォルダの持ち主が違い、git が使わせてくれない
  * - `in_progress`: 人が途中にしている rebase や merge がある
  * - `private_tracked`: 鍵の入る `.loamium/` が git に入っている
  * - `conflict`: 同じ場所を両方で変えた。手元のノートは変えていない
- * - `unrelated`: 同期先に、つながりのない別の履歴がある
+ * - `unrelated`: 同期先に、別々に作られたノートがある。合わせてよいと人が決める (`link`) まで混ぜない
  */
 export type SyncCode =
-  | 'no_git' | 'no_repo' | 'no_remote' | 'no_branch' | 'in_progress' | 'private_tracked'
+  | 'no_git' | 'no_repo' | 'not_owner' | 'no_remote' | 'no_branch' | 'in_progress' | 'private_tracked'
   | 'conflict' | 'unrelated' | 'offline' | 'auth' | 'not_found' | 'rejected' | 'failed'
 
 export interface SyncProblem {
@@ -59,6 +60,8 @@ export interface SyncResult {
   problem?: SyncProblem
   /** ぶつかったファイル (`problem.code` が `conflict` のとき) */
   conflicts: string[]
+  /** 別々に作られたノートを合わせたとき、その前の手元を残した git のブランチ */
+  backup?: string
 }
 
 /** ぶつかったファイルの、片方の中身 */
@@ -95,9 +98,13 @@ export interface SyncConfigRequest {
   auto?: boolean
 }
 
+/** 同期先につなぐ。URL を省くと、いまの同期先と合わせる */
+export type SyncLinkRequest = Pick<SyncConfigRequest, 'remoteUrl' | 'token'>
+
 export const syncApi = {
   status: (): string => '/api/sync/status',
   now: (): string => '/api/sync/now',
+  link: (): string => '/api/sync/link',
   conflicts: (): string => '/api/sync/conflicts',
   resolve: (): string => '/api/sync/resolve',
   config: (): string => '/api/sync/config',

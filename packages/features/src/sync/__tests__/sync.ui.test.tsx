@@ -49,7 +49,7 @@ beforeEach(() => {
     if (method !== 'GET') sent.push({ method, path, body: typeof init?.body === 'string' ? JSON.parse(init.body) as unknown : null })
     if (path === '/api/sync/conflicts') return Promise.resolve(Response.json({ conflicts }))
     if (path === '/api/sync/resolve') onResolve()
-    return Promise.resolve(Response.json(path === '/api/sync/now' || path === '/api/sync/resolve' ? { ok: true, pulled: [], conflicts: [] } : status))
+    return Promise.resolve(Response.json(path === '/api/sync/now' || path === '/api/sync/resolve' || path === '/api/sync/link' ? { ok: true, pulled: [], conflicts: [] } : status))
   })
   document.body.innerHTML = '<div id="app"></div>'
   root = createRoot(document.querySelector('#app') as HTMLElement)
@@ -122,6 +122,17 @@ describe('同期の画面', () => {
       expect(document.body.textContent).not.toContain('ぶつかりました')
     })
 
+    it('残りをまとめて決められる', async () => {
+      status = CONFLICT
+      conflicts = [NOTE, IMAGE]
+      await render()
+      await press('同期できていません')
+      await press('2 件をこれに決めて同期')
+      expect(sent).toEqual([{ method: 'POST', path: '/api/sync/resolve', body: { files: [
+        { path: 'a.md', mine: 'm1', theirs: 't1', text: '自分\n\n相手\n' }, { path: 'b.png', mine: 'm2', theirs: 't2', take: 'both' },
+      ] } }])
+    })
+
     it('途中でやめても決めたものは残り、選び直せる', async () => {
       status = CONFLICT
       conflicts = [NOTE, IMAGE]
@@ -161,6 +172,30 @@ describe('同期の画面', () => {
     })
   })
 
+  it('git のリポジトリでない vault でも、つなげる。届かなければ入れた URL のまま直せる', async () => {
+    status = { ...READY, ready: false, remoteUrl: '', branch: '', problem: { code: 'no_repo', message: 'まだ' } }
+    await render()
+    await press('同期')
+    expect(document.querySelector('[role="alert"]')).toBeNull()
+    await press('同期先を決める')
+    type(document.querySelector('input[type="text"]') as HTMLInputElement, 'https://example.com/x.git')
+    const before = fetch
+    vi.stubGlobal('fetch', (path: string, init?: RequestInit) => (path === '/api/sync/link'
+      ? Promise.resolve(Response.json({ error: 'not_found', message: '見つかりません' }, { status: 400 })) : before(path, init)))
+    await press('つないで同期する')
+    expect(document.querySelector('.dialog-error')?.textContent).toContain('見つかりません')
+    expect(document.querySelector<HTMLInputElement>('input[type="text"]')?.value).toBe('https://example.com/x.git')
+  })
+
+  it('別々に作られたノートは、人が押してから合わせる', async () => {
+    status = { ...READY, last: { ok: false, committed: true, pulled: [], pushed: false, conflicts: [], problem: { code: 'unrelated', message: '別のノート' } } }
+    await render()
+    await press('同期できていません')
+    expect(sent).toEqual([])
+    await press('両方のノートを合わせる')
+    expect(sent).toEqual([{ method: 'POST', path: '/api/sync/link', body: {} }])
+  })
+
   it('同期先を決める。変えていない欄は送らない', async () => {
     status = { ...READY, ready: false, remoteUrl: '', hasToken: false, problem: { code: 'no_remote', message: '同期先が決まっていません' } }
     await render()
@@ -169,8 +204,8 @@ describe('同期の画面', () => {
     await press('同期先を決める')
     type(document.querySelector('input[type="text"]') as HTMLInputElement, 'git@example.com:me/v.git')
     status = READY
-    await press('保存')
-    expect(sent).toEqual([{ method: 'PUT', path: '/api/sync/config', body: { remoteUrl: 'git@example.com:me/v.git' } }])
+    await press('つないで同期する')
+    expect(sent).toEqual([{ method: 'POST', path: '/api/sync/link', body: { remoteUrl: 'git@example.com:me/v.git' } }])
     await press('同期先を変える')
     type(document.querySelector('input[type="password"]') as HTMLInputElement, 'tok')
     await press('保存')

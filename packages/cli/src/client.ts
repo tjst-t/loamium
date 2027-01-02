@@ -7,7 +7,7 @@ import { filesApi, type VaultFile } from '@loamium/features/files/contract'
 import { linksApi, type Backlink, type OutgoingLink } from '@loamium/features/links/contract'
 import { propertiesApi, type NoteProperties, type PropertyKeyCount, type PropertyTypeChange, type PropertyTypes } from '@loamium/features/properties/contract'
 import { smartFoldersApi, type SmartFolder, type SmartFolderInput, type SmartFolderResult } from '@loamium/features/smart-folders/contract'
-import { syncApi, type SyncConfigRequest, type SyncConflict, type SyncPick, type SyncResult, type SyncStatus } from '@loamium/features/sync/contract'
+import { syncApi, type SyncConfigRequest, type SyncConflict, type SyncLinkRequest, type SyncPick, type SyncResult, type SyncStatus } from '@loamium/features/sync/contract'
 import { tagsApi, type TagCount } from '@loamium/features/tags/contract'
 import { tasksApi, type TaskItem, type TaskVocab } from '@loamium/features/tasks/contract'
 
@@ -220,6 +220,7 @@ export const api = {
   syncStatus: () => call<SyncStatus>(syncApi.status()),
   syncNow: () => call<SyncResult>(syncApi.now(), { method: 'POST' }),
   syncConflicts: async () => (await call<{ conflicts: SyncConflict[] }>(syncApi.conflicts())).conflicts,
+  linkSync: (request: SyncLinkRequest) => call<SyncResult>(syncApi.link(), json('POST', request)),
   resolveSync: (files: readonly SyncPick[]) => call<SyncResult>(syncApi.resolve(), json('POST', { files })),
   setSync: (change: SyncConfigRequest) => call<SyncStatus>(syncApi.config(), json('PUT', change)),
 

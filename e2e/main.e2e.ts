@@ -260,6 +260,40 @@ test.describe('プロパティ', () => {
 test.describe('同期', () => {
   test.use({ notes: { 'a.md': '# 買い物\n\n牛乳を買う\n\nおわり\n' } })
 
+  test('git を使っていない vault を、ノートのある同期先につなぐ', async ({ page, openNote, vault }) => {
+    const as = ['-c', 'user.name=t', '-c', 'user.email=t@example.com']
+    const git = (...args: string[]): string => execFileSync('git', [...as, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    const away = await mkdtemp(join(tmpdir(), 'loamium-e2e-remote-'))
+    try {
+      const [remote, other] = [join(away, 'v.git'), join(away, 'other')]
+      git('init', '-q', '--bare', '-b', 'main', remote)
+      git('init', '-q', '-b', 'main', other)
+      await writeFile(join(other, 'a.md'), '# 買い物\n\n豆乳を買う\n\nおわり\n')
+      await writeFile(join(other, '会社のノート.md'), '# 会社\n')
+      git('-C', other, 'add', '-A')
+      git('-C', other, 'commit', '-qm', 'other')
+      git('-C', other, 'push', '-q', remote, 'HEAD:main')
+
+      const editor = await openNote('a.md')
+      const sync = page.getByRole('dialog')
+      await page.getByRole('button', { name: /^同期/ }).first().click()
+      await sync.getByRole('button', { name: '同期先を決める' }).click()
+      await sync.getByLabel('同期先の URL').fill(remote)
+      await sync.getByRole('button', { name: 'つないで同期する' }).click()
+      await sync.getByRole('button', { name: '違いを見て選ぶ' }).click()
+      await sync.getByRole('button', { name: '両方残す' }).click()
+      await sync.getByRole('button', { name: 'これに決める' }).click()
+      await expect(sync.getByText(/ファイルを受け取り、手元の変更を送りました/)).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(editor).toContainText('豆乳を買う')
+      await expect(editor).toContainText('牛乳を買う')
+      expect(await vault.read('会社のノート.md')).toBe('# 会社\n')
+      expect(git('-C', remote, 'show', 'main:a.md')).toBe(await vault.read('a.md'))
+    } finally {
+      await rm(away, { recursive: true, force: true })
+    }
+  })
+
   test('ほかの端末とぶつかったノートを、選んで直して送る', async ({ page, openNote, vault, vaultRoot }) => {
     const as = ['-c', 'user.name=t', '-c', 'user.email=t@example.com']
     const git = (...args: string[]): string => execFileSync('git', [...as, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })

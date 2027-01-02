@@ -5,8 +5,9 @@ import { Dialog } from '@loamium/ui/src/components/Dialog'
 import { drafts } from '@loamium/ui/src/drafts'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { vaultEvents } from '@loamium/ui/src/vault-events'
-import { needsHand, syncApi, type SyncConfigRequest, type SyncConflict, type SyncPick, type SyncProblem, type SyncResult, type SyncStatus } from './contract'
+import { needsHand, syncApi, type SyncConfigRequest, type SyncConflict, type SyncLinkRequest, type SyncPick, type SyncProblem, type SyncResult, type SyncStatus } from './contract'
 import { PickDialog } from './PickDialog'
+import { pickSide, type Side } from './picks'
 
 interface State {
   open: boolean
@@ -70,6 +71,14 @@ export class SyncStore {
     return this.send(() => apiJson<SyncResult>(syncApi.now(), { method: 'POST' }))
   }
 
+  /** 同期先につないで、最初の同期をする。つながったら true (ぶつかったものが残っていても) */
+  async link(change: SyncLinkRequest): Promise<boolean> {
+    await this.send(() => apiJson<SyncResult>(syncApi.link(), {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(change),
+    }))
+    return this.state.error === null
+  }
+
   private async send(request: () => Promise<SyncResult>): Promise<void> {
     if (this.state.busy) return
     this.set({ busy: true, error: null })
@@ -85,8 +94,8 @@ export class SyncStore {
     this.set({ busy: false })
   }
 
-  /** ぶつかったものを選び始める。`path` を省くと、まだ決めていないものから */
-  async choose(path?: string): Promise<void> {
+  /** ぶつかったものを選び始める。`path` を省くと、まだ決めていないものから。`side` を渡すと、残りを見ずにそちらに決める */
+  async choose(path?: string, side?: Side): Promise<void> {
     // このあとに書いたものも入れて比べる。それで合うようになることもある
     const saved = await drafts.flushAll()
     await this.load()
@@ -95,7 +104,11 @@ export class SyncStore {
     this.set({ busy: true })
     try {
       await this.loadConflicts()
-      if (this.state.open) this.next(path)
+      if (side !== undefined) {
+        const { conflicts, picks } = this.state
+        const rest = conflicts.filter((file) => !picks.some((pick) => isFor(pick, file)))
+        this.set({ picks: [...picks, ...rest.map((file) => pickSide(file, side))] })
+      } else if (this.state.open) this.next(path)
     } catch (error: unknown) {
       this.set({ error: messageOf(error) })
     }
@@ -233,11 +246,32 @@ function Trouble({ problem, conflicts, picked, onOpen, onRepick }: {
   )
 }
 
+const SIDE_LABELS: readonly (readonly [Side, string])[] = [['mine', 'この端末'], ['theirs', '同期先'], ['both', '両方残す']]
+
+/** たくさんぶつかったときに、残りを一度に決める */
+function RestForm({ count, onPick }: { count: number; onPick: (side: Side) => void }): JSX.Element {
+  const [side, setSide] = useState<Side>('both')
+  return (
+    <details className="sync-rest">
+      <summary>残りの {count} 件をまとめて決める</summary>
+      <div className="dialog-field dialog-choices" role="radiogroup" aria-label="残りの決め方">
+        {SIDE_LABELS.map(([value, label]) => (
+          <label key={value}><input type="radio" name="sync-rest" checked={side === value} onChange={() => { setSide(value) }} />{label}</label>
+        ))}
+      </div>
+      <p className="dialog-hint">ノートは、中身の違う所だけこの決め方にします。画像などは丸ごとで、両方残すと同期先のものは別の名前になります</p>
+      <button type="button" className="btn" onClick={() => { onPick(side) }}>{count} 件をこれに決めて同期</button>
+    </details>
+  )
+}
+
 function ConfigForm({ status, onDone }: { status: SyncStatus; onDone: () => void }): JSX.Element {
   const [url, setUrl] = useState(status.remoteUrl)
   const [token, setToken] = useState('')
   const [clear, setClear] = useState(false)
   const [saving, setSaving] = useState(false)
+  // 初めてなら、つないでそのまま同期まで済ませる
+  const first = status.remoteUrl === ''
   const submit = (event: FormEvent): void => {
     event.preventDefault()
     setSaving(true)
@@ -246,7 +280,7 @@ function ConfigForm({ status, onDone }: { status: SyncStatus; onDone: () => void
       ...(url.trim() === status.remoteUrl && url.trim() !== '' ? {} : { remoteUrl: url }),
       ...(clear ? { token: '' } : token === '' ? {} : { token }),
     }
-    void syncStore.configure(change).then((ok) => { setSaving(false); if (ok) onDone() })
+    void (first ? syncStore.link(change) : syncStore.configure(change)).then((ok) => { setSaving(false); if (ok) onDone() })
   }
   return (
     <form onSubmit={submit}>
@@ -268,10 +302,10 @@ function ConfigForm({ status, onDone }: { status: SyncStatus; onDone: () => void
           <label><input type="checkbox" checked={clear} onChange={(event) => { setClear(event.target.checked) }} />保存したトークンを消す</label>
         </div>
       )}
-      <p className="dialog-note">ノートと添付の全部が、この同期先に送られます。GitHub なら非公開のリポジトリにしてください。</p>
+      <p className="dialog-note">ノートと添付の全部が、この同期先に送られます。GitHub なら非公開のリポジトリにしてください。{first && '同期先にもうノートがあるときは、消さずに 1 つに合わせます。'}</p>
       <div className="dialog-actions">
         <button type="button" className="btn" onClick={onDone}>キャンセル</button>
-        <button type="submit" className="btn is-primary" disabled={saving || url.trim() === ''}>保存</button>
+        <button type="submit" className="btn is-primary" disabled={saving || url.trim() === ''}>{!first ? '保存' : saving ? 'つないでいます…' : 'つないで同期する'}</button>
       </div>
     </form>
   )
@@ -298,9 +332,10 @@ function SyncDialog(): JSX.Element | null {
   const last = status?.last ?? null
   const problem = status?.problem ?? last?.problem
   // まだ始めていないだけなので、困りごととしては出さない
-  const fresh = status?.problem?.code === 'no_remote'
+  const fresh = status?.problem?.code === 'no_remote' || status?.problem?.code === 'no_repo'
+  const unrelated = status?.problem === undefined && last?.problem?.code === 'unrelated' && mode === 'full'
   const conflicted = status?.problem === undefined && last?.problem?.code === 'conflict' && mode === 'full'
-  const canConfigure = status !== null && mode === 'full' && status.problem?.code !== 'no_git' && status.problem?.code !== 'no_repo'
+  const canConfigure = status !== null && mode === 'full' && status.problem?.code !== 'no_git' && status.problem?.code !== 'not_owner'
 
   return (
     <Dialog title="同期" sub="ノートを git の同期先とそろえ、ほかの端末と同じ中身にします。" onClose={close}>
@@ -314,7 +349,7 @@ function SyncDialog(): JSX.Element | null {
               <dd>{status.changed === 0 && status.unsent === 0 ? 'なし' : status.changed === 0 ? '記録済み (次の同期で送ります)' : `${String(status.changed)} ファイル`}</dd>
             </dl>
           )}
-          {fresh && <p className="dialog-hint">同期先はまだ決まっていません。GitHub の非公開リポジトリなど、空の git リポジトリを用意してください</p>}
+          {fresh && <p className="dialog-hint">同期先はまだ決まっていません。GitHub の非公開リポジトリなどを用意してください。空でも、ほかの端末のノートが入っていてもつなげます</p>}
           {problem !== undefined && !fresh && !busy && (
             <Trouble
               problem={problem}
@@ -324,6 +359,10 @@ function SyncDialog(): JSX.Element | null {
               onOpen={(path) => { close(); openNote(path); dismiss() }}
             />
           )}
+          {conflicted && !busy && (last?.conflicts.length ?? 0) - picks.length > 1 && (
+            <RestForm count={(last?.conflicts.length ?? 0) - picks.length} onPick={(side) => { void syncStore.choose(undefined, side) }} />
+          )}
+          {unrelated && !busy && <p className="dialog-hint">合わせても、どちらのノートも消えません。同じ名前で中身が違うものは、どれを残すか選べます</p>}
           {status.auto && status.problem === undefined && last?.problem !== undefined && !busy && (
             <p className="dialog-hint">
               {last.problem.code === 'conflict' ? '決めるまで、自動の同期は休んでいます'
@@ -332,7 +371,8 @@ function SyncDialog(): JSX.Element | null {
           )}
           {last?.ok === true && !busy && (
             <p className="dialog-note" role="status">
-              {last.pulled.length > 0 ? `${String(last.pulled.length)} ファイルを受け取りました` : last.pushed ? '変更を送りました' : 'そろっています'}
+              {last.pulled.length > 0 ? `${String(last.pulled.length)} ファイルを受け取り${last.pushed ? '、手元の変更を送り' : ''}ました` : last.pushed ? '変更を送りました' : 'そろっています'}
+              {last.backup !== undefined && `。合わせる前の様子は、git の ${last.backup} ブランチに残してあります`}
             </p>
           )}
           {mode === 'full' && (status.ready || status.auto) && (
@@ -347,10 +387,11 @@ function SyncDialog(): JSX.Element | null {
           <div className="dialog-actions">
             {canConfigure && <button type="button" className="btn" disabled={busy} onClick={() => { setEditing(true) }}>{status.remoteUrl === '' ? '同期先を決める' : '同期先を変える'}</button>}
             {status.remoteUrl !== '' && (
-              <button type="button" className={conflicted ? 'btn' : 'btn is-primary'} disabled={busy || !status.ready || mode !== 'full'} onClick={() => { void syncStore.now() }}>
+              <button type="button" className={conflicted || unrelated ? 'btn' : 'btn is-primary'} disabled={busy || !status.ready || mode !== 'full'} onClick={() => { void syncStore.now() }}>
                 {busy ? '同期しています…' : '今すぐ同期'}
               </button>
             )}
+            {unrelated && !busy && <button type="button" className="btn is-primary" onClick={() => { void syncStore.link({}) }}>両方のノートを合わせる</button>}
             {conflicted && !busy && <button type="button" className="btn is-primary" onClick={() => { void syncStore.choose() }}>違いを見て選ぶ</button>}
           </div>
         </>

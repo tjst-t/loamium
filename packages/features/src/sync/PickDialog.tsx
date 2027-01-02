@@ -3,16 +3,11 @@ import { merge3 } from '@loamium/shared'
 import { Dialog } from '@loamium/ui/src/components/Dialog'
 import { MergeDialog } from '@loamium/ui/src/components/MergeDialog'
 import type { SyncConflict, SyncPick, SyncSide } from './contract'
-
-type Take = NonNullable<SyncPick['take']>
+import { pickFor, type Side } from './picks'
 
 /** 長いノートは頭だけ見せる */
 const SHOWN = 2_000
 const size = (bytes: number): string => (bytes < 1024 ? `${String(bytes)} バイト` : bytes < 1024 * 1024 ? `${String(Math.round(bytes / 1024))} KB` : `${(bytes / 1024 / 1024).toFixed(1)} MB`)
-
-/** 選んだもの。見たときの中身も添える */
-export const pickFor = ({ path, mine, theirs }: SyncConflict, choice: { text: string } | { take: Take }): SyncPick =>
-  ({ path, mine: mine?.oid ?? null, theirs: theirs?.oid ?? null, ...choice })
 
 function Whole({ label, side, other, picked, onPick }: { label: string; side: SyncSide | null; other: SyncSide | null; picked: boolean; onPick: () => void }): JSX.Element {
   return (
@@ -29,8 +24,8 @@ function Whole({ label, side, other, picked, onPick }: { label: string; side: Sy
 }
 
 /** 行ごとに合わせられないもの (片方が消した・画像など)。丸ごと選ぶ */
-function WholeDialog({ file, sub, onPick, onClose }: { file: SyncConflict; sub: string; onPick: (take: Take) => void; onClose: () => void }): JSX.Element {
-  const [take, setTake] = useState<Take | null>(null)
+function WholeDialog({ file, sub, onPick, onClose }: { file: SyncConflict; sub: string; onPick: (take: Side) => void; onClose: () => void }): JSX.Element {
+  const [take, setTake] = useState<Side | null>(null)
   const { mine, theirs } = file
   return (
     <Dialog title={mine === null || theirs === null ? '残しますか、消しますか' : 'どちらを残しますか'} sub={sub} onClose={onClose}>

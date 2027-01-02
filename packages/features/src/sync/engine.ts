@@ -4,8 +4,8 @@ import { hostname, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { InputError } from '@loamium/server/src/errors'
 import type { Context } from 'cordis'
-import { picksOf, settle } from './conflicts'
-import type { SyncCode, SyncConfigRequest, SyncConflict, SyncPick, SyncProblem, SyncResult, SyncStatus } from './contract'
+import { picksOf, respell, settle } from './conflicts'
+import type { SyncCode, SyncConfigRequest, SyncConflict, SyncLinkRequest, SyncPick, SyncProblem, SyncResult, SyncStatus } from './contract'
 import { git, GitMissingError, redact, TIMED_OUT, type GitResult } from './git'
 
 /**
@@ -26,6 +26,8 @@ const AUTO_FILE = 'sync-auto.json'
 /** 送る直前に、ほかの端末が先に送っていることがある */
 const PUSH_TRIES = 3
 const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null']
+/** GitHub が受け取らない大きさ */
+const GITHUB_MAX = 100 * 1024 * 1024
 
 class SyncError extends Error {
   override readonly name = 'SyncError'
@@ -69,6 +71,13 @@ function networkError({ code, stderr }: GitResult): SyncError {
   return new SyncError('failed', '同期先とやり取りできませんでした', detail)
 }
 
+/** REST で断るときの形にする */
+const refused = (error: unknown): InputError => {
+  if (error instanceof InputError) return error
+  const { code, message } = problemOf(error)
+  return new InputError(code, message)
+}
+
 interface Repo { branch: string; remoteUrl: string; upstream: string }
 
 export class Sync {
@@ -78,6 +87,8 @@ export class Sync {
   last: SyncResult | null = null
   /** 最後の同期が終わった時刻 (ミリ秒)。起動してからまだなら 0 */
   lastRunAt = 0
+  /** 別々に作られたノートを合わせてよい、と人が決めた同期先。そうでないものは混ぜない */
+  private joining: string | null = null
 
   constructor(private ctx: Context) {}
 
@@ -111,10 +122,10 @@ export class Sync {
   private async assertRepo(): Promise<void> {
     const { code, stdout, stderr } = await this.git(['rev-parse', '--show-toplevel'])
     if (/dubious ownership/.test(stderr)) {
-      throw new SyncError('no_repo', 'vault のフォルダの持ち主が違うため、git が使わせてくれません', redact(stderr.trim()))
+      throw new SyncError('not_owner', 'vault のフォルダの持ち主が違うため、git が使わせてくれません', redact(stderr.trim()))
     }
     if (code !== 0 || await realpath(resolve(stdout.trim())) !== await realpath(this.root)) {
-      throw new SyncError('no_repo', 'vault が git のリポジトリになっていません。vault のフォルダで git init を実行してください')
+      throw new SyncError('no_repo', 'vault がまだ git のリポジトリになっていません。同期先につなぐと、Loamium が用意します (git init)')
     }
   }
 
@@ -202,14 +213,87 @@ export class Sync {
     const repo = await this.repo().catch(() => null)
     if (repo === null) return [] // 取り込める状態でない。理由は status と同期の結果に出る
     try {
-      const { upstream } = repo
+      const { upstream, remoteUrl } = repo
       const [mine, theirs] = [await this.commitOf('HEAD'), await this.commitOf(upstream)]
       if (mine === null || theirs === null) return []
-      return await this.scratch(mine, async (dir) => (await this.merge(dir, theirs, [])).left)
+      const related = await this.related(mine, theirs)
+      if (!related && this.joining !== remoteUrl) return []
+      return await this.scratch(mine, async (dir) => (await this.merge(dir, theirs, [], related)).left)
     } catch (error: unknown) {
-      const { code, message } = problemOf(error)
-      throw new InputError(code, message)
+      throw refused(error)
     }
+  }
+
+  /**
+   * 同期先につなぎ、最初の同期をする (task #38 / ADR-0034)。vault が git のリポジトリでなければ用意し、
+   * **両方にノートがあれば、消さずに 1 つに合わせる。** 先に同期先に届くかを確かめ、だめなら何も変えない
+   */
+  async link(raw: SyncLinkRequest): Promise<SyncResult> {
+    await this.ctx.vault.assertMode('sync_config', '.loamium', 'change')
+    while (this.running !== null) await this.running
+    try {
+      const has = await stat(join(this.root, '.git')).then(() => true, () => false)
+      if (has) await this.assertRepo()
+      else if ((await this.git(['rev-parse', '--show-toplevel'], { env: { GIT_CEILING_DIRECTORIES: '' } })).code === 0) {
+        throw new InputError('nested_repo', 'vault が、ほかの git リポジトリの中にあります。vault を外に移してから、つないでください')
+      }
+      const request: SyncLinkRequest = {
+        ...(raw.remoteUrl === undefined ? {} : { remoteUrl: raw.remoteUrl }), ...(raw.token === undefined ? {} : { token: raw.token }),
+      }
+      const given = await this.checked(request)
+      const url = given.url ?? (has ? await this.remoteUrl() : '')
+      if (url === '') throw new InputError('invalid_remote', '同期先の URL を入れてください')
+      const remote = await this.look(url, await this.authEnv(url, given.token))
+      const current = has ? await this.branch() : ''
+      const target = remote.branches.length === 0 || remote.branches.includes(current) ? current : remote.head
+      const unborn = !has || await this.commitOf('HEAD') === null
+      if (!unborn && current !== '' && target !== current) {
+        throw new InputError('branch_differs', `同期先のブランチは ${target}、この vault のブランチは ${current} です。vault のフォルダで git branch -m ${target} を実行して、名前をそろえてください`)
+      }
+      if (!has) {
+        await this.must(['init', '--quiet'])
+        // 改行を書き換えさせない。Loamium はどの OS でも LF で書く
+        await this.must(['config', 'core.autocrlf', 'false'])
+      }
+      if (unborn) await this.must(['symbolic-ref', 'HEAD', `refs/heads/${target === '' ? 'main' : target}`])
+      await this.ignorePrivate()
+      if (/^(https?:\/\/|ssh:\/\/)?([^/@]*@)?github\.com[/:]/i.test(url)) await this.assertSmall()
+      await this.configure(request)
+      this.joining = await this.remoteUrl()
+    } catch (error: unknown) {
+      throw refused(error)
+    }
+    // つなぐ間に自動の同期が走り出していると、合わせてよいことを知らずに終わる
+    while (this.running !== null) await this.running
+    return this.now()
+  }
+
+  /** 同期先にあるブランチ。空なら何も無い。届かなければ投げる (**届かないのを空とみなさない**) */
+  private async look(url: string, env: Record<string, string>): Promise<{ head: string; branches: string[] }> {
+    const result = await this.git(['ls-remote', '--symref', '--', url, 'HEAD', 'refs/heads/*'], { env })
+    if (result.code !== 0) {
+      const error = networkError(result)
+      throw error.code === 'offline' ? new SyncError('offline', '同期先につながりません。URL と、ネットワークにつながっているかを確かめてください') : error
+    }
+    const branches = [...result.stdout.matchAll(/^[0-9a-f]+\trefs\/heads\/(.+)$/gm)].map((match) => match[1] ?? '')
+    const head = /^ref: refs\/heads\/(.+)\tHEAD$/m.exec(result.stdout)?.[1]
+    return { head: head ?? ['main', 'master'].find((name) => branches.includes(name)) ?? branches[0] ?? '', branches }
+  }
+
+  /** 送れない大きさのものを記録してしまうと、あとで除いても送れなくなる */
+  private async assertSmall(): Promise<void> {
+    const files = split0(await this.must(['ls-files', '--others', '--exclude-standard', '-z']))
+    const large: string[] = []
+    for (const path of files) {
+      if (await stat(join(this.root, path)).then(({ size }) => size > GITHUB_MAX, () => false)) large.push(path)
+    }
+    if (large.length > 0) {
+      throw new InputError('too_large', `GitHub は 100 MB を超えるファイルを受け取りません。vault の外に移すか、.gitignore に書いてください: ${large.join('、')}`)
+    }
+  }
+
+  private async related(mine: string, theirs: string): Promise<boolean> {
+    return (await this.git(['merge-base', mine, theirs])).code === 0
   }
 
   private async run(picks: readonly SyncPick[] = []): Promise<SyncResult> {
@@ -247,7 +331,7 @@ export class Sync {
       await this.ctx.vault.exclusive(async () => {
         if (await this.commit()) result.committed = true
         if (fetched !== null) throw fetched
-        const changes = await this.integrate(repo.upstream, picks)
+        const changes = await this.integrate(repo, result, picks)
         for (const { path, op } of changes) {
           if (!result.pulled.includes(path)) result.pulled.push(path)
           if (!path.split('/').some((name) => name.startsWith('.'))) this.ctx.emit('vault/change', path, op)
@@ -307,7 +391,7 @@ export class Sync {
   }
 
   /** 同期先の変更を取り込む。変わったファイルを返す */
-  private async integrate(upstream: string, picks: readonly SyncPick[]): Promise<{ path: string; op: 'upsert' | 'remove' }[]> {
+  private async integrate({ upstream, remoteUrl }: Repo, result: SyncResult, picks: readonly SyncPick[]): Promise<{ path: string; op: 'upsert' | 'remove' }[]> {
     const theirs = await this.commitOf(upstream)
     if (theirs === null) return []
     // 受け取ると、こちらの鍵やエージェントの権限が上書きされる
@@ -318,26 +402,33 @@ export class Sync {
       return split0(await this.must(['ls-tree', '-r', '-z', '--name-only', theirs])).map((path) => ({ path, op: 'upsert' }))
     }
     const base = await this.git(['merge-base', before, theirs])
-    if (base.code !== 0) {
-      throw new SyncError('unrelated', '同期先に、この vault とつながりのない別の履歴があります。空のリポジトリを同期先にするか、同期先を clone したフォルダを vault にしてください')
+    const related = base.code === 0
+    if (!related && this.joining !== remoteUrl) {
+      throw new SyncError('unrelated', '同期先に、この vault とは別に作られたノートがあります。まだ何も変えていません。両方を 1 つに合わせるか、同期先の URL を確かめてください')
     }
-    if (base.stdout.trim() === theirs) return []
-    const after = base.stdout.trim() === before ? theirs : await this.rebased(before, theirs, picks)
+    if (related && base.stdout.trim() === theirs) return []
+    const after = related && base.stdout.trim() === before ? theirs : await this.rebased(before, theirs, picks, related)
+    const backup = `backup/pre-link-${new Date().toISOString().slice(0, 19).replace(/\D/g, '')}`
+    if (!related) await this.must(['branch', '--force', '--no-track', backup, before])
     // ⚠️ `--keep` は、記録していない変更のあるファイルを変えるくらいなら失敗する (`--hard` は黙って消す)
     const applied = await this.git(['reset', '--quiet', '--keep', after])
     if (applied.code !== 0) {
       throw new SyncError('failed', '取り込む間にファイルが書き換えられました。もう一度同期してください', redact(applied.stderr.trim()))
+    }
+    if (!related) {
+      result.backup = backup
+      this.joining = null // 次に履歴が入れ替わっていたら、もう一度人に聞く
     }
     const fields = split0(await this.must(['diff', '--name-status', '--no-renames', '-z', before, after]))
     return fields.flatMap((path, index) => (index % 2 === 0 ? [] : [{ path, op: fields[index - 1] === 'D' ? 'remove' as const : 'upsert' as const }]))
   }
 
   /** 手元の記録と同期先を合わせたもの。**一時フォルダで作る**ので、失敗しても vault はそのまま */
-  private async rebased(mine: string, theirs: string, picks: readonly SyncPick[]): Promise<string> {
+  private async rebased(mine: string, theirs: string, picks: readonly SyncPick[], related: boolean): Promise<string> {
     return this.scratch(mine, async (dir) => {
       const done = async (): Promise<string> => (await this.must(['rev-parse', 'HEAD'], { cwd: dir })).trim()
       // ⚠️ rebase は merge の記録を捨てるので、前に選んで直した結果が黙って消えることがある
-      const resolved = await this.must(['rev-list', '--merges', '--count', `${theirs}..${mine}`])
+      const resolved = !related ? 1 : await this.must(['rev-list', '--merges', '--count', `${theirs}..${mine}`])
       if (Number(resolved) === 0) {
         if ((await this.git([...NO_HOOKS, ...await this.identity(), 'rebase', '--quiet', theirs], { cwd: dir })).code === 0) return done()
         // rebase は記録を 1 つずつ積み直すので、あとの記録で直してあっても途中でぶつかる。
@@ -345,18 +436,21 @@ export class Sync {
         await this.git(['rebase', '--abort'], { cwd: dir })
         await this.must(['reset', '--quiet', '--hard', mine], { cwd: dir })
       }
-      const { left } = await this.merge(dir, theirs, picks)
+      const { left } = await this.merge(dir, theirs, picks, related)
       if (left.length > 0) {
-        throw new SyncError('conflict', 'ほかの端末と同じ場所を変えていたので、取り込めませんでした。手元のノートはそのままです', '', left.map(({ path }) => path))
+        throw new SyncError('conflict', related
+          ? 'ほかの端末と同じ場所を変えていたので、取り込めませんでした。手元のノートはそのままです'
+          : '両方に同じ名前で、中身の違うものがあります。どれを残すか決めると、つながります。手元のノートはそのままです', '', left.map(({ path }) => path))
       }
       return done()
     })
   }
 
   /** 一時フォルダの中で合流する。決まらないものが残ったら、記録せずに返す */
-  private async merge(dir: string, theirs: string, picks: readonly SyncPick[]): Promise<{ left: SyncConflict[] }> {
+  private async merge(dir: string, theirs: string, picks: readonly SyncPick[], related: boolean): Promise<{ left: SyncConflict[] }> {
     const as = [...NO_HOOKS, ...await this.identity(), '-c', 'rerere.enabled=false']
-    const merged = await this.git([...as, 'merge', '--quiet', '--no-edit', theirs], { cwd: dir })
+    const from = related ? theirs : await respell((args) => this.must([...as, ...args], { cwd: dir }), theirs)
+    const merged = await this.git([...as, 'merge', '--quiet', '--no-edit', ...(related ? [] : ['--allow-unrelated-histories']), from], { cwd: dir })
     if (merged.code === 0) return { left: [] }
     const { found, left } = await settle((args) => this.must(args, { cwd: dir }), picks)
     if (found === 0) throw new SyncError('failed', '同期先の変更を取り込めませんでした', redact(merged.stderr.trim()))
@@ -379,8 +473,8 @@ export class Sync {
 
   // ---------------------------------------------------------------- 設定
 
-  async configure(request: SyncConfigRequest): Promise<SyncStatus> {
-    await this.ctx.vault.assertMode('sync_config', '.loamium', 'change')
+  /** 渡された設定を確かめる。**保存してあるトークンを、別の同期先へ送らせない** */
+  private async checked(request: SyncConfigRequest): Promise<{ url?: string; token?: string }> {
     for (const key of ['remoteUrl', 'token'] as const) {
       if (request[key] !== undefined && typeof request[key] !== 'string') throw new InputError('invalid_config', `${key} は文字で書いてください`)
     }
@@ -391,17 +485,20 @@ export class Sync {
     if (url !== undefined) {
       const problem = remoteProblem(url)
       if (problem !== null) throw new InputError('invalid_remote', problem)
-      try {
-        await this.assertRepo()
-      } catch (error: unknown) {
-        const { code, message } = problemOf(error)
-        throw new InputError(code, message)
-      }
       const before = await this.remoteUrl()
-      // 同期先を差し替えるだけで、保存してあるトークンを別の所へ送らせない
       if (before !== '' && before !== url && token === undefined && await this.savedToken() !== '') {
         throw new InputError('token_required', '同期先を変えるときは、アクセストークンも入れ直してください')
       }
+    }
+    return { ...(url === undefined ? {} : { url }), ...(token === undefined ? {} : { token }) }
+  }
+
+  async configure(request: SyncConfigRequest): Promise<SyncStatus> {
+    await this.ctx.vault.assertMode('sync_config', '.loamium', 'change')
+    const { url, token } = await this.checked(request)
+    if (url !== undefined) {
+      await this.assertRepo().catch((error: unknown) => { throw refused(error) })
+      const before = await this.remoteUrl()
       await this.must(before === '' ? ['remote', 'add', 'origin', url] : ['remote', 'set-url', 'origin', url])
       // 前の同期先で見たものは、新しい同期先には当てはまらない
       if (before !== url) {
@@ -427,12 +524,7 @@ export class Sync {
 
   private async setAuto(on: boolean): Promise<void> {
     if (on) {
-      try {
-        await this.repo()
-      } catch (error: unknown) {
-        const { code, message } = problemOf(error)
-        throw new InputError(code, message)
-      }
+      await this.repo().catch((error: unknown) => { throw refused(error) })
       // 入れたらすぐ 1 回目を始める
       if (!await this.auto()) this.lastRunAt = 0
     }
@@ -470,8 +562,8 @@ export class Sync {
    * トークンの渡し方。**引数にも `.git/config` にも書かない** (引数は `ps` で、設定はほかの道具から見える)。
    * その同期先の https にだけ付ける。無ければ git の認証の仕組みに任せる
    */
-  private async authEnv(remoteUrl: string): Promise<Record<string, string>> {
-    const token = await this.token()
+  private async authEnv(remoteUrl: string, given?: string): Promise<Record<string, string>> {
+    const token = process.env[TOKEN_ENV] || (given ?? await this.savedToken())
     if (token === '' || !remoteUrl.startsWith('https://')) return {}
     return {
       GIT_CONFIG_COUNT: '1',

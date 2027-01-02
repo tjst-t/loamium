@@ -495,15 +495,15 @@
         "id": "38",
         "title": "同期の初回リンク (セットアップウィザード)",
         "description": "既存 vault とリモートを安全に初回接続する。空/片側/両側データありを判別し、競合はダイアログで解決する。",
-        "details": "旧実装: ADR-0034 / sync/link probe・preview・apply / SyncSetupWizard / LinkConflictDialog (per-file 選択 + 残り全部に適用) / keep-both 命名 / backup ref / NFC・大文字小文字のエッジガード。 【2027-01-02】両側にデータがあるときの選び方は #82 の画面 (MergeDialog) を使い回せるので、#82 を先にやるとよい。\n\n#82 は済み。選ぶ画面は packages/features/src/sync/PickDialog.tsx、片付けは conflicts.ts の settle()。元の文が無いものは commonBase() で合わせられる。",
+        "details": "旧実装: ADR-0034 / sync/link probe・preview・apply / SyncSetupWizard / LinkConflictDialog (per-file 選択 + 残り全部に適用) / keep-both 命名 / backup ref / NFC・大文字小文字のエッジガード。 【2027-01-02】両側にデータがあるときの選び方は #82 の画面 (MergeDialog) を使い回せるので、#82 を先にやるとよい。\n\n#82 は済み。選ぶ画面は packages/features/src/sync/PickDialog.tsx、片付けは conflicts.ts の settle()。元の文が無いものは commonBase() で合わせられる。\n\n【2027-01-02 完了】POST /api/sync/link (CLI は sync link) が git init から最初の同期までをする。空・片側・両側データありに対応し、両側のときは backup/pre-link-* を残して合わせ、同じ場所が違うものだけ PickDialog で聞く。残りをまとめて決める欄も足した。ADR-0034 と変えた所: 既存の同期が一時フォルダで合流するので、途中で落ちたときの再開画面は要らない / 両方残すの名前は #82 の「(同期先)」にそろえた / 違う行は #82 の決まりどおり聞かずに合わせる / .gitignore・.gitattributes は vault に書かず、.git/info/exclude と core.autocrlf=false にした。",
         "testStrategy": "空リモート / 既存リモート / 両側データありの 3 経路が壊れずに完了する。",
         "priority": "medium",
         "dependencies": [
           "37"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-02T03:20:00.000Z"
+        "updatedAt": "2027-01-02T07:00:00.000Z"
       },
       {
         "id": "39",

@@ -2,7 +2,7 @@ import type { Context } from 'cordis'
 import { isHidden } from '@loamium/server/src/agent-scope'
 import { defineFeature } from '@loamium/server/src/feature'
 import { AutoSync } from './auto'
-import type { SyncConfigRequest, SyncResult, SyncStatus } from './contract'
+import type { SyncConfigRequest, SyncLinkRequest, SyncResult, SyncStatus } from './contract'
 import { Sync } from './engine'
 
 /** 走っているかどうかを、REST・ツール・自動の同期で共有する */
@@ -14,10 +14,10 @@ export function syncOf(ctx: Context): Sync {
 }
 
 /** エージェントに見せる形。git の文には、見せない場所の名前が混ざることがある */
-function resultForAgent({ problem, pulled, conflicts, ...rest }: SyncResult): unknown {
+function resultForAgent({ problem, pulled, conflicts, ok, committed, pushed }: SyncResult): unknown {
   const shown = (paths: string[]): string[] => paths.filter((path) => !isHidden(path))
   return {
-    ...rest, pulled: shown(pulled), conflicts: shown(conflicts),
+    ok, committed, pushed, pulled: shown(pulled), conflicts: shown(conflicts),
     ...(problem === undefined ? {} : { problem: { code: problem.code, message: problem.message } }),
   }
 }
@@ -40,6 +40,12 @@ export const syncFeature = defineFeature({
     /** 同期できなかったときも 200。どこまで済んだかと理由を返す */
     app.post('/api/sync/now', async (c) => c.json(await syncOf(ctx).now()))
 
+    /** 同期先につないで、最初の同期をする。つなげなければ 400 で、何も変えない */
+    app.post('/api/sync/link', async (c) => {
+      const raw: unknown = await c.req.json().catch(() => null)
+      return c.json(await syncOf(ctx).link((typeof raw === 'object' && raw !== null ? raw : {}) as SyncLinkRequest))
+    })
+
     /** ぶつかっているファイルの両方の中身。通信はしない */
     app.get('/api/sync/conflicts', async (c) => c.json({ conflicts: await syncOf(ctx).conflicts() }))
 
@@ -52,7 +58,7 @@ export const syncFeature = defineFeature({
     })
   },
 
-  // 同期先とトークンを変えるツールは置かない (ノート全部の送り先を、エージェントが変えられてしまう)。
+  // 同期先とトークンを変える・つなぐツールは置かない (ノート全部の送り先を、エージェントが変えられてしまう)。
   // ぶつかったものを選ぶツールも置かない (選ばなかったほうの文が消えるので、人が見て決める)
   tools: [
     {
@@ -82,6 +88,8 @@ vault を、人が決めた git の同期先 (GitHub の非公開リポジトリ
 - \`ok: false\` のときは \`problem.message\` に理由があります。**そのまま人に伝えてください**
 - \`conflict\` は、ほかの端末と同じ場所を変えていたときです。手元のノートは変わっていません。
   繰り返しても直りません。同期の画面の「違いを見て選ぶ」で、どちらを残すか人に選んでもらいます
+- \`unrelated\` は、同期先に別々に作られたノートがあるときです。合わせてよいかは人が決めます。
+  同期の画面の「両方のノートを合わせる」を押してもらいます
 - \`offline\` は、変更は手元に記録済みです。つながったときにもう一度同期すれば送られます
 
 \`sync_status\` の \`auto\` が true なら、頼まれなくても同期しています。急がないなら \`sync_now\` は要りません。

@@ -126,6 +126,39 @@ export async function settle(run: Run, picks: readonly SyncPick[]): Promise<{ fo
   return { found: files.length, left }
 }
 
+/**
+ * 別々に作られた `theirs` のうち、手元と**大文字小文字や文字の組み立て (NFC / NFD) だけが違う名前**を、
+ * 手元の名前にそろえた記録を作る。そのままだと、Windows や Mac では片方がもう片方を黙って上書きする。
+ * 中身が違えば、同じ名前のファイルとしてぶつかるので、どちらも消えない。
+ */
+export async function respell(run: Run, theirs: string): Promise<string> {
+  const entries = async (at: string): Promise<(Blob & { path: string })[]> => (await run(['ls-tree', '-r', '-z', at])).split('\0').flatMap((line) => {
+    const [, mode, oid, path] = /^(\d+) \w+ ([0-9a-f]+)\t([\s\S]+)$/.exec(line) ?? []
+    return mode === undefined || oid === undefined || path === undefined ? [] : [{ mode, oid, path }]
+  })
+  const key = (path: string): string => path.normalize('NFC').toLowerCase()
+  const [mine, others] = [await entries('HEAD'), await entries(theirs)]
+  const names = new Map(mine.map(({ path }) => [key(path), path]))
+  const exact = new Set(mine.map(({ path }) => path))
+  const taken = new Set(others.map(({ path }) => path))
+  const moves = others.flatMap((file) => {
+    const to = names.get(key(file.path))
+    if (to === undefined || exact.has(file.path) || taken.has(to)) return []
+    taken.add(to)
+    return [{ file, to }]
+  })
+  if (moves.length === 0) return theirs
+  await run(['read-tree', theirs])
+  for (const { file, to } of moves) {
+    await put(run, file.path, null)
+    await put(run, to, file)
+  }
+  const tree = (await run(['write-tree'])).trim()
+  const commit = (await run(['commit-tree', '-p', theirs, '-m', 'sync: 名前の書き方をそろえる', tree])).trim()
+  await run(['reset', '--quiet', '--hard', 'HEAD'])
+  return commit
+}
+
 /** 受け取った選び方を確かめる */
 export function picksOf(raw: unknown): SyncPick[] {
   const files = typeof raw === 'object' && raw !== null ? (raw as { files?: unknown }).files : undefined

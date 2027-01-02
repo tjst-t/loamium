@@ -1024,6 +1024,9 @@ button.property-chip-label:hover { text-decoration: underline; }
 .sync-facts dd { margin: 0; overflow-wrap: anywhere; }
 .sync-files { margin: 6px 0 0; padding-left: 18px; overflow-wrap: anywhere; }
 .sync-files button { text-align: left; text-decoration: underline; color: inherit; }
+.sync-rest { margin-top: 12px; font-size: 12.5px; }
+.sync-rest summary { cursor: pointer; color: var(--ink-2); }
+.sync-rest .btn { margin-top: 8px; }
 .dialog-warn details { margin-top: 8px; }
 .dialog-warn pre { margin: 6px 0 0; max-height: 160px; overflow: auto; font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
 .dialog:has(.merge-parts) { width: 760px; }
@@ -1386,6 +1389,7 @@ body.is-drawer-open { overflow: hidden; }
   .panel-tabs .panel-title, .agent-bar-title, .agent-bar-grants, .agent-presets button, .agent-grants label, .agent-reasoning summary,
   .agent-editing button, .agent-session > button { min-height: var(--tap); }
   .task-menu-item { display: flex; align-items: center; }
+  .sync-rest summary { min-height: var(--tap); align-content: center; }
   .merge-sides { grid-template-columns: 1fr; }
   .merge-text { max-height: 30vh; }
   .search-line { align-items: center; }

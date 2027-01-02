@@ -1,7 +1,7 @@
 /** @vitest-environment node */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, truncate, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -10,6 +10,7 @@ import type { Context } from 'cordis'
 import { remoteProblem } from '@loamium/features/sync/engine'
 import { redact } from '@loamium/features/sync/git'
 import type { SyncConflict, SyncPick, SyncResult, SyncStatus } from '@loamium/features/sync/contract'
+import { pickSide } from '@loamium/features/sync/picks'
 import { createApp } from '../app'
 
 /** 本物の git で、同期先 (bare) と端末 2 台ぶんの vault を作って確かめる */
@@ -299,6 +300,146 @@ describe('ぶつかったものを選んで直す', () => {
     for (const body of [null, {}, { files: [{ path: 'a.md' }] }, { files: [{ path: 'a.md', mine: null, theirs: null, take: 'x' }] }, { files: [{ path: 'a.md', mine: 'x', theirs: 'y', take: 'mine', text: 'z' }] }]) {
       expect((await call('POST', '/api/sync/resolve', body)).status).toBe(400)
     }
+  })
+})
+
+describe('初めてつなぐ', () => {
+  const link = (body: unknown = { remoteUrl: remote }): Promise<{ status: number; body: unknown }> => call('POST', '/api/sync/link', body)
+  /** git のリポジトリになっていない vault で始め直す */
+  const plain = async (files: Record<string, string>): Promise<void> => {
+    await ctx.fiber.dispose()
+    root = join(base, 'plain')
+    await mkdir(root)
+    for (const [path, text] of Object.entries(files)) await put(path, text)
+    await start()
+  }
+  /** 同期先に、別に作られたノートを置いておく */
+  const seed = async (files: Record<string, string>, branch = 'main'): Promise<void> => {
+    git(base, 'init', '-q', '-b', branch, other)
+    git(other, 'remote', 'add', 'origin', remote)
+    for (const [path, text] of Object.entries(files)) await put(path, text, other)
+    git(other, 'add', '-A'); git(other, 'commit', '-qm', 'seed'); git(other, 'push', '-q', remote, `HEAD:${branch}`)
+  }
+  const exists = (path: string): Promise<boolean> => stat(join(root, path)).then(() => true, () => false)
+  const inRemote = (path: string): string => git(remote, 'show', `main:${path}`)
+
+  it('空の同期先: git の用意からする。鍵は送らない', async () => {
+    await plain({ 'a.md': '# A\n' })
+    await mkdir(join(root, '.loamium'), { recursive: true })
+    await put('.loamium/agent.json', '{"apiKey":"SECRET"}')
+    expect(await link()).toMatchObject({ status: 200, body: { ok: true, committed: true, pushed: true, pulled: [] } })
+    expect(inRemote('a.md')).toBe('# A\n')
+    expect(git(remote, 'ls-tree', '-r', '--name-only', 'main')).not.toContain('.loamium')
+    expect(await status()).toMatchObject({ ready: true, remoteUrl: remote, branch: 'main', changed: 0, unsent: 0 })
+    expect(git(root, 'branch', '--list', 'backup/*')).toBe('')
+  })
+
+  it('空の vault: 同期先のブランチに合わせて、中身を受け取る', async () => {
+    await seed({ 'x.md': '# X\n' }, 'trunk')
+    git(remote, 'symbolic-ref', 'HEAD', 'refs/heads/trunk')
+    await plain({})
+    expect(await link()).toMatchObject({ body: { ok: true, pulled: ['x.md'] } })
+    expect(await read('x.md')).toBe('# X\n')
+    expect((await status()).branch).toBe('trunk')
+  })
+
+  it('両方にノートがある: どちらも消さずに合わせ、前の様子を残す', async () => {
+    await seed({ 'x.md': '# X\n', 'same.md': '同じ\n', 'j.md': '# 日記\n\n相手\n' })
+    await plain({ 'a.md': '# A\n', 'same.md': '同じ\n', 'j.md': '自分\n\n# 日記\n' })
+    const { body } = await link()
+    expect(body).toMatchObject({ ok: true, pushed: true, conflicts: [], backup: expect.stringMatching(/^backup\/pre-link-\d{14}$/) as unknown })
+    for (const path of ['a.md', 'x.md', 'same.md', 'j.md']) expect(inRemote(path)).toBe(await read(path))
+    expect(await read('j.md')).toBe('自分\n\n# 日記\n\n相手\n')
+    const { backup = '' } = body as SyncResult
+    expect(git(root, 'ls-tree', '--name-only', backup).trim().split('\n')).toEqual(['a.md', 'j.md', 'same.md'])
+    expect(git(remote, 'branch')).not.toContain('backup')
+    // このあとは、ふつうの同期
+    await fromOther('x.md', '# X 2\n')
+    expect(await sync()).toMatchObject({ ok: true, pulled: ['x.md'] })
+  })
+
+  it('同じ名前で中身が違う: 選ぶまで何も変えず、選ぶとつながる', async () => {
+    await seed({ 'a.md': '相手\n', 'b.png': 'THEIRS', 'x.md': '# X\n' })
+    await plain({ 'a.md': '自分\n', 'b.png': 'MINE' })
+    expect(await link()).toMatchObject({ status: 200, body: { ok: false, pushed: false, conflicts: ['a.md', 'b.png'], problem: { code: 'conflict' } } })
+    expect(await read('a.md')).toBe('自分\n')
+    expect(await exists('x.md')).toBe(false)
+    const { conflicts } = (await call('GET', '/api/sync/conflicts')).body as { conflicts: SyncConflict[] }
+    const files = conflicts.map((file) => pickSide(file, 'both'))
+    expect((await call('POST', '/api/sync/resolve', { files })).body).toMatchObject({ ok: true, pushed: true })
+    expect(await read('a.md')).toBe('自分\n\n相手\n')
+    expect([await read('b.png'), await read('b (同期先).png')]).toEqual(['MINE', 'THEIRS'])
+    expect(inRemote('x.md')).toBe('# X\n')
+  })
+
+  it('大文字小文字や文字の組み立てだけが違う名前は、手元の名前の 1 つのノートにする', async () => {
+    const [nfc, nfd] = ['が.md'.normalize('NFC'), 'が.md'.normalize('NFD')]
+    await seed({ 'Note.md': '相手\n', [nfd]: '同じ\n' })
+    await plain({ 'note.md': '自分\n', [nfc]: '同じ\n' })
+    expect(await link()).toMatchObject({ body: { ok: false, conflicts: ['note.md'] } })
+    const { conflicts } = (await call('GET', '/api/sync/conflicts')).body as { conflicts: SyncConflict[] }
+    expect((await call('POST', '/api/sync/resolve', { files: conflicts.map((file) => pickSide(file, 'both')) })).body).toMatchObject({ ok: true })
+    expect((await readdir(root)).filter((name) => name.endsWith('.md')).sort()).toEqual(['note.md', nfc].sort())
+    expect(await read('note.md')).toBe('自分\n\n相手\n')
+  })
+
+  it('ふつうの同期で止まったあとでも、URL を入れ直さずに合わせられる', async () => {
+    await seed({ 'x.md': '# X\n' })
+    expect(await sync()).toMatchObject({ problem: { code: 'unrelated' } })
+    expect(await link({})).toMatchObject({ body: { ok: true, pushed: true } })
+    expect(await exists('x.md')).toBe(true)
+    // 合わせてよいと決めたのは 1 回だけ。同期先の中身が入れ替わったら、また聞く
+    await rm(join(other, '.git'), { recursive: true })
+    git(other, 'init', '-q', '-b', 'main')
+    git(other, 'add', '-A'); git(other, 'commit', '-qm', 'again'); git(other, 'push', '-qf', remote, 'HEAD:main')
+    expect(await sync()).toMatchObject({ problem: { code: 'unrelated' } })
+  })
+
+  it('届かない・断るときは、vault に何もしない', async () => {
+    await plain({ 'a.md': '# A\n' })
+    expect(await link({ remoteUrl: join(base, 'nowhere.git') })).toMatchObject({ status: 400, body: { error: 'not_found' } })
+    expect(await link({ remoteUrl: 'http://127.0.0.1:1/v.git' })).toMatchObject({ status: 400, body: { error: 'offline' } })
+    expect(await link({ remoteUrl: 'ext::sh -c x' })).toMatchObject({ status: 400, body: { error: 'invalid_remote' } })
+    expect(await link({})).toMatchObject({ status: 400, body: { error: 'invalid_remote' } })
+    expect(await exists('.git')).toBe(false)
+  })
+
+  it('GitHub に送れない大きさのファイルは、記録する前に知らせる', async () => {
+    await plain({ 'a.md': '# A\n', '動画.mp4': '' })
+    await truncate(join(root, '動画.mp4'), 100 * 1024 * 1024 + 1)
+    vi.stubEnv('GIT_CONFIG_COUNT', '1')
+    vi.stubEnv('GIT_CONFIG_KEY_0', `url.${remote}.insteadOf`)
+    vi.stubEnv('GIT_CONFIG_VALUE_0', 'https://github.com/me/v.git')
+    const url = { remoteUrl: 'https://github.com/me/v.git' }
+    expect(await link(url)).toMatchObject({ status: 400, body: { error: 'too_large', message: expect.stringContaining('動画.mp4') as unknown } })
+    expect(git(root, 'count-objects')).toMatch(/^0 objects/)
+    await put('.gitignore', '*.mp4\n')
+    expect(await link(url)).toMatchObject({ body: { ok: true, pushed: true } })
+  })
+
+  it('記録のある vault とブランチの名前が違うときは、勝手に変えずに直し方を言う', async () => {
+    await seed({ 'x.md': '# X\n' })
+    git(root, 'add', '-A'); git(root, 'commit', '-qm', 'a'); git(root, 'branch', '-m', 'master')
+    expect(await link()).toMatchObject({ status: 400, body: { error: 'branch_differs', message: expect.stringContaining('git branch -m main') as unknown } })
+    expect(git(remote, 'branch').trim()).toBe('* main')
+  })
+
+  it('ほかのリポジトリの中の vault は、つながない', async () => {
+    await ctx.fiber.dispose()
+    git(base, 'init', '-q', join(base, 'parent'))
+    root = join(base, 'parent', 'vault')
+    await mkdir(root)
+    await start()
+    expect(await link()).toMatchObject({ status: 400, body: { error: 'nested_repo' } })
+    expect(await exists('.git')).toBe(false)
+  })
+
+  it('書き込みを制限したサーバーでは、つながない', async () => {
+    await plain({})
+    await ctx.fiber.dispose()
+    await start('append-only')
+    expect((await link()).status).toBe(403)
+    expect(await exists('.git')).toBe(false)
   })
 })
 

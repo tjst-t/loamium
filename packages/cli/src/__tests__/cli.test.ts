@@ -72,7 +72,7 @@ describe('REST と 1:1', () => {
       ['upload', join(root, 'a.md'), 'x.txt'], ['files'], ['file', 'assets/x.txt'],
       ['agent'], ['agent', 'config'], ['agent', 'config', '--model', 'm'], ['agent', 'hide', '日記'],
       ['agent', 'ask', 'x'], ['agent', 'show', 'x'], ['agent', 'allow', 'x', 'full'], ['agent', 'stop', 'x'], ['agent', 'rm', 'x'],
-      ['sync'], ['sync', 'status'], ['sync', 'conflicts'], ['sync', 'resolve', 'mine'], ['sync', 'config', '--no-token'],
+      ['sync'], ['sync', 'status'], ['sync', 'conflicts'], ['sync', 'resolve', 'mine'], ['sync', 'link', '/nowhere'], ['sync', 'config', '--no-token'],
       ['tools'], ['help'], ['help', 'notes'],
     ]
     for (const args of all) await cli(args)
@@ -300,6 +300,19 @@ describe('sync', () => {
     expect((await cli(['sync', 'config', '--auto', 'yes'])).code).toBe(2)
     expect((await cli(['sync', 'config', '--auto', 'on'])).code).toBe(1)
     expect(await cli(['sync', 'config', '--token', '-'], 'secret\n')).toMatchObject({ code: 0, out: expect.stringContaining('トークン: あり') as unknown })
+  })
+
+  it('git の用意から、つないで送るまでを 1 回でする', async () => {
+    const remote = await mkdtemp(join(tmpdir(), 'loamium-cli-remote-'))
+    try {
+      git('init', '-q', '--bare', '-b', 'main', remote)
+      expect((await cli(['sync', 'link', remote, '--token', 'secret'])).code).toBe(2)
+      expect((await cli(['sync', 'link'])).code).toBe(1)
+      expect(await cli(['sync', 'link', remote])).toMatchObject({ code: 0, out: '送りました\n' })
+      expect(git('-C', remote, 'show', 'main:b.md')).toContain('ほんぶん')
+    } finally {
+      await rm(remote, { recursive: true, force: true })
+    }
   })
 
   it('同期先を決めて送る', async () => {

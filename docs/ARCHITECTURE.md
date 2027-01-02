@@ -58,6 +58,7 @@ pi SDK(`@earendil-works/pi-coding-agent`)をサーバー内蔵し、エージェ
 - **安全の約束**: vault 自身がリポジトリのときだけ動く(親には触らない)/ 合流は一時フォルダの worktree で作り、できあがりだけを `reset --keep` で一度に反映する。ぶつかったら vault は変えない / その間の書き込みは `VaultService.exclusive` で待たせる / `.loamium/` は送らず、受け取らない / トークンは git に環境変数で渡し、引数と `.git/config` には書かない
 - **自動の同期** (`auto.ts`、既定は切): 1 本の時計が時刻を見て決める。編集が 45 秒止まったら送り、10 分ごとに受け取り、終了時に残りを送る。送るものが無ければ通信しない。人が直すまで進まない失敗 (`needsHand`) では休む。画面に戻ったときの受け取りは UI が頼む
 - **ぶつかったとき** (`conflicts.ts`、#82): 合流の途中の index を見て、行で合わせられるものは `merge3` で合わせ、残りを `GET /api/sync/conflicts` で見せる。`POST /api/sync/resolve` は選んだものを index だけに書いて merge の記録を作り、そのまま送る。見たときの blob と違えば使わない。merge の記録があるときは rebase しない (直した結果が消えるため)
+- **初めてつなぐ** (`Sync.link`、#38・ADR-0034): `POST /api/sync/link` が、届くか確かめる (`ls-remote`) → `git init` → 同期先のブランチに合わせる → 最初の同期、までをする。届かなければ何も変えない。別々に作られた履歴は、人がつなぐと決めた同期先 (`joining`、1 回だけ) でだけ合わせ、ふつうの同期・自動の同期では `unrelated` で止まる。反映の前に `backup/pre-link-*` を切る。大文字小文字・NFC/NFD だけが違う名前は `respell` で手元の名前にそろえてから合わせる
 - 同期先の変更とぶつかったものの選択は REST と CLI だけ。エージェントには `sync_now` / `sync_status` だけを渡す
 
 ### CLI (`loamium`) (実装済 — S0c9a48)
