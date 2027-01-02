@@ -121,6 +121,7 @@ TypeScript (strict), Node.js 22, npm workspaces モノレポ。
   ⚠️ **ルーティング層の正規化に依存しないこと。** Hono は生の `../` を含む URL は 404 にするが、**URL エンコードした `%2e%2e%2f` はデコードされてハンドラに届く**。実際にこれで vault 外のファイルを読み書きできる状態になっていた (2026-08-21 に修正)。検証は必ずサービス層で行う
 - REST API と CLI コマンドは 1:1 対応。リクエスト/レスポンスは zod スキーマで検証し、型は `packages/shared` で共有
 - Markdown パース・リンク解決・ジャーナル日付処理・**round-trip 保存性**には必ずユニットテストを書く
+- **細かい場合分けは vitest、つながっていないと分からないことだけを `e2e/` に書く。** 保存は画面の文字でなく vault のファイルで確かめ、決まった秒数は待たない (`expect.poll` を使う)。揺れてもやり直しで通さない
 - **今の中身をもとに直して書くときは `ctx.vault.update(path, (current) => next)` を使う。** `read` してから `write` すると、間に来た別の書き込みを消す。Markdown を足すだけなら shared の `insertMarkdown()` を渡す
 - 書き込み系 API は監査ログ (`.loamium/audit.log`) に記録する。監査の失敗で書き込み自体を落とさない
 - **生のファイル API 禁止 / 書き込み配線は共通ヘルパー経由**: サーバーの書き込みで `fs.mkdir(recursive)` を直接呼ばない。必ず共通の `ensureDir()` を経由する。理由: `bun --compile` 済みサーバーは **bun on Windows** で既存ディレクトリへの `mkdir(recursive)` が **EEXIST を投げる** (Node/tsx・bun-linux では再現しない)。OneDrive 配下 vault で顕在化する。新規サーバーコードを足したら `grep 'mkdir(' <新規ファイル>` で確認する
@@ -142,8 +143,9 @@ TypeScript (strict), Node.js 22, npm workspaces モノレポ。
 
 | ターゲット | 内容 |
 |---|---|
-| `make gate` | **CI が回すゲート一式** (lint + roundtrip + test) |
-| `make lint` | shared / server / ui / cli の型検査 |
+| `make gate` | **CI が回すゲート一式** (lint + roundtrip + test)。CI はこのあと `make e2e` も回す |
+| `make e2e` | 本物の Chrome で主要な操作を確かめる (`e2e/`)。1 件ごとに一時 vault・サーバーを起こす。絞るときは `ARGS='-g リネーム'` |
+| `make lint` | shared / features / server / ui / cli / e2e の型検査 |
 | `make test` | vitest (Milkdown 実体・書き手の収束・vault・feature 契約) |
 | `make roundtrip` | shared のプロセッサ単体の round-trip 判定 |
 | `make serve` / `serve-ui` | 開発サーバ (別ターミナルで併用) |

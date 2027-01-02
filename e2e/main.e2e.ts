@@ -1,0 +1,142 @@
+import { expect, test } from './harness'
+
+/**
+ * 主要な操作が、本物のブラウザと本物のサーバーで最後まで通ること (task #68)。
+ * 細かい場合分けは vitest に置く。ここは、つながっていないと分からないことだけを確かめる。
+ */
+
+test.describe('編集と保存', () => {
+  test.use({ notes: { 'メモ.md': '# 見出し\n\nはじめの段落\n' } })
+
+  test('打った文が自動で保存され、読み直しても残る', async ({ page, vault, openNote }) => {
+    const body = await openNote('メモ.md')
+    await body.getByText('はじめの段落').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type('に続き')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('次の段落')
+
+    await expect.poll(() => vault.read('メモ.md')).toBe('# 見出し\n\nはじめの段落に続き\n\n次の段落\n')
+    await expect(page.getByRole('button', { name: '保存済み' })).toBeVisible()
+
+    await page.reload()
+    await expect(page.locator('.ProseMirror')).toContainText('次の段落')
+  })
+
+  test('保存が済んでもカーソルは動かず、続けて打てる', async ({ page, vault, openNote }) => {
+    const body = await openNote('メモ.md')
+    await body.getByText('はじめの段落').click()
+    await page.keyboard.press('Home')
+    await page.keyboard.type('A')
+    await expect.poll(() => vault.read('メモ.md')).toContain('Aはじめの段落')
+    await expect(page.getByRole('button', { name: '保存済み' })).toBeVisible()
+
+    await page.keyboard.type('B')
+    await expect.poll(() => vault.read('メモ.md')).toBe('# 見出し\n\nABはじめの段落\n')
+  })
+
+  test('段落の間は 1 行空いて見えない', async ({ page, openNote }) => {
+    const body = await openNote('メモ.md')
+    await body.getByText('はじめの段落').click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('次の段落')
+    const first = await body.getByText('はじめの段落').boundingBox()
+    const second = await body.getByText('次の段落').boundingBox()
+    if (first === null || second === null) throw new Error('段落が見えていません')
+    const gap = second.y - (first.y + first.height)
+    expect(gap).toBeGreaterThan(0)
+    expect(gap).toBeLessThan(first.height / 2)
+  })
+})
+
+test.describe('ノートの切り替え', () => {
+  test.use({ notes: { 'いち.md': 'いちの本文\n', 'に.md': 'にの本文\n' } })
+
+  test('打った直後に別のノートへ移っても、元のノートにだけ保存される', async ({ page, vault, openNote }) => {
+    const body = await openNote('いち.md')
+    await body.getByText('いちの本文').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type('を直した')
+    // 自動保存を待たずに移る
+    await page.locator('.tree-label[title="に.md"]').click()
+    await expect(body).toHaveText('にの本文')
+
+    await expect.poll(() => vault.read('いち.md')).toBe('いちの本文を直した\n')
+    expect(await vault.read('に.md')).toBe('にの本文\n')
+
+    await page.getByRole('button', { name: '戻る' }).click()
+    await expect(body).toHaveText('いちの本文を直した')
+  })
+})
+
+test.describe('リンク', () => {
+  test.use({ notes: { '元.md': '[[先]] を見る\n\nここに足す\n', '先.md': '先の本文\n' } })
+
+  test('押すとリンク先のノートが開く', async ({ page, openNote }) => {
+    const body = await openNote('元.md')
+    await body.locator('.wikilink').click()
+    await expect(body).toHaveText('先の本文')
+    await expect(page.getByRole('navigation', { name: 'いまいる場所' })).toContainText('先')
+  })
+
+  test('[[ の候補をキーボードだけで選んで入れられる', async ({ page, vault, openNote }) => {
+    const body = await openNote('元.md')
+    await body.getByText('ここに足す').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' [[先')
+    await expect(page.getByRole('option', { name: '先' }).first()).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect.poll(() => vault.read('元.md')).toBe('[[先]] を見る\n\nここに足す [[先]]\n')
+  })
+})
+
+test.describe('検索', () => {
+  test.use({ notes: { '今日.md': '今日の本文\n', '資料/果物.md': '# 果物\n\n青いりんごの話\n' } })
+
+  test('Ctrl+K で本文の語から探し、Enter で開く', async ({ page, openNote }) => {
+    const body = await openNote('今日.md')
+    await page.keyboard.press('Control+k')
+    await page.keyboard.type('りんご')
+    await expect(page.locator('.palette-item', { hasText: '果物' })).toBeVisible()
+    await page.keyboard.press('Enter')
+    await expect(body).toContainText('青いりんごの話')
+  })
+})
+
+test.describe('リネーム', () => {
+  test.use({ notes: { '旧.md': '旧の本文\n', '参照.md': '[[旧]] を指す\n' } })
+
+  test('名前を変えると、ファイルと、ほかのノートのリンクも変わる', async ({ page, vault, openNote }) => {
+    const body = await openNote('旧.md')
+    await page.locator('.tree-label[title="旧.md"]').hover()
+    await page.getByRole('button', { name: '旧 の操作', exact: true }).click()
+    await page.getByRole('menuitem', { name: '名前の変更…' }).click()
+    await page.getByRole('textbox', { name: '名前の変更' }).fill('新')
+    await page.keyboard.press('Enter')
+
+    await expect.poll(() => vault.has('新.md')).toBe(true)
+    expect(vault.has('旧.md')).toBe(false)
+    await expect.poll(() => vault.read('参照.md')).toBe('[[新]] を指す\n')
+    await expect(page.getByRole('navigation', { name: 'いまいる場所' })).toContainText('新')
+    await expect(body).toHaveText('旧の本文')
+  })
+})
+
+test.describe('スマホの幅', () => {
+  test.use({
+    viewport: { width: 390, height: 844 },
+    hasTouch: true,
+    notes: { 'いち.md': 'いちの本文\n', 'に.md': 'にの本文\n' },
+  })
+
+  test('左の引き出しからノートを開くと、引き出しが閉じて本文が見える', async ({ page, openNote }) => {
+    const body = await openNote('いち.md')
+    await page.getByRole('button', { name: 'ノートを開く' }).tap()
+    await page.locator('.tree-label[title="に.md"]').tap()
+    await expect(body).toHaveText('にの本文')
+    await expect(page.locator('.tree-label[title="に.md"]')).not.toBeInViewport()
+    const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)
+    expect(overflow).toBeLessThanOrEqual(0)
+  })
+})

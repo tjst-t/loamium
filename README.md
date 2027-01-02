@@ -146,7 +146,7 @@ skill/        # Claude Code 用 Skill (自然言語 → CLI 変換)
 
 ```sh
 make test      # Vitest (shared ユニット + API/CLI 受け入れテスト、JUnit XML を reports/ に出力)
-make test-ui   # Playwright (mock + 実サーバー E2E。初回は npx playwright install chromium)
+make e2e       # Playwright (本物の Chrome + 実サーバー。Google Chrome が要る)
 make lint      # tsc --noEmit (全 workspace)
 make build     # ビルド
 ```

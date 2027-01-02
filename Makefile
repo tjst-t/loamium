@@ -5,7 +5,7 @@ NVM  := if [ -s "$$HOME/.nvm/nvm.sh" ]; then . "$$HOME/.nvm/nvm.sh"; nvm use 22 
 BUN   = $$([ -x "$$HOME/.bun/bin/bun" ] && echo "$$HOME/.bun/bin/bun" || command -v bun)
 CORPUS ?= packages/server/src/samples
 
-.PHONY: install lint test roundtrip gate build install-cli serve serve-ui fmt clean
+.PHONY: install lint test e2e roundtrip gate build install-cli serve serve-ui fmt clean
 
 install:
 	$(NVM) npm install
@@ -16,6 +16,7 @@ lint:
 	$(NVM) npx tsc -p packages/server --noEmit
 	$(NVM) npx tsc -p packages/ui --noEmit
 	$(NVM) npx tsc -p packages/cli --noEmit
+	$(NVM) npx tsc -p e2e --noEmit
 
 ## 不変条件 2 の gate (1): packages/shared のプロセッサ単体
 roundtrip:
@@ -25,7 +26,12 @@ roundtrip:
 test:
 	$(NVM) npx vitest run
 
-## CI が回すゲート一式
+## 本物のブラウザ (入っている Chrome) で主要な操作を確かめる。1 件ずつ一時 vault とサーバーを起こす
+## 絞るとき: make e2e ARGS='-g リネーム'
+e2e:
+	$(NVM) npx playwright test $(ARGS)
+
+## CI が回すゲート一式 (CI はこのあと make e2e も回す)
 gate: lint roundtrip test
 
 ## 本番ビルド: プラグインは静的登録。動的 import を持ち込まないこと

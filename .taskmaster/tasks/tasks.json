@@ -892,15 +892,15 @@
         "id": "68",
         "title": "ブラウザ e2e テスト (Playwright) の土台",
         "description": "主要な操作を本物のブラウザで自動確認し、CI のゲートで壊れたら気づけるようにする。",
-        "details": "rebuild のテストは vitest / jsdom だけ (package.json に Playwright が無い。CLAUDE.md の Tech Stack には載っている)。カーソル・IME・フォーカス・スクロールの不具合は jsdom では捕まらず、これまで実機で見つけている。main: 一時 vault + エフェメラルポートのハーネスと e2e 一式。旧テストは CodeMirror の DOM 前提なので移植せず、ハーネスの考え方だけ使う。最初は 編集→保存 / ノート切り替え / リンク / 検索 / リネーム の 5 本に絞る。",
+        "details": "rebuild のテストは vitest / jsdom だけ (package.json に Playwright が無い。CLAUDE.md の Tech Stack には載っている)。カーソル・IME・フォーカス・スクロールの不具合は jsdom では捕まらず、これまで実機で見つけている。main: 一時 vault + エフェメラルポートのハーネスと e2e 一式。旧テストは CodeMirror の DOM 前提なので移植せず、ハーネスの考え方だけ使う。最初は 編集→保存 / ノート切り替え / リンク / 検索 / リネーム の 5 本に絞る。 【2027-01-02 完了】make e2e (e2e/ と playwright.config.ts)。1 件ごとに一時 vault とサーバーを空きポートで起こし、配るものと同じビルドの画面を本物の Chrome で操作する。9 件: 保存と読み直し / 保存後のカーソル / 段落の間 (#81) / ノート切り替え / リンクを開く / [[ 補完 / 検索 / リネームとリンクの書き換え / スマホの引き出し。CI は gate.yml で make gate のあとに回す。IME の変換は含まない。",
         "testStrategy": "make の 1 コマンドで通り、gate.yml でも実行される。意図的に自動保存を壊すと落ちる。",
         "priority": "medium",
         "dependencies": [
           "53"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2027-01-02T05:55:00.000Z"
       },
       {
         "id": "69",

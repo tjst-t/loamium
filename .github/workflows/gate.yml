@@ -22,3 +22,13 @@ jobs:
       - run: npm ci
       - name: gate (lint + roundtrip + test)
         run: make gate
+      # 本物のブラウザで主要な操作を確かめる。Chrome は ubuntu-latest に入っているものを使う
+      - name: e2e
+        run: make e2e
+      # 落ちたときの画面と操作の記録 (npx playwright show-trace で開ける)
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: e2e-report
+          path: reports/e2e
+          if-no-files-found: ignore
