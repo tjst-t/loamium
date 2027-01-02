@@ -3,8 +3,9 @@ import { Hono, type Context as Request } from 'hono'
 import { serve } from '@hono/node-server'
 import { JournalDateError, VaultPathError } from '@loamium/shared'
 import { CapabilityError, InputError, ModeError, VaultConflictError, VaultNotFoundError } from '../errors'
+import { guard, type AllowedHosts } from './guard'
 
-export interface HttpConfig { port: number; hostname: string }
+export interface HttpConfig { port: number; hostname: string; allowedHosts?: AllowedHosts }
 
 /** どの経路にも当たらなかったときに答えるもの。答えないなら null (404 になる) */
 export type Fallback = (c: Request) => Promise<Response | null>
@@ -20,6 +21,9 @@ export class HttpService extends Service {
 
   constructor(ctx: Context, public config: HttpConfig) {
     super(ctx, 'http')
+
+    // ルートより先に置く。どの機能の口も、ここを通ってから
+    this.app.use(guard(config.allowedHosts ?? []))
 
     this.app.onError((err, c) => {
       if (err instanceof VaultPathError) {

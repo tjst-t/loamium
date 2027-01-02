@@ -1,5 +1,6 @@
 import { parseServerMode, SERVER_MODES } from '@loamium/shared'
 import { createApp } from './app'
+import { parseAllowedHosts } from './plugins/guard'
 import { findUi } from './plugins/ui-files'
 
 const mode = parseServerMode(process.env['LOAMIUM_MODE'])
@@ -23,6 +24,7 @@ const ctx = await createApp({
   hostname: process.env['LOAMIUM_HOST'] ?? '127.0.0.1',
   mode,
   uiDir: uiDir ?? undefined,
+  allowedHosts: parseAllowedHosts(process.env['LOAMIUM_ALLOWED_HOSTS']),
 })
 
 let ending = false

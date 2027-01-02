@@ -36,6 +36,7 @@ docker compose up -d      # → http://localhost:3000
 | `LOAMIUM_UID` / `LOAMIUM_GID` | `1000` | ノートの持ち主の番号 (`id -u` / `id -g`)。違うと書き込めない |
 | `LOAMIUM_PORT` | `3000` | 開くポート |
 | `LOAMIUM_MODE` | `full` | `read-only` で書き込みなし、`append-only` で追記だけ |
+| `LOAMIUM_ALLOWED_HOSTS` | なし | 開いてよい名前。「ほかの端末から開く」を参照 |
 | `TZ` | `Asia/Tokyo` | 「今日」の区切り |
 | `WITH_CHROMIUM` | なし | `1` にすると、PDF の書き出しに使う Chromium も入れる (その分イメージが大きくなる。変えたら `docker compose up -d --build`) |
 
@@ -63,6 +64,7 @@ Release が無いときや手を入れたときは、Node 22 と [bun](https://b
 | `PORT` | `3000` | 開くポート |
 | `LOAMIUM_HOST` | `127.0.0.1` | 受け付けるアドレス。`0.0.0.0` でほかの端末からも |
 | `LOAMIUM_MODE` | `full` | 上の表と同じ |
+| `LOAMIUM_ALLOWED_HOSTS` | なし | 開いてよい名前。「ほかの端末から開く」を参照 |
 | `LOAMIUM_UI_DIST` | 実行ファイルの隣の `ui/` | 画面のファイルの場所。無ければ API だけが動く |
 | `LOAMIUM_CHROME` | 自動で探す | PDF の書き出しに使う Chrome / Chromium |
 
@@ -90,6 +92,15 @@ systemctl --user enable --now loamium
 - **Tailscale** (自分の端末だけで使うなら手軽): `tailscale serve 3000`。自分の tailnet の端末だけが https で開ける
 - **Cloudflare Tunnel + Access**: 名前付きの Tunnel を `http://localhost:3000` に向け、Access でログインできる人を絞る。Access を付けずに公開しない
 - **Caddy などのリバースプロキシ**: `reverse_proxy localhost:3000` に、`basic_auth` などの認証を必ず付ける
+
+**名前で開くときは `LOAMIUM_ALLOWED_HOSTS` にその名前を書きます。** 書かないと「という名前で開くことは許されていません」と出ます。`localhost`・IP アドレス・サーバーの機械の名前 (と `名前.local`) は、書かなくても開けます。
+
+```sh
+LOAMIUM_ALLOWED_HOSTS=notes.example.com          # カンマで区切って並べられる
+LOAMIUM_ALLOWED_HOSTS=.your-tailnet.ts.net       # 先頭に . を付けると、その下の名前を全部
+```
+
+ブラウザで開いたほかのサイトが、手元のノートを読み書きするのを防ぐためです。`all` にすると名前を確かめなくなるので、勧めません。
 
 信頼できる LAN の中だけで使うなら、`docker-compose.yml` の `127.0.0.1:` を消すか、`LOAMIUM_HOST=0.0.0.0` にします。ただし http のままだと、ホーム画面に入れたときのオフラインの案内など、https が要る機能は動きません。
 

@@ -17,5 +17,7 @@ services:
       # 「今日」の区切り
       TZ: ${TZ:-Asia/Tokyo}
       LOAMIUM_MODE: ${LOAMIUM_MODE:-full}
+      # localhost と IP のほかに、開いてよい名前 (DEPLOY.md の「ほかの端末から開く」)
+      LOAMIUM_ALLOWED_HOSTS: ${LOAMIUM_ALLOWED_HOSTS:-}
     init: true
     restart: unless-stopped

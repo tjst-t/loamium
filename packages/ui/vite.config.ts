@@ -22,7 +22,8 @@ export default defineConfig(({ mode }) => {
     define: { __APP_VERSION__: JSON.stringify(packVersion()) },
     server: {
       port: Number(process.env['UI_PORT'] ?? 5173),
-      proxy: { '/api': `http://127.0.0.1:${process.env['PORT'] ?? 8200}` },
+      // 名前はここ (Vite) が確かめる。サーバーには、開いた名前を X-Forwarded-Host で伝える
+      proxy: { '/api': { target: `http://127.0.0.1:${process.env['PORT'] ?? 8200}`, changeOrigin: true, xfwd: true } },
       ...(allowedHosts !== undefined ? { allowedHosts } : {}),
     },
   }

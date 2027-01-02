@@ -6,6 +6,7 @@ import { VaultService } from './plugins/vault'
 import { NoteIndexService } from './plugins/note-index'
 import { SseService } from './plugins/sse'
 import { WatcherService } from './plugins/watcher'
+import type { AllowedHosts } from './plugins/guard'
 import { HttpService } from './plugins/http'
 import { ToolsService } from './plugins/tools'
 import { uiFiles } from './plugins/ui-files'
@@ -41,6 +42,8 @@ export interface AppConfig {
   mode?: ServerMode
   /** 同じポートで配る画面の場所。省くと API だけ */
   uiDir?: string | undefined
+  /** localhost・IP・この機械の名前のほかに、開いてよい名前 */
+  allowedHosts?: AllowedHosts
 }
 
 /**
@@ -59,7 +62,7 @@ export async function createApp(config: AppConfig): Promise<Context> {
   ctx.plugin(SseService)
   ctx.plugin(WatcherService)
   ctx.plugin(ToolsService)
-  ctx.plugin(HttpService, { port: config.port, hostname: config.hostname })
+  ctx.plugin(HttpService, { port: config.port, hostname: config.hostname, allowedHosts: config.allowedHosts ?? [] })
   if (config.uiDir !== undefined) ctx.plugin(uiFiles, { dir: config.uiDir })
 
   // 1 機能 = 1 プラグイン。REST・エージェントツール・help を同時に登録する

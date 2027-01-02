@@ -100,6 +100,8 @@ LOAMIUM_UI_ALLOWED_HOSTS=".example.com" make serve-ui HOST=0.0.0.0
 
 未設定なら既定どおり localhost / IP アドレスのみ許可(ドメイン経由は拒否)。
 
+これは開発サーバー (Vite) の設定です。`loamium-server` を直接、名前で開くときは `LOAMIUM_ALLOWED_HOSTS` を使います([`DEPLOY.md`](DEPLOY.md))。
+
 ### CLI
 
 ```sh

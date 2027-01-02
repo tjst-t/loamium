@@ -550,7 +550,7 @@
         "id": "41",
         "title": "内蔵オフライン LLM",
         "description": "外部 API なしでもエージェントが動くよう、ローカル LLM をアプリ内で動かす (モデルのダウンロード管理付き)。",
-        "details": "旧実装: ADR-0025 / node-llama-cpp in-process + OpenAI 互換 shim + モデル一覧/DL/削除 API。\n\n【人の判断待ち (2027-01-02)】エンジンをどう持つか。ADR-0025 (in-process の node-llama-cpp) は今の配り方 (bun の単一バイナリ、ADR-0008) と合わないので、変えるなら ADR-0025 を改める。\n- 案A (おすすめ): llama.cpp 公式の llama-server を子プロセスで動かす (ADR-0025 の退避先)。本体には入れず、設定の画面で「入れる」を押したときに、版と sha256 を固定した公式の配布物を取る。\n- 案B: 案A と同じだが、llama-server を最初から同梱する。ネット無しで入るが、どの配布物も大きくなる。\n- 案C: 内蔵しない。LM Studio・Ollama・llama-server を自分で入れてつなぐ案内だけを書く (つなぐのは今でもできる)。\n調べたこと (linux x64):\n- node-llama-cpp 3.22.5 は `bun run` では動くが、`bun build --compile` した1つのファイルでは起動に失敗した (binariesGithubRelease.json が無い)。addon を隣に置くなどの回避は試していない。\n- llama.cpp b13895 の公式配布物は 15〜27 MB (CPU 版、展開後は linux x64 で 61 MB)。Windows・macOS・Linux の x64/arm64 がある。\n- llama-server を `.loamium/agent.json` の接続先にするだけで、今のエージェントがコードの変更なしで動いた (Qwen2.5-3B Q4 = 2.1 GB、-c 16384、読み取りのみ)。ツールの呼び出しもできた。\n- 速さ (EPYC の 4 スレッド): 最初の返事まで約 25 秒 (指示とツールの説明 3,404 トークンの読み込みが 23 秒)、次の発言は約 3 秒。メモリ 2.8 GB。ふつうのノート PC・Windows では測っていない。\n- 勧めるモデルはライセンスも見て選ぶ。",
+        "details": "旧実装: ADR-0025 / node-llama-cpp in-process + OpenAI 互換 shim + モデル一覧/DL/削除 API。\n\n【人の判断待ち (2027-01-02)】エンジンをどう持つか。ADR-0025 (in-process の node-llama-cpp) は今の配り方 (bun の単一バイナリ、ADR-0008) と合わないので、変えるなら ADR-0025 を改める。\n- 案A (おすすめ): llama.cpp 公式の llama-server を子プロセスで動かす (ADR-0025 の退避先)。本体には入れず、設定の画面で「入れる」を押したときに、版と sha256 を固定した公式の配布物を取る。\n- 案B: 案A と同じだが、llama-server を最初から同梱する。ネット無しで入るが、どの配布物も大きくなる。\n- 案C: 内蔵しない。LM Studio・Ollama・llama-server を自分で入れてつなぐ案内だけを書く (つなぐのは今でもできる)。\n調べたこと (linux x64):\n- node-llama-cpp 3.22.5 は `bun run` では動くが、`bun build --compile` した1つのファイルでは起動に失敗した (binariesGithubRelease.json が無い)。addon を隣に置くなどの回避は試していない。\n- llama.cpp b13895 の公式配布物は 15〜27 MB (CPU 版、展開後は linux x64 で 61 MB)。Windows・macOS・Linux の x64/arm64 がある。\n- llama-server を `.loamium/agent.json` の接続先にするだけで、今のエージェントがコードの変更なしで動いた (Qwen2.5-3B Q4 = 2.1 GB、-c 16384、読み取りのみ)。ツールの呼び出しもできた。\n- 速さ (EPYC の 4 スレッド): 最初の返事まで約 25 秒 (指示とツールの説明 3,404 トークンの読み込みが 23 秒)、次の発言は約 3 秒。メモリ 2.8 GB。ふつうのノート PC・Windows では測っていない。\n- 勧めるモデルはライセンスも見て選ぶ。\n\n【決定 2027-01-02】人が自主判断で進めてよいと了承。案A で進める。",
         "testStrategy": "モデルを DL→選択→オフラインでチャットが成立する。",
         "priority": "low",
         "dependencies": [
@@ -1201,15 +1201,15 @@
       },
       {
         "id": "91",
-        "title": "【提案】ほかのサイトの画面から、手元のサーバーへ書き込めないようにする",
+        "title": "ほかのサイトの画面から、手元のサーバーへ書き込めないようにする",
         "description": "Loamium を動かしている機械で悪意のあるサイトを開くと、そのサイトが手元のサーバーにノートを書き込める。",
-        "details": "2027-01-02、#48 の確認で見つけた。curl で Origin: https://evil.example・content-type: text/plain を付けた POST /api/notes/x.md と POST /api/append が 200 で通り、ファイルができた。Host: evil.example の GET も中身を返した。本物のブラウザで別のサイトから試してはいない (ブラウザ側の制限で止まる場合はある)。認証が無く、Origin も Host も見ていないため。Host を見ないので DNS リバインディングで中身を読まれる恐れもある。案: 書き込みは Origin が自分の Host と違えば断り、Host は localhost・IP・LOAMIUM_ALLOWED_HOSTS に書いたものだけ受ける。プロキシの後ろで使っている人は、ホスト名の設定が新しく要る。",
+        "details": "2027-01-02、#48 の確認で見つけた。curl で Origin: https://evil.example・content-type: text/plain を付けた POST /api/notes/x.md と POST /api/append が 200 で通り、ファイルができた。Host: evil.example の GET も中身を返した。本物のブラウザで別のサイトから試してはいない (ブラウザ側の制限で止まる場合はある)。認証が無く、Origin も Host も見ていないため。Host を見ないので DNS リバインディングで中身を読まれる恐れもある。案: 書き込みは Origin が自分の Host と違えば断り、Host は localhost・IP・LOAMIUM_ALLOWED_HOSTS に書いたものだけ受ける。プロキシの後ろで使っている人は、ホスト名の設定が新しく要る。\n\n【実装 2027-01-02】server/src/plugins/guard.ts が、どの機能の口よりも先に見る。(1) Host は localhost・IP・この機械の名前・LOAMIUM_ALLOWED_HOSTS (カンマ区切り、先頭 . で下の全部、all で見ない) だけ。(2) /api は Sec-Fetch-Site が same-origin か none のものだけ。無いとき (LAN の http) は Origin を Host・X-Forwarded-Host と比べる。どちらのヘッダも無い CLI・curl は通す。読むだけの API も断る (GET /api/journal はノートを作ることがある) が、リンクから開くのは通す。Vite は X-Forwarded-Host を付けて渡す。実ブラウザでは、守りを外すと別のサイトの form から書けることを確かめた (e2e/other-site.e2e.ts)。",
         "testStrategy": "別の Origin からの書き込みと、知らない Host が 403。画面・CLI・プロキシ経由の許したホストは今までどおり動く。",
         "priority": "high",
         "dependencies": [],
-        "status": "deferred",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-02T10:10:00.000Z"
+        "updatedAt": "2027-01-02T13:45:00.000Z"
       },
       {
         "id": "92",
@@ -1247,6 +1247,19 @@
         "testStrategy": "拡張子なしで読める。無い名前では絶対パスを含まない not_found が返る。",
         "priority": "low",
         "dependencies": [],
+        "status": "deferred",
+        "subtasks": []
+      },
+      {
+        "id": "95",
+        "title": "【提案】ほかのサイトの枠 (iframe) の中に Loamium を出させない",
+        "description": "悪意のあるサイトが Loamium を透明な枠で重ね、人に気付かれずに押させる手口 (クリックジャッキング) への守りが無い。",
+        "details": "#91 の続き。画面のページに Content-Security-Policy: frame-ancestors 'self' を付ける。banto cloud の画面の中など、枠の中で使っている人がいれば見えなくなるので、許す場所を設定できるようにする。",
+        "testStrategy": "別のサイトの iframe では表示されない。デスクトップ版と単独のタブは今までどおり。",
+        "priority": "low",
+        "dependencies": [
+          "91"
+        ],
         "status": "deferred",
         "subtasks": []
       }
