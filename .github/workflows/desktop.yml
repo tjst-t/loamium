@@ -12,6 +12,10 @@ on:
       - 'desktop/**'
       - 'packages/server/src/index.ts'
       - 'packages/server/src/plugins/**'
+      # 枠なしの窓の、窓のボタンとの重なりはここで決まる
+      - 'packages/ui/src/App.tsx'
+      - 'packages/ui/src/styles.css'
+      - 'packages/ui/src/window-frame.ts'
       - 'Makefile'
       - '.github/workflows/desktop.yml'
   workflow_dispatch:
