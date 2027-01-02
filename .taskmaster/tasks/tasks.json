@@ -1060,6 +1060,18 @@
         ],
         "status": "deferred",
         "subtasks": []
+      },
+      {
+        "id": "81",
+        "title": "WYSIWYG の余白と行間を見直す",
+        "description": "人の依頼: Enter で段落を分けたとき、見た目まで 1 行空くのをやめ、程よい行間にする。Markdown に入る空行と .md 表示は変えない。",
+        "details": "余白を styles.css の --gap-* にまとめた。段落 8px、枠のあるもの 16px、水平線 24px、見出しの前 h1 36 / h2 30 / h3 22 / h4 18px、見出しの後 6px (h1 は 12px)。行間 1.75 は据え置き。Milkdown が本文にも .editor を付けるため本文が flex になり、余白が重ならず、水平線が幅 0 で見えていなかったのも直した。目次から飛んだ見出しが上のバーの裏に隠れるのも直した (scroll-margin-top)。",
+        "testStrategy": "実ブラウザで前後を比較 (PC・スマホ幅、明暗)。Enter の連打、空の段落、操作バー、見出しのつまみ、目次、クエリの編集。自動の見た目のテストは無い (#68 の e2e で足せる)。",
+        "priority": "high",
+        "dependencies": [],
+        "status": "done",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T05:35:00.000Z"
       }
     ],
     "metadata": {

@@ -443,22 +443,68 @@ button.property-chip-label:hover { text-decoration: underline; }
 .editor-body > * { width: 100%; min-width: 0; }
 .milkdown, .source-view { width: 100%; max-width: var(--measure); margin-inline: auto; }
 
+/* Milkdown は本文にも .editor を付けるので、画面の枠の flex を打ち消す (flex の中では余白が重ならず足される) */
 .milkdown .ProseMirror {
-  outline: none; caret-color: var(--accent);
+  display: block; outline: none; caret-color: var(--accent);
   font-family: var(--mono); font-size: 15px; line-height: 1.75;
 }
-.milkdown .ProseMirror :is(p, blockquote, pre, table) { margin: 0; }
-.milkdown .ProseMirror > :not(:first-child) { margin-top: 1.5em; }
+
+/*
+ * --- 余白 ---
+ * 決めるのはこの変数だけ。**近いものほど続いて見え、離すほど区切れて見える**ように、
+ * 文 < 枠のあるもの < 見出しの前 の順に広げる。隣り合う余白は重なって広いほうだけが効く (margin の相殺)。
+ * 文の間は「改行より少し広いが、空行には見えない」幅。空けたいときは空の段落が 1 行ぶんを取る。
+ * セレクタは :where で弱くしてある (ウィジェットの中の margin: 0 に勝たない)
+ */
+.milkdown {
+  --gap-text: 8px;             /* 段落・リスト */
+  --gap-item: 2px;             /* リストの項目 */
+  --gap-block: 16px;           /* 枠や面のあるもの (コード・表・callout・引用・図・埋め込み…) */
+  --gap-rule: 24px;            /* 水平線 */
+  --gap-h1: 36px;              /* 見出しの前 */
+  --gap-h2: 30px;
+  --gap-h3: 22px;
+  --gap-h4: 18px;
+  --gap-heading-after: 6px;    /* 見出しの後。下の文に付ける */
+  --gap-h1-after: 12px;        /* h1 は字が大きいので、後も少し広く */
+  --gap-heading-block: 10px;   /* 見出しの後に、枠のあるものか次の見出しが来るとき */
+}
+/* 面の中は字も小さいので、同じ並びのまま詰める (面そのものの外側には効かせないよう、子に決める) */
+.milkdown :is(.callout, .embed-body) > * {
+  --gap-text: 6px; --gap-item: 1px; --gap-block: 10px; --gap-rule: 14px;
+  --gap-h1: 18px; --gap-h2: 16px; --gap-h3: 14px; --gap-h4: 12px; --gap-heading-after: 4px; --gap-h1-after: 6px; --gap-heading-block: 8px;
+}
+.milkdown :where(.ProseMirror) :where(p, blockquote, pre, table, ul, ol, hr, h1, h2, h3, h4, h5, h6) { margin: 0; }
+.milkdown :where(.ProseMirror, .ProseMirror blockquote, .embed-body) > :where(*) { margin-block: var(--gap-text); }
+.milkdown :where(.ProseMirror, .ProseMirror blockquote, .embed-body) > :where(pre, table, blockquote, .is-embed-only, .embed-card, .embed-table, .attachment, .diagram, .math-block, .math-render, .query-result) { margin-block: var(--gap-block); }
+.milkdown :where(.ProseMirror, .ProseMirror blockquote, .embed-body) > :where(hr) { margin-block: var(--gap-rule); }
+.milkdown :where(.ProseMirror, .ProseMirror blockquote, .embed-body) > :where(h1, h2, h3, h4, h5, h6) { margin-block: var(--gap-h4) 0; }
+.milkdown :where(.ProseMirror, .ProseMirror blockquote, .embed-body) > :where(h1) { margin-top: var(--gap-h1); }
+.milkdown :where(.ProseMirror, .ProseMirror blockquote, .embed-body) > :where(h2) { margin-top: var(--gap-h2); }
+.milkdown :where(.ProseMirror, .ProseMirror blockquote, .embed-body) > :where(h3) { margin-top: var(--gap-h3); }
+.milkdown :where(h1, h2, h3, h4, h5, h6) + :where(*) { margin-top: var(--gap-heading-after); }
+/* 図・数式・クエリは、畳んだ記法の次に描いたものが来る */
+.milkdown :where(h1, h2, h3, h4, h5, h6) + :where(h1, h2, h3, h4, h5, h6, pre, table, blockquote, .is-embed-only, .embed-card, .embed-table, .attachment, .math-block),
+.milkdown :where(h1, h2, h3, h4, h5, h6) + :where(.is-rendered) + :where(.ProseMirror-widget) { margin-top: var(--gap-heading-block); }
+.milkdown :where(h1) + :where(*) { margin-top: var(--gap-h1-after); }
+.milkdown :where(.ProseMirror, .ProseMirror blockquote, .embed-body) > :where(:first-child, .is-rendered:first-child + .ProseMirror-widget) { margin-top: 0; }
+.milkdown :where(.ProseMirror, .ProseMirror blockquote, .embed-body) > :where(:last-child) { margin-bottom: 0; }
+/* リスト: 項目は詰め、項目の間に空行を書いたリストと、項目の中の 2 つ目の段落は文の間と同じだけ空ける */
+.milkdown :where(.ProseMirror li) + :where(li), .milkdown :where(.ProseMirror li) > :where(ul, ol) { margin-top: var(--gap-item); }
+.milkdown :where(.ProseMirror :is(ul, ol)[data-spread='true'] > li) + :where(li),
+.milkdown :where(.ProseMirror li > p) ~ :where(p) { margin-top: var(--gap-text); }
+.milkdown :where(.ProseMirror li > p) ~ :where(pre, table, blockquote) { margin-block: var(--gap-heading-block); }
+/* クエリの結果の行は本文のリストではない */
+.milkdown :where(.query-result li, .query-result li > ul) { margin: 0; }
 
 .milkdown .ProseMirror h1, .milkdown .ProseMirror h2, .milkdown .ProseMirror h3,
 .milkdown .ProseMirror h4, .milkdown .ProseMirror h5, .milkdown .ProseMirror h6 {
-  position: relative; margin-block: 0; font-size: 1em; font-weight: 700; line-height: 1.5;
+  position: relative; scroll-margin-top: 62px; /* 目次から飛んだとき、上に貼り付くバーの裏に入れない */
+  font-size: 1em; font-weight: 700; line-height: 1.5;
 }
 .milkdown .ProseMirror h1 { font-size: 1.5em; }
 .milkdown .ProseMirror h2 { font-size: 1.25em; }
 .milkdown .ProseMirror h3 { font-size: 1.1em; }
-.milkdown .ProseMirror > :is(h1, h2, h3, h4, h5, h6) { margin-top: 1.5em; }
-.milkdown .ProseMirror > :first-child { margin-top: 0; }
 
 .milkdown .ProseMirror a { color: var(--link); text-decoration: none; }
 .milkdown .ProseMirror a:hover { text-decoration: underline; }
@@ -471,7 +517,6 @@ button.property-chip-label:hover { text-decoration: underline; }
 .milkdown .ProseMirror code { font-size: .92em; }
 .milkdown .ProseMirror hr { border: 0; border-top: 1px solid var(--rule-strong); }
 .milkdown .ProseMirror blockquote { padding-left: 14px; border-left: 3px solid var(--rule-strong); color: var(--ink-2); }
-.milkdown .ProseMirror blockquote > * + * { margin-top: .5em; }
 
 /* --- コード: 上に言語名の帯が付いたカード --- */
 .milkdown .ProseMirror pre {
@@ -518,8 +563,7 @@ button.property-chip-label:hover { text-decoration: underline; }
 }
 
 /* --- リストとタスク --- */
-.milkdown .ProseMirror :is(ul, ol) { margin-bottom: 0; padding-left: 1.6em; }
-.milkdown .ProseMirror li > :is(ul, ol) { margin-top: 0; }
+.milkdown .ProseMirror :is(ul, ol) { padding-left: 1.6em; }
 .milkdown .ProseMirror li { position: relative; }
 .milkdown .ProseMirror li::marker { color: var(--accent); }
 .milkdown .ProseMirror li.is-collapsed > :is(ul, ol) { display: none; }
@@ -627,13 +671,10 @@ button.property-chip-label:hover { text-decoration: underline; }
 .embed-head:hover { text-decoration: underline; }
 /* 中身は本文と同じ部品で描く。字と間隔だけを一回り小さくする */
 .embed-body { padding: 10px 16px 12px; font-size: 13.5px; line-height: 1.7; white-space: normal; }
-.milkdown .ProseMirror .embed-body > * { margin-block: 0; }
-.milkdown .ProseMirror .embed-body > * + * { margin-top: .7em; }
 .milkdown .ProseMirror .embed-body .outline-task-checkbox { left: -1.65em; }
 .milkdown .ProseMirror .embed-body h1 { font-size: 1.25em; }
 .milkdown .ProseMirror .embed-body h2 { font-size: 1.1em; }
 .milkdown .ProseMirror .embed-body :is(h3, h4, h5, h6) { font-size: 1em; }
-.milkdown .ProseMirror .embed-body > :is(h1, h2, h3, h4, h5, h6):not(:first-child) { margin-top: 1em; }
 .milkdown .ProseMirror .embed-body :is(.embed-card, table, pre) { font-size: 12.5px; }
 .milkdown .ProseMirror .embed-body pre code { white-space: pre; }
 .embed-body .embed-card { background: var(--paper); }
@@ -724,7 +765,7 @@ button.property-chip-label:hover { text-decoration: underline; }
 .query-count { padding: 4px 12px; border-bottom: 1px solid var(--rule); background: var(--panel); font-family: var(--mono); font-size: 11px; color: var(--ink-3); }
 .query-result:not(.is-attached) .query-count::before { content: 'dataview'; margin-right: 10px; font-weight: 600; letter-spacing: .04em; }
 /* 編集中は**クエリと結果が 1 枚のカードになる**。上が式、下がその答え */
-.milkdown .ProseMirror .query-source.is-editing { display: block; border-color: var(--accent); border-bottom: 0; border-radius: var(--radius-card) var(--radius-card) 0 0; }
+.milkdown .ProseMirror .query-source.is-editing { display: block; margin-bottom: 0; border-color: var(--accent); border-bottom: 0; border-radius: var(--radius-card) var(--radius-card) 0 0; }
 .milkdown .ProseMirror > .query-result.is-attached { margin-top: 0; border-color: var(--accent); border-top-color: var(--rule); border-radius: 0 0 var(--radius-card) var(--radius-card); }
 .query-why, .query-empty { margin: 0; padding: 10px 16px; font-size: 12.5px; color: var(--ink-3); }
 .query-result.is-broken .query-why, .query-why.is-notice { background: var(--flag-soft); font-family: var(--mono); color: var(--flag); }
