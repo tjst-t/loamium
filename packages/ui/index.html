@@ -4,8 +4,15 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, interactive-widget=resizes-content" />
     <!-- 端末の上のバーの色。styles.css の --panel と同じ値 -->
-    <meta name="theme-color" content="#fafafb" media="(prefers-color-scheme: light)" />
-    <meta name="theme-color" content="#1f2028" media="(prefers-color-scheme: dark)" />
+    <meta name="theme-color" content="#fafafb" data-scheme="light" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#1f2028" data-scheme="dark" media="(prefers-color-scheme: dark)" />
+    <!-- 描き始める前に色を決める。あとは theme.ts が受け持つ -->
+    <script>
+      {
+        const chosen = localStorage.getItem('loamium.theme')
+        document.documentElement.dataset.theme = chosen ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+      }
+    </script>
     <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
     <link rel="apple-touch-icon" href="/icons/apple-touch-icon.png" />
     <!-- ログインの要る公開先でも読めるように Cookie を付ける -->

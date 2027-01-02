@@ -6,10 +6,18 @@
     <meta name="theme-color" content="#f4f4f6" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#1a1b21" media="(prefers-color-scheme: dark)" />
     <title>Loamium</title>
+    <!-- 設定の画面で選んだ明るさ (theme.ts が憶えたもの) -->
+    <script>
+      {
+        const chosen = localStorage.getItem('loamium.theme')
+        document.documentElement.dataset.theme = chosen ?? (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')
+        if (chosen !== null) for (const bar of document.querySelectorAll('meta[name="theme-color"]')) bar.media = bar.media.includes(chosen) ? 'all' : 'not all'
+      }
+    </script>
     <!-- つながらないときに出すので、ほかのファイルを読まない。色は styles.css のトークンと同じ値 -->
     <style>
-      :root { color-scheme: light dark; --app: #f4f4f6; --ink: #23242b; --ink-2: #75767f; --accent: #6e56cf; --on: #fff; }
-      @media (prefers-color-scheme: dark) { :root { --app: #1a1b21; --ink: #e2e3ec; --ink-2: #9899a8; --accent: #9d8aee; --on: #1a1b21; } }
+      :root { color-scheme: light; --app: #f4f4f6; --ink: #23242b; --ink-2: #75767f; --accent: #6e56cf; --on: #fff; }
+      :root[data-theme='dark'] { color-scheme: dark; --app: #1a1b21; --ink: #e2e3ec; --ink-2: #9899a8; --accent: #9d8aee; --on: #1a1b21; }
       body {
         display: grid; place-content: center; justify-items: center; min-height: 100vh; min-height: 100dvh; margin: 0; padding: 24px; box-sizing: border-box;
         font: 14px/1.8 -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, 'Hiragino Sans', 'Noto Sans JP', 'Yu Gothic UI', Meiryo, sans-serif;

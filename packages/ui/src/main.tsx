@@ -4,6 +4,9 @@ import { App } from './App'
 import '@milkdown/kit/prose/view/style/prosemirror.css'
 import '@milkdown/kit/prose/tables/style/tables.css'
 import './styles.css'
+import { startTheme } from './theme'
+
+startTheme()
 
 const el = document.getElementById('root')
 if (!el) throw new Error('#root not found')

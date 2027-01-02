@@ -1,3 +1,4 @@
+import { THEMES, type GeneralSettings } from '@loamium/features/general/contract'
 import { api } from '../client'
 import { FailedError, need, pairsOf, textOf, UsageError, type Command, type Io } from '../command'
 
@@ -80,6 +81,29 @@ export const automationCommands: Record<string, Command> = {
       }
       if (open !== undefined) io.out(`open\t${open}\n`)
       if (!ok) throw new FailedError(results.find((item) => item.status === 'failed')?.message ?? '最後まで実行できませんでした', 'command_failed')
+    },
+  },
+  settings: {
+    usage: [
+      ['settings', '全体の設定 (テーマと、新しいノートの置き場所)'],
+      ['settings theme <system|light|dark>', '画面の明るさ。system は端末の設定に合わせる'],
+      ['settings folder <path>', '「新規ノート」で最初に入るフォルダ。/ は一番上の階層、--last で決めずに最後に触ったフォルダ'],
+    ],
+    flags: ['last'],
+    async run(args, io) {
+      const [what, value] = args.rest
+      const show = ({ theme, newNoteFolder: folder }: GeneralSettings): void => {
+        io.out(`theme\t${theme}\nfolder\t${folder === null ? '(最後に触ったフォルダ)' : folder === '' ? '/' : folder}\n`)
+      }
+      if (what === undefined) { show(await api.settings()); return }
+      if (what === 'theme') {
+        const theme = THEMES.find((name) => name === value)
+        if (theme === undefined) throw new UsageError(`テーマは ${THEMES.join(' / ')} のどれかです`)
+        show(await api.saveSettings({ theme }))
+        return
+      }
+      if (what !== 'folder') throw new UsageError('変えるものは theme か folder です')
+      show(await api.saveSettings({ newNoteFolder: args.has('last') ? null : need(value, 'フォルダ') }))
     },
   },
   watch: {

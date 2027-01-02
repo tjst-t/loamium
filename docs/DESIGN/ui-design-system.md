@@ -15,7 +15,7 @@ Loamium は**ローカルの Markdown ファイルが正本**で、アプリは�
 
 ## トークン
 
-`prefers-color-scheme` に追従する。色はトークンからだけ取り、規則の中に直接書かない (コードの配色と、白文字を載せる塗りだけは例外)。
+明るいか暗いかは `packages/ui/src/theme.ts` が決めて `<html data-theme>` に書く (既定は端末の `prefers-color-scheme`、設定の「全体」で選べばそちら)。**CSS では `prefers-color-scheme` を使わず、`[data-theme='dark']` で書く。** 色を焼き込むもの (Mermaid の図) は `onThemeChange` で描き直す。色はトークンからだけ取り、規則の中に直接書かない (コードの配色と、白文字を載せる塗りだけは例外)。
 
 | 役割 | ライト | ダーク |
 |---|---|---|
@@ -98,5 +98,5 @@ callout と埋め込みの中は、同じ並びのまま一回り詰める。
 
 - キーボードフォーカスが見える (`:focus-visible` にアクセントのリング)
 - `prefers-reduced-motion` を尊重する (アニメーションは 120–160ms の必要最小限)
-- `prefers-color-scheme: dark` に追従する
+- 明るい・暗いの両方で読める (`data-theme`)
 - モバイル (≤680px): 上部バー + ドロワー、タップターゲット 44px 以上 — 詳細は `mobile.md`

@@ -18,7 +18,8 @@ export default defineConfig({
   retries: 0,
   forbidOnly: process.env['CI'] !== undefined,
   timeout: 30_000,
-  reporter: 'list',
+  // CI では、落ちたテストと理由を実行の画面にも出す (ログはログインしないと読めない)
+  reporter: process.env['CI'] === undefined ? 'list' : [['list'], ['github']],
   use: {
     channel: process.env['E2E_CHANNEL'] ?? 'chrome',
     viewport: { width: 1280, height: 800 },

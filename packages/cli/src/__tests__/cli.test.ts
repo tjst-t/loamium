@@ -65,6 +65,7 @@ describe('REST と 1:1', () => {
       ['search', 'A'], ['query', 'LIST'], ['backlinks', 'b.md'], ['links', 'a.md'], ['broken-links'], ['tags'], ['tag', '仕事'], ['embed', 'b'],
       ['props'], ['props', 'a.md'], ['prop', 'set', 'a.md', 'k', 'v'], ['prop', 'types'], ['prop', 'type', 'k', 'select'], ['bookmarks'], ['bookmark', 'a.md'],
       ['tasks'], ['task', 'vocab'], ['task', 'vocab', 'status', 'todo'], ['task', 'done', 'b.md', '0'],
+      ['settings'], ['settings', 'theme', 'dark'],
       ['smart-folders'], ['smart-folder', 'run', 'work'], ['smart-folder', 'save', 'x', 'LIST'], ['smart-folder', 'order', 'x'], ['smart-folder', 'rm', 'x'],
       ['templates'], ['template-options', 'memo', 'x'], ['new', '--template', 'memo'],
       ['commands'], ['command', 'run', 'x'], ['command', 'options', 'x', 'y'],
@@ -344,6 +345,17 @@ describe('sync', () => {
     } finally {
       await rm(remote, { recursive: true, force: true })
     }
+  })
+})
+
+describe('settings', () => {
+  it('テーマと置き場所を変え、決めないに戻せる', async () => {
+    expect((await cli(['settings'])).out).toBe('theme\tsystem\nfolder\t(最後に触ったフォルダ)\n')
+    await cli(['settings', 'theme', 'dark'])
+    expect((await cli(['settings', 'folder', 'メモ/'])).out).toBe('theme\tdark\nfolder\tメモ\n')
+    expect((await cli(['settings', 'folder', '/'])).out).toContain('folder\t/\n')
+    expect((await cli(['settings', 'folder', '--last'])).out).toContain('folder\t(最後に触ったフォルダ)\n')
+    for (const wrong of [['theme', 'blue'], ['folder'], ['color']]) expect((await cli(['settings', ...wrong])).code).toBe(2)
   })
 })
 

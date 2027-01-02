@@ -1148,15 +1148,15 @@
         "id": "87",
         "title": "設定の画面: 全体 (テーマ・新しいノートの置き場所)",
         "description": "明るい/暗いの切り替えと、新しいノートを作るフォルダの既定を選べるようにする。",
-        "details": "#40 から分けた。旧版の appSettingsSchema (main:packages/shared/src/system-definitions.ts) の theme・defaultFolder に当たる。system/settings.yaml に置く。styles.css は prefers-color-scheme の @media で暗い色を決めているので、選べるようにするには書き方を変える必要がある。",
+        "details": "#40 から分けた。旧版の appSettingsSchema (main:packages/shared/src/system-definitions.ts) の theme・defaultFolder に当たる。system/settings.yaml に置く。styles.css は prefers-color-scheme の @media で暗い色を決めているので、選べるようにするには書き方を変える必要がある。\n\n実装: features/src/general (GET/PUT /api/settings/general、CLI は `settings`)。旧版と同じ名前 theme・defaultFolder で system/settings.yaml の一番上に置き、既定に戻すと消す。明るさは ui/src/theme.ts が決めて <html data-theme> に書き、CSS は prefers-color-scheme を使わない。端末にも憶えて、描き始める前に使う。Mermaid の図は色が焼き込まれるので描き直す。置き場所はフォルダの移動に付いていく。エージェントには置き場所を読むツール new_note_folder だけを出し、変えるツールは作らない。",
         "testStrategy": "テーマを選ぶと OS の設定に関係なく変わり、読み直しても残る。",
         "priority": "medium",
         "dependencies": [
           "40"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-02T07:10:00.000Z"
+        "updatedAt": "2027-01-02T08:00:00.000Z"
       },
       {
         "id": "88",

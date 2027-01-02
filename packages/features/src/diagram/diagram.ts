@@ -4,6 +4,7 @@ import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/
 import { attachActions } from '@loamium/ui/src/editor/block-actions'
 import { copyAsImage, paperColor } from '@loamium/ui/src/editor/copy-image'
 import { copyText } from '@loamium/ui/src/editor/clipboard'
+import { onThemeChange, shownTheme } from '@loamium/ui/src/theme'
 
 /**
  * Mermaid 図 (task #14)。
@@ -25,30 +26,47 @@ export async function loadMermaid(): Promise<MermaidApi> {
   if (mermaid !== null) return mermaid
   loading ??= import('mermaid').then((module) => {
     const api = (module.default ?? module) as unknown as MermaidApi
-    api.initialize({
-      startOnLoad: false,
-      // 画面の配色に寄せる (外から持ってきたテーマは浮く)
-      theme: 'base',
-      fontFamily: getComputedStyle(document.body).getPropertyValue('--sans') || 'sans-serif',
-      themeVariables: {
-        primaryColor: readVar('--panel', '#f4f5f7'),
-        primaryTextColor: readVar('--ink', '#14171a'),
-        primaryBorderColor: readVar('--rule-strong', '#c5cad0'),
-        lineColor: readVar('--ink-3', '#848b94'),
-        secondaryColor: readVar('--hover', '#ececf1'),
-        tertiaryColor: readVar('--paper', '#ffffff'),
-      },
-    })
+    colorize(api)
     mermaid = api
     return api
   })
   return loading
 }
 
+/** 画面の配色に寄せる (外から持ってきたテーマは浮く)。色は図に焼き込まれるので、明るさが替わったら渡し直す */
+function colorize(api: MermaidApi): void {
+  api.initialize({
+    startOnLoad: false,
+    theme: 'base',
+    fontFamily: getComputedStyle(document.body).getPropertyValue('--sans') || 'sans-serif',
+    themeVariables: {
+      primaryColor: readVar('--panel', '#f4f5f7'),
+      primaryTextColor: readVar('--ink', '#14171a'),
+      primaryBorderColor: readVar('--rule-strong', '#c5cad0'),
+      lineColor: readVar('--ink-3', '#848b94'),
+      secondaryColor: readVar('--hover', '#ececf1'),
+      tertiaryColor: readVar('--paper', '#ffffff'),
+    },
+  })
+}
+
 function readVar(name: string, fallback: string): string {
   const value = getComputedStyle(document.body).getPropertyValue(name).trim()
   return value === '' ? fallback : value
 }
+
+/** 図の元の文。明るさが替わったとき、出ている図を描き直すのに使う */
+const codes = new WeakMap<Element, string>()
+onThemeChange(() => {
+  if (mermaid !== null) colorize(mermaid)
+  for (const box of document.querySelectorAll<HTMLElement>('.diagram')) {
+    const code = codes.get(box)
+    if (code !== undefined && !draw(box, code)) void render(code).then(() => { draw(box, code) })
+  }
+})
+
+/** 同じ図でも、明るさごとに別の絵になる */
+const keyOf = (code: string): string => `${shownTheme()}\n${code}`
 
 /** 描いた SVG。同じ図を何度も描き直さない */
 const cache = new Map<string, string>()
@@ -98,13 +116,14 @@ function emptyBox(): HTMLElement {
 
 /** いま出せるものを入れる。まだ描けていなければ false */
 function draw(box: HTMLElement, code: string): boolean {
+  codes.set(box, code)
   box.classList.remove('is-loading')
-  const svg = cache.get(code)
+  const svg = cache.get(keyOf(code))
   if (svg !== undefined) {
     box.innerHTML = svg
     return true
   }
-  const error = failed.get(code)
+  const error = failed.get(keyOf(code))
   if (error !== undefined) {
     box.classList.add('is-broken')
     box.textContent = error
@@ -118,18 +137,19 @@ function draw(box: HTMLElement, code: string): boolean {
 
 /** 図を描いて `cache` か `failed` に入れる。同じ図は 1 回だけ描く */
 async function render(code: string): Promise<void> {
-  const job = pending.get(code) ?? loadMermaid()
+  const key = keyOf(code)
+  const job = pending.get(key) ?? loadMermaid()
     .then(async (api) => api.render(`loamium-diagram-${String(counter++)}`, code))
-    .then((result) => { cache.set(code, result.svg) })
-    .catch((cause: unknown) => { failed.set(code, cause instanceof Error ? cause.message : '図を描けません') })
-    .finally(() => { pending.delete(code) })
-  pending.set(code, job)
+    .then((result) => { cache.set(key, result.svg) })
+    .catch((cause: unknown) => { failed.set(key, cause instanceof Error ? cause.message : '図を描けません') })
+    .finally(() => { pending.delete(key) })
+  pending.set(key, job)
   return job
 }
 
 /** テスト用: 描画結果を差し込む */
 export function primeDiagram(code: string, svg: string): void {
-  cache.set(code, svg)
+  cache.set(keyOf(code), svg)
 }
 
 /** そのノードが Mermaid のフェンスか */
@@ -158,7 +178,7 @@ const diagramPlugin = new Plugin({
         // ⚠️ **key には図の中身と描画状態の両方を入れる** (実機で 2 回踏んだ):
         //    中身が無い → 書き換えても key が同じで DOM が再利用され、新しい図が描かれない
         //    状態が無い → 描き終わっても key が同じで「描いています…」のまま止まる
-        const phase = cache.has(code) ? 'ready' : failed.has(code) ? 'broken' : 'loading'
+        const phase = cache.has(keyOf(code)) ? 'ready' : failed.has(keyOf(code)) ? 'broken' : 'loading'
         decorations.push(Decoration.widget(to, (view) => diagramFor(view, code, to - 1), {
           side: 1,
           key: `diagram-${String(pos)}-${phase}-${code}`,

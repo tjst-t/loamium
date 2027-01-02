@@ -11,6 +11,7 @@ import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { useIsTouch } from '@loamium/ui/src/use-media'
 import { useVaultRevision } from '@loamium/ui/src/vault-events'
 import { splitFrontmatter } from '@loamium/shared'
+import { newNoteFolder } from '@loamium/ui/src/new-note-folder'
 import { joinPath, movedPath, parentOf } from './move'
 import { MoveDialog } from './MoveDialog'
 import { currentFolder, revealPath, setTree, toggleFolder, useTree } from './store'
@@ -163,17 +164,15 @@ function Row({ node, canDrag }: { node: TreeNode; canDrag: boolean }): JSX.Eleme
   )
 }
 
-/** 新しく作るときの既定の置き場所。消したフォルダを憶えたままにしない */
-function useParentFolder(): string {
-  const { tree } = useShell()
-  const { folder } = useTree()
-  return foldersIn(tree).includes(folder) ? folder : ''
-}
+/** 最後に触ったフォルダ。消したフォルダを憶えたままにしない */
+const lastFolder = (tree: readonly TreeNode[]): string => (foldersIn(tree).includes(currentFolder()) ? currentFolder() : '')
+
+/** 新しいノートの置き場所。設定で決めてあればそこ (まだ無いフォルダなら、作るときにできる) */
+const noteFolder = (tree: readonly TreeNode[]): string => newNoteFolder() ?? lastFolder(tree)
 
 function TreeActions(): JSX.Element {
   const { tree, newNoteWays } = useShell()
   const { newNoteMenu } = useTree()
-  const parent = useParentFolder()
   return (
     <>
       <ActionButton label="ツリーをすべて展開" onClick={() => { setTree({ collapsed: new Set() }) }}>
@@ -191,13 +190,13 @@ function TreeActions(): JSX.Element {
         onClick={(event) => {
           // ほかの作り方が無ければ、選ばせずに空のノートへ進む
           setTree(newNoteWays.length === 0
-            ? { dialog: { kind: 'create', what: 'note', parent } }
+            ? { dialog: { kind: 'create', what: 'note', parent: noteFolder(tree) } }
             : { newNoteMenu: menuPointOf(event) })
         }}
       >
         <FilePlus2 size={15} />
       </button>
-      <ActionButton label="新規フォルダ" onClick={() => { setTree({ dialog: { kind: 'create', what: 'folder', parent } }) }}>
+      <ActionButton label="新規フォルダ" onClick={() => { setTree({ dialog: { kind: 'create', what: 'folder', parent: lastFolder(tree) } }) }}>
         <FolderPlus size={15} />
       </ActionButton>
     </>
@@ -227,8 +226,7 @@ function ActionButton({ label, onClick, children }: { label: string; onClick: ()
 /** ツリーのメニューとダイアログ。サイドバーに切られないように画面全体に重ねる */
 function TreeOverlay(): JSX.Element | null {
   const { menu, dialog, newNoteMenu } = useTree()
-  const { openNote, newNoteWays, copyEntry, entryMenu } = useShell()
-  const newParent = useParentFolder()
+  const { tree, openNote, newNoteWays, copyEntry, entryMenu } = useShell()
   if (newNoteMenu !== null) {
     return (
       <ContextMenu
@@ -239,7 +237,7 @@ function TreeOverlay(): JSX.Element | null {
           {
             label: '空のノート',
             icon: <FilePlus2 size={14} />,
-            run: () => { setTree({ dialog: { kind: 'create', what: 'note', parent: newParent } }) },
+            run: () => { setTree({ dialog: { kind: 'create', what: 'note', parent: noteFolder(tree) } }) },
           },
           'separator',
           ...newNoteWays,
@@ -408,12 +406,12 @@ export default defineUiFeature({
   panelOrder: 40,
   panelSection: ({ path }) => <NoteFacts path={path} />,
   overlay: () => <TreeOverlay />,
-  commands: () => [
+  commands: (shell) => [
     {
       id: 'notes.create',
       title: '新規ノートを作成',
       welcome: true,
-      run: () => { setTree({ dialog: { kind: 'create', what: 'note', parent: currentFolder() } }) },
+      run: () => { setTree({ dialog: { kind: 'create', what: 'note', parent: noteFolder(shell.tree) } }) },
     },
   ],
 })

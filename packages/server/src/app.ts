@@ -9,6 +9,7 @@ import { WatcherService } from './plugins/watcher'
 import { HttpService } from './plugins/http'
 import { ToolsService } from './plugins/tools'
 import { notesFeature } from '@loamium/features/notes/server'
+import { generalFeature } from '@loamium/features/general/server'
 import { fmtFeature } from '@loamium/features/fmt/server'
 import { journalFeature } from '@loamium/features/journal/server'
 import { searchFeature } from '@loamium/features/search/server'
@@ -55,6 +56,7 @@ export async function createApp(config: AppConfig): Promise<Context> {
 
   // 1 機能 = 1 プラグイン。REST・エージェントツール・help を同時に登録する
   ctx.plugin(notesFeature)
+  ctx.plugin(generalFeature)
   ctx.plugin(journalFeature)
   ctx.plugin(searchFeature)
   ctx.plugin(linksFeature)

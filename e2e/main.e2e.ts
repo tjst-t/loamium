@@ -263,6 +263,57 @@ test.describe('設定の画面', () => {
     await expect(page.locator('.settings-page')).toBeHidden()
   })
 
+  test.describe('全体', () => {
+    test.use({ colorScheme: 'light', notes: {
+      'いち.md': '# いち\n\n```mermaid\ngraph TD\n  A --> B\n```\n\nおわり\n',
+      '箱/に.md': '本文\n',
+      'system/settings.yaml': '# 手で書いた\nproperties:\n  genre:\n    type: select\n',
+    } })
+
+    test('テーマは端末の設定に関係なく変わり、読み直しても残る。図の色も替わる', async ({ page, vault, openNote }) => {
+      await openNote('いち.md')
+      const node = page.locator('.diagram .node rect').first()
+      await expect(node).toHaveCSS('fill', 'rgb(250, 250, 251)')
+      await page.keyboard.press('Control+,')
+      await page.getByRole('navigation', { name: '設定の項目' }).getByRole('button', { name: '全体' }).click()
+      await page.getByRole('radio', { name: '暗い' }).click()
+      await expect(page.getByText('保存しました')).toBeVisible()
+      await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(26, 27, 33)')
+      expect(await vault.read('system/settings.yaml')).toBe('# 手で書いた\nproperties:\n  genre:\n    type: select\ntheme: dark\n')
+      await page.getByRole('button', { name: '設定を閉じる' }).click()
+      await expect(node).toHaveCSS('fill', 'rgb(31, 32, 40)')
+
+      // 届く前から暗い (明るい画面が一瞬出ない)
+      await page.route('**/api/settings/general', (route) => route.abort())
+      await page.reload()
+      await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(26, 27, 33)')
+      await expect(page.locator('html')).toHaveCSS('color-scheme', 'dark')
+      await page.unroute('**/api/settings/general')
+
+      // 設定のファイルを外で直しても付いてくる
+      await vault.write('system/settings.yaml', 'theme: system\n')
+      await page.reload()
+      await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(244, 244, 246)')
+      await page.emulateMedia({ colorScheme: 'dark' })
+      await expect(page.locator('body')).toHaveCSS('background-color', 'rgb(26, 27, 33)')
+    })
+
+    test('新しいノートの置き場所を決めると、新規ノートがそのフォルダから始まる', async ({ page, vault, openNote }) => {
+      await openNote('いち.md')
+      await page.keyboard.press('Control+,')
+      await page.getByRole('navigation', { name: '設定の項目' }).getByRole('button', { name: '全体' }).click()
+      await page.getByLabel('新しいノートの置き場所').selectOption('箱')
+      await expect(page.getByText('保存しました')).toBeVisible()
+      await page.getByRole('button', { name: '設定を閉じる' }).click()
+      await page.getByRole('button', { name: '新規ノート' }).click()
+      await page.getByRole('menuitem', { name: '空のノート' }).click()
+      await expect(page.getByPlaceholder('ノート名')).toHaveValue('箱/')
+      await page.keyboard.type('さん')
+      await page.keyboard.press('Enter')
+      await expect.poll(() => vault.has('箱/さん.md')).toBe(true)
+    })
+  })
+
   test.describe('タスクの選択肢', () => {
     test.use({ notes: {
       'いち.md': '- [ ] 仕事 [status:: todo]\n',

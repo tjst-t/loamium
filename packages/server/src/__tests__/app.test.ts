@@ -232,7 +232,7 @@ describe('REST: agent', () => {
         'command_options', 'command_run', 'commands_list', 'delete_command', 'delete_file', 'delete_smart_folder', 'delete_template', 'find_broken_links', 'fmt_vault', 'folder_create',
         'get_properties', 'help', 'journal_append', 'journal_read', 'list_backlinks',
         'list_bookmarks', 'list_files', 'list_links', 'list_notes', 'list_property_keys',
-        'list_smart_folders', 'list_tags', 'list_tasks', 'list_tree',
+        'list_smart_folders', 'list_tags', 'list_tasks', 'list_tree', 'new_note_folder',
         'note_append', 'note_convert_list', 'note_copy', 'note_create', 'note_delete', 'note_move', 'note_patch', 'notes_by_tag', 'order_smart_folders', 'read_embed', 'read_file',
         'read_note', 'remove_property', 'run_query', 'run_smart_folder', 'save_command', 'save_smart_folder', 'save_template',
         'search', 'set_bookmark', 'set_property', 'set_task', 'sync_now', 'sync_status', 'task_vocab', 'template_instantiate', 'template_options',
@@ -247,7 +247,7 @@ describe('REST: agent', () => {
       [
         'command_options', 'commands_list', 'find_broken_links', 'get_properties', 'help', 'journal_read', 'list_backlinks',
         'list_bookmarks', 'list_files', 'list_links', 'list_notes', 'list_property_keys',
-        'list_smart_folders', 'list_tags', 'list_tasks', 'list_tree', 'notes_by_tag', 'read_embed',
+        'list_smart_folders', 'list_tags', 'list_tasks', 'list_tree', 'new_note_folder', 'notes_by_tag', 'read_embed',
         'read_file', 'read_note', 'run_query', 'run_smart_folder', 'search', 'sync_status', 'task_vocab',
         'template_options', 'templates_list',
       ])
@@ -257,7 +257,7 @@ describe('REST: agent', () => {
     const body = (await (await call('/api/agent/help')).json()) as { topics: string[] }
     expect(body.topics.sort()).toEqual([
       'bookmarks', 'commands', 'dataview', 'embed', 'files', 'fmt', 'help', 'journal', 'links', 'notes',
-      'permissions', 'properties', 'search', 'smart-folders', 'sync', 'tags', 'tasks', 'templates',
+      'permissions', 'properties', 'search', 'settings', 'smart-folders', 'sync', 'tags', 'tasks', 'templates',
     ])
   })
 

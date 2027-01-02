@@ -4,6 +4,7 @@ import { commandsApi } from '@loamium/features/commands/contract'
 import { dataviewApi, type QueryResponse } from '@loamium/features/dataview/contract'
 import { embedApi, type EmbedResult } from '@loamium/features/embed/contract'
 import { filesApi, type VaultFile } from '@loamium/features/files/contract'
+import { generalApi, type GeneralChange, type GeneralSettings } from '@loamium/features/general/contract'
 import { linksApi, type Backlink, type OutgoingLink } from '@loamium/features/links/contract'
 import { propertiesApi, type NoteProperties, type PropertyKeyCount, type PropertyTypeChange, type PropertyTypes } from '@loamium/features/properties/contract'
 import { smartFoldersApi, type SmartFolder, type SmartFolderInput, type SmartFolderResult } from '@loamium/features/smart-folders/contract'
@@ -186,6 +187,8 @@ export const api = {
   bookmarks: async () => (await call<{ bookmarks: Bookmark[] }>(bookmarksApi.list())).bookmarks,
   setBookmark: (path: string, bookmark: boolean) => call(bookmarksApi.toggle(), json('PUT', { path, bookmark })),
   tasks: async (path?: string) => (await call<{ tasks: TaskItem[] }>(tasksApi.list(path))).tasks,
+  settings: () => call<GeneralSettings>(generalApi.settings()),
+  saveSettings: (change: GeneralChange) => call<GeneralSettings>(generalApi.settings(), json('PUT', change)),
   taskVocab: () => call<TaskVocab>(tasksApi.vocab()),
   saveTaskVocab: (change: TaskVocabChange) => call<TaskVocab>(tasksApi.vocab(), json('PUT', change)),
   patchTask: (path: string, line: number, raw: string | undefined, change: { checked: boolean } | { key: string; value: string | null }) =>
