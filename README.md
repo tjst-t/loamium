@@ -55,22 +55,27 @@ loamium mv old.md new.md            # vault 内の [[old]] も全部書き換わ
 
 ## クイックスタート
 
-要件: **Node.js 22+** / npm
+自分のノートで使うなら、Docker が手軽です。
 
 ```sh
 git clone https://github.com/tjst-t/loamium.git
 cd loamium
-npm install
+mkdir -p vault
+docker compose up -d     # → http://localhost:3000
 ```
 
-### 起動(手動)
+Docker を使わない動かし方、設定、ほかの端末から開く方法は [`DEPLOY.md`](DEPLOY.md) にあります。
+
+### 開発用に起動(手動)
+
+要件: **Node.js 22+** / npm / [bun](https://bun.sh)
 
 ```sh
-# API サーバー (vault の場所とポートを指定)
-LOAMIUM_VAULT="$PWD/dev-vault" PORT=3000 npx tsx packages/server/src/index.ts
-
-# UI 開発サーバー (別ターミナルで)
-LOAMIUM_API_URL=http://127.0.0.1:3000 npx vite packages/ui --port 5173
+npm install
+# サーバー (vault の場所とポートを指定)
+LOAMIUM_VAULT="$PWD/dev-vault" PORT=8200 bun run packages/server/src/index.ts
+# 画面の開発サーバー (別ターミナルで)
+cd packages/ui && PORT=8200 npx vite --port 5173
 ```
 
 ブラウザで http://localhost:5173/ を開くと、今日のジャーナルに着地します。
@@ -83,7 +88,7 @@ make serve-ui   # UI 開発サーバー
 make stop       # 停止
 ```
 
-LAN 内の他デバイスからアクセスする場合は `make serve HOST=0.0.0.0 && make serve-ui HOST=0.0.0.0`(**無認証なので信頼できるネットワーク限定**。外部公開は Cloudflare Tunnel + Access を想定 — 未同梱)。
+LAN 内の他デバイスからアクセスする場合は `make serve HOST=0.0.0.0 && make serve-ui HOST=0.0.0.0`(**無認証なので信頼できるネットワーク限定**。外から使う方法は [`DEPLOY.md`](DEPLOY.md))。
 
 リバースプロキシ(Caddy 等)のサブドメイン経由で UI を開くと、Vite の DNS リバインディング対策で `Blocked request. This host is not allowed` になります。**許可ホストを `LOAMIUM_UI_ALLOWED_HOSTS` で指定**してください:
 
@@ -98,7 +103,7 @@ LOAMIUM_UI_ALLOWED_HOSTS=".example.com" make serve-ui HOST=0.0.0.0
 ### CLI
 
 ```sh
-make build                                 # dist/loamium (サーバーは dist/loamium-server)
+make build                                 # dist/loamium (サーバーは dist/loamium-server、画面は dist/ui)
 export LOAMIUM_URL=http://127.0.0.1:8200   # 省略時もこの値
 dist/loamium journal-append "はじめてのメモ"
 dist/loamium --help
@@ -160,7 +165,6 @@ make build     # ビルド
 
 **ロードマップ 24 Sprint(23 done + テンプレ作成モーダルはレビュー待ち)**(2026-07): エディタ・ジャーナル・検索(Cmd+K + 詳細検索ページ)・バックリンク・リンク追従・記法拡張(embed / callout / highlight / dataview / WYSIWYG テーブル)・添付ファイルと埋め込みプレビュー・ファイル/フォルダブラウザ・`/` スラッシュメニュー・ブラウザ的ルーティング(戻る/進む)・右サイドバーの Claude(ターミナル)・**frontmatter のプロパティ UI(Obsidian Properties 風・意味型)**・**タグ入力補完(`#`)**・CLI/Skill 統合まで動作します。今後の候補(バックログ):
 
-- Cloudflare Tunnel + Access による外部公開手順
 - デスクトップ化(Tauri / Deno Desktop 再評価)
 - グラフビュー(D3.js)
 - 検索の SQLite FTS5 移行(大規模 vault 対応)

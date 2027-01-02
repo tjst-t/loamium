@@ -3,6 +3,8 @@
 # CI では PATH 上のものをそのまま使う。どちらでも動くよう両対応にする。
 NVM  := if [ -s "$$HOME/.nvm/nvm.sh" ]; then . "$$HOME/.nvm/nvm.sh"; nvm use 22 >/dev/null; fi;
 BUN   = $$([ -x "$$HOME/.bun/bin/bun" ] && echo "$$HOME/.bun/bin/bun" || command -v bun)
+# 動かす機械に合わせる。ほかの機械向けは make build BUN_TARGET=bun-linux-arm64
+BUN_TARGET ?= bun-linux-$(if $(filter aarch64 arm64,$(shell uname -m)),arm64,x64)
 CORPUS ?= packages/server/src/samples
 
 .PHONY: install lint test e2e roundtrip gate build install-cli serve serve-ui fmt clean
@@ -35,9 +37,11 @@ e2e:
 gate: lint roundtrip test
 
 ## 本番ビルド: プラグインは静的登録。動的 import を持ち込まないこと
+## dist/ の loamium-server は、隣の dist/ui を画面として配る
 build:
-	$(BUN) build --compile --target=bun-linux-x64 ./packages/server/src/index.ts --outfile dist/loamium-server
-	$(BUN) build --compile --target=bun-linux-x64 ./packages/cli/src/index.ts --outfile dist/loamium
+	$(NVM) npm run build -w @loamium/ui -- --outDir ../../dist/ui --emptyOutDir --logLevel warn
+	$(BUN) build --compile --target=$(BUN_TARGET) ./packages/server/src/index.ts --outfile dist/loamium-server
+	$(BUN) build --compile --target=$(BUN_TARGET) ./packages/cli/src/index.ts --outfile dist/loamium
 
 ## ビルドした loamium と、Claude Code 用の Skill を、このユーザーが使えるようにする。更新したあとも同じ手順
 install-cli: build

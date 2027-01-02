@@ -1,10 +1,13 @@
 import { Service, type Context } from 'cordis'
-import { Hono } from 'hono'
+import { Hono, type Context as Request } from 'hono'
 import { serve } from '@hono/node-server'
 import { JournalDateError, VaultPathError } from '@loamium/shared'
 import { CapabilityError, InputError, ModeError, VaultConflictError, VaultNotFoundError } from '../errors'
 
 export interface HttpConfig { port: number; hostname: string }
+
+/** どの経路にも当たらなかったときに答えるもの。答えないなら null (404 になる) */
+export type Fallback = (c: Request) => Promise<Response | null>
 
 /**
  * HTTP の口。ルートは各 feature が `mount` で持ち込む (1 機能 = 1 プラグイン)。
@@ -13,6 +16,7 @@ export interface HttpConfig { port: number; hostname: string }
 export class HttpService extends Service {
   static readonly inject = []
   private app = new Hono()
+  private fallback_: Fallback | null = null
 
   constructor(ctx: Context, public config: HttpConfig) {
     super(ctx, 'http')
@@ -40,6 +44,11 @@ export class HttpService extends Service {
       return c.json({ error: 'internal_error' }, 500)
     })
 
+    this.app.notFound(async (c) => {
+      const isApi = c.req.path === '/api' || c.req.path.startsWith('/api/')
+      return (isApi ? null : await this.fallback_?.(c)) ?? c.text('404 Not Found', 404)
+    })
+
     ctx.effect(() => {
       const server = serve(
         { fetch: this.app.fetch, port: config.port, hostname: config.hostname },
@@ -59,6 +68,11 @@ export class HttpService extends Service {
   /** Hono はサーバ起動後でもルートを足せるので、feature の登録順を気にしなくてよい */
   mount(register: (app: Hono) => void): void {
     register(this.app)
+  }
+
+  /** API 以外で、どの機能も受けなかったものの行き先 (画面のファイル) */
+  fallback(answer: Fallback): void {
+    this.fallback_ = answer
   }
 
   /** テスト用: サーバを立てずにリクエストを流す */

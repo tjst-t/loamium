@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto'
 import { streamSSE } from 'hono/streaming'
 import { VaultNotFoundError } from '@loamium/server/src/errors'
 import { defineFeature } from '@loamium/server/src/feature'
+import { VERSION } from '@loamium/server/src/version'
 import { appendToNote, convertNoteLists, patchNote, positionOf } from './edit'
 
 /** 中身から決まる版。読んだあとに変わったかを確かめるのに使う */
@@ -23,7 +24,7 @@ export const notesFeature = defineFeature({
 
   routes: (app, ctx) => {
     app.get('/api/health', (c) =>
-      c.json({ ok: true, mode: ctx.vault.config.mode, notes: ctx.noteIndex.size, sseClients: ctx.sse.clientCount }))
+      c.json({ ok: true, version: VERSION, mode: ctx.vault.config.mode, notes: ctx.noteIndex.size, sseClients: ctx.sse.clientCount }))
 
     /** vault の変更の知らせ。画面が開いている間つなぎっぱなしにする */
     app.get('/api/events', (c) => {

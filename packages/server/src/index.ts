@@ -1,5 +1,6 @@
 import { parseServerMode, SERVER_MODES } from '@loamium/shared'
 import { createApp } from './app'
+import { findUi } from './plugins/ui-files'
 
 const mode = parseServerMode(process.env['LOAMIUM_MODE'])
 if (mode === null) {
@@ -8,11 +9,20 @@ if (mode === null) {
   process.exit(1)
 }
 
+let uiDir: string | null
+try {
+  uiDir = findUi(process.env['LOAMIUM_UI_DIST'], process.execPath)
+} catch (error: unknown) {
+  console.error(error instanceof Error ? error.message : String(error))
+  process.exit(1)
+}
+
 const ctx = await createApp({
   vaultRoot: process.env['LOAMIUM_VAULT'] ?? './dev-vault',
   port: Number(process.env['PORT'] ?? 3000),
   hostname: process.env['LOAMIUM_HOST'] ?? '127.0.0.1',
   mode,
+  uiDir: uiDir ?? undefined,
 })
 
 const shutdown = (): void => {

@@ -132,9 +132,9 @@ export const automationCommands: Record<string, Command> = {
   health: {
     usage: [['health', 'サーバーが動いているかを確かめる']],
     async run(_args, io) {
-      const { notes, mode } = await api.health()
+      const { notes, mode, version } = await api.health()
       const limit = { full: '', 'append-only': '、追記のみ', 'read-only': '、読み取り専用' }[mode]
-      io.out(`動いています (ノート ${notes} 件${limit})\n`)
+      io.out(`動いています (${version === '' ? '' : `${version}、`}ノート ${notes} 件${limit})\n`)
     },
   },
   tools: {

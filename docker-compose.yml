@@ -1,0 +1,21 @@
+# mkdir -p vault && docker compose up -d → http://localhost:3000 (詳しくは DEPLOY.md)
+services:
+  loamium:
+    build:
+      context: .
+      args:
+        # 1 にすると Chromium を入れて、PDF の書き出しも使えるようにする
+        WITH_CHROMIUM: ${WITH_CHROMIUM:-}
+    # ノートの持ち主と同じ番号で動かす (`id -u` と `id -g`)
+    user: "${LOAMIUM_UID:-1000}:${LOAMIUM_GID:-1000}"
+    ports:
+      # ログインの仕組みは無いので、この機械の中からだけ開けるようにしている
+      - "127.0.0.1:${LOAMIUM_PORT:-3000}:3000"
+    volumes:
+      - ${LOAMIUM_VAULT:-./vault}:/vault
+    environment:
+      # 「今日」の区切り
+      TZ: ${TZ:-Asia/Tokyo}
+      LOAMIUM_MODE: ${LOAMIUM_MODE:-full}
+    init: true
+    restart: unless-stopped

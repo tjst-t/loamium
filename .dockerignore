@@ -1,0 +1,14 @@
+# 鍵やノートをイメージに入れない
+.env
+.env.*
+dev-vault/
+vault/
+.loamium/
+.git
+.claude/
+node_modules
+**/node_modules
+dist
+**/dist
+reports/
+*.log

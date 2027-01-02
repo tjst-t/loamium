@@ -624,13 +624,13 @@
         "id": "47",
         "title": "デスクトップアプリとして配布",
         "description": "インストールして単体で起動できるデスクトップアプリを提供する (vault フォルダを選んで開く)。",
-        "details": "旧実装: Electron ビルド (Windows ローカルビルド対応・アイコン) と Tauri sidecar MVP (ADR-0027)。rebuild ではサーバーを bun --compile 単一実行ファイルにする前提と整合させる。 【2026-12-31 追記】.github/workflows/electron-build.yml は存在しない packages/app-electron を参照しており、v* タグを打つと失敗する見込み。直すか外す。ブラウザの枠が無いので、画面内に戻る / 進むのボタンが要る (main にはある)。",
+        "details": "旧実装: Electron ビルド (Windows ローカルビルド対応・アイコン) と Tauri sidecar MVP (ADR-0027)。rebuild ではサーバーを bun --compile 単一実行ファイルにする前提と整合させる。 【2026-12-31 追記】.github/workflows/electron-build.yml は存在しない packages/app-electron を参照しており、v* タグを打つと失敗する見込み。直すか外す。ブラウザの枠が無いので、画面内に戻る / 進むのボタンが要る (main にはある)。 【2027-01-02 追記】動かない electron-build.yml は #48 で消した (元は git show main:.github/workflows/electron-build.yml)。サーバーは隣の ui/ を自分で配るので、デスクトップ版は loamium-server と ui/ を同梱し、そのポートを開くだけでよい。",
         "testStrategy": "インストーラ/zip から起動→vault 選択→編集できる。",
         "priority": "low",
         "dependencies": [],
         "status": "pending",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2027-01-02T10:10:00.000Z"
       },
       {
         "id": "48",
@@ -640,9 +640,9 @@
         "testStrategy": "docker compose up → ブラウザでアクセスして編集できる。",
         "priority": "low",
         "dependencies": [],
-        "status": "pending",
+        "status": "in-progress",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2027-01-02T10:10:00.000Z"
       },
       {
         "id": "49",
@@ -1198,6 +1198,18 @@
         ],
         "status": "deferred",
         "subtasks": []
+      },
+      {
+        "id": "91",
+        "title": "【提案】ほかのサイトの画面から、手元のサーバーへ書き込めないようにする",
+        "description": "Loamium を動かしている機械で悪意のあるサイトを開くと、そのサイトが手元のサーバーにノートを書き込める。",
+        "details": "2027-01-02、#48 の確認で見つけた。Origin: https://evil.example・Host: evil.example・content-type: text/plain の POST /api/append が通り、ノートができた。認証が無く、Origin も Host も見ていないため。Host を見ないので DNS リバインディングで中身を読まれる恐れもある。案: 書き込みは Origin が自分の Host と違えば断り、Host は localhost・IP・LOAMIUM_ALLOWED_HOSTS に書いたものだけ受ける。プロキシの後ろで使っている人は、ホスト名の設定が新しく要る。",
+        "testStrategy": "別の Origin からの書き込みと、知らない Host が 403。画面・CLI・プロキシ経由の許したホストは今までどおり動く。",
+        "priority": "high",
+        "dependencies": [],
+        "status": "deferred",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T10:10:00.000Z"
       }
     ],
     "metadata": {

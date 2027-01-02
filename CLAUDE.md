@@ -150,7 +150,7 @@ TypeScript (strict), Node.js 22, npm workspaces モノレポ。
 | `make roundtrip` | shared のプロセッサ単体の round-trip 判定 |
 | `make serve` / `serve-ui` | 開発サーバ (別ターミナルで併用) |
 | `make fmt` | vault 全体を正規形へ揃える (`ARGS=--dry-run` で確認) |
-| `make build` | `bun --compile` で単一実行ファイル |
+| `make build` | `bun --compile` の実行ファイルと画面を `dist/` に作る。`loamium-server` は隣の `dist/ui` を同じポートで配る (配り方は `DEPLOY.md`) |
 
 ⚠️ **ツールチェーンが PATH に無い。** `/usr/bin/node` は **v20** で、Node 22 は nvm 側 (`~/.nvm/versions/node/v22.23.1`) にしかない。`bun` も `~/.bun/bin/bun` (1.4.0)。Makefile が両方を明示的に解決しているので、**コマンドは直接叩かず `make` 経由で実行する**。
 

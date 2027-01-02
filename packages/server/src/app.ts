@@ -8,6 +8,7 @@ import { SseService } from './plugins/sse'
 import { WatcherService } from './plugins/watcher'
 import { HttpService } from './plugins/http'
 import { ToolsService } from './plugins/tools'
+import { uiFiles } from './plugins/ui-files'
 import { notesFeature } from '@loamium/features/notes/server'
 import { generalFeature } from '@loamium/features/general/server'
 import { fmtFeature } from '@loamium/features/fmt/server'
@@ -37,6 +38,8 @@ export interface AppConfig {
   logLevel?: number
   /** 許す操作の範囲。省くと制限なし */
   mode?: ServerMode
+  /** 同じポートで配る画面の場所。省くと API だけ */
+  uiDir?: string | undefined
 }
 
 /**
@@ -56,6 +59,7 @@ export async function createApp(config: AppConfig): Promise<Context> {
   ctx.plugin(WatcherService)
   ctx.plugin(ToolsService)
   ctx.plugin(HttpService, { port: config.port, hostname: config.hostname })
+  if (config.uiDir !== undefined) ctx.plugin(uiFiles, { dir: config.uiDir })
 
   // 1 機能 = 1 プラグイン。REST・エージェントツール・help を同時に登録する
   ctx.plugin(notesFeature)

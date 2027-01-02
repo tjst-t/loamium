@@ -32,3 +32,21 @@ jobs:
           name: e2e-report
           path: reports/e2e
           if-no-files-found: ignore
+
+  # コンテナを作って動かす。手元に Docker が無くても、壊れたら気づけるように
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t loamium:smoke --build-arg LOAMIUM_VERSION=v0.0.0-smoke .
+      - run: sh scripts/docker-smoke.sh loamium:smoke
+      - name: PDF の書き出しつき
+        run: |
+          docker build -t loamium:smoke-pdf --build-arg LOAMIUM_VERSION=v0.0.0-smoke --build-arg WITH_CHROMIUM=1 .
+          sh scripts/docker-smoke.sh loamium:smoke-pdf pdf
+      - name: docker compose
+        run: |
+          mkdir -p vault
+          LOAMIUM_UID=$(id -u) LOAMIUM_GID=$(id -g) docker compose up -d --build --wait --wait-timeout 90
+          curl -fsS http://127.0.0.1:3000/ | grep -q '<div id="root">'
+          docker compose down

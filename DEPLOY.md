@@ -1,0 +1,91 @@
+# Loamium を自分の機械で動かす
+
+サーバー 1 つで、画面も API も同じポートから出ます。ノートは指定したフォルダ (vault) の Markdown ファイルのままです。
+
+> **ログインの仕組みはありません。** 開ける人は誰でもノートを読み書きできます。
+> 既定では動かした機械の中からしか開けません。ほかの端末から使うときは「ほかの端末から開く」を先に読んでください。
+
+## Docker で動かす
+
+```sh
+git clone https://github.com/tjst-t/loamium.git && cd loamium
+mkdir -p vault            # 先に作る (作らないと root のものになり、書き込めない)
+docker compose up -d      # → http://localhost:3000
+```
+
+設定は、同じフォルダの `.env` に書くか、コマンドの前に付けます。
+
+| 変数 | 既定 | 意味 |
+|---|---|---|
+| `LOAMIUM_VAULT` | `./vault` | ノートのフォルダ |
+| `LOAMIUM_UID` / `LOAMIUM_GID` | `1000` | ノートの持ち主の番号 (`id -u` / `id -g`)。違うと書き込めない |
+| `LOAMIUM_PORT` | `3000` | 開くポート |
+| `LOAMIUM_MODE` | `full` | `read-only` で書き込みなし、`append-only` で追記だけ |
+| `TZ` | `Asia/Tokyo` | 「今日」の区切り |
+| `WITH_CHROMIUM` | なし | `1` にすると、PDF の書き出しに使う Chromium も入れる (その分イメージが大きくなる。変えたら `docker compose up -d --build`) |
+
+```sh
+git pull && docker compose up -d --build                   # 更新
+docker compose logs -f                                     # ログ
+docker compose exec loamium loamium search "監査ログ"      # CLI
+```
+
+自分の git リポジトリとの同期に SSH の鍵を使うなら、鍵をコンテナに渡す設定が別に要ります。画面の「設定 → 同期」でトークンを入れる方法なら、追加の設定は要りません。
+
+## Docker を使わずに動かす
+
+GitHub の Release にある `loamium-vX.Y.Z-linux-x64.tar.gz` (ARM は `arm64`) を展開します。Node も bun も要りません。
+
+```sh
+LOAMIUM_VAULT=$HOME/notes TZ=Asia/Tokyo ./loamium-server     # → http://localhost:3000
+```
+
+Release が無いときや手を入れたときは、Node 22 と [bun](https://bun.sh) を入れて `npm ci && make build` とすると、同じものが `dist/` にできます。**`ui/` は `loamium-server` の隣に置いたままにします** (別の場所に置くなら `LOAMIUM_UI_DIST` で指定)。
+
+| 変数 | 既定 | 意味 |
+|---|---|---|
+| `LOAMIUM_VAULT` | `./dev-vault` | ノートのフォルダ |
+| `PORT` | `3000` | 開くポート |
+| `LOAMIUM_HOST` | `127.0.0.1` | 受け付けるアドレス。`0.0.0.0` でほかの端末からも |
+| `LOAMIUM_MODE` | `full` | 上の表と同じ |
+| `LOAMIUM_UI_DIST` | 実行ファイルの隣の `ui/` | 画面のファイルの場所。無ければ API だけが動く |
+| `LOAMIUM_CHROME` | 自動で探す | PDF の書き出しに使う Chrome / Chromium |
+
+起動したままにするなら、systemd の例:
+
+```ini
+# ~/.config/systemd/user/loamium.service
+[Service]
+Environment=LOAMIUM_VAULT=%h/notes TZ=Asia/Tokyo
+ExecStart=%h/loamium/loamium-server
+Restart=on-failure
+
+[Install]
+WantedBy=default.target
+```
+
+```sh
+systemctl --user enable --now loamium
+```
+
+## ほかの端末から開く
+
+**認証を前に置ける方法を選んでください。** ポートをそのままインターネットに開けてはいけません。
+
+- **Tailscale** (自分の端末だけで使うなら手軽): `tailscale serve 3000`。自分の tailnet の端末だけが https で開ける
+- **Cloudflare Tunnel + Access**: 名前付きの Tunnel を `http://localhost:3000` に向け、Access でログインできる人を絞る。Access を付けずに公開しない
+- **Caddy などのリバースプロキシ**: `reverse_proxy localhost:3000` に、`basic_auth` などの認証を必ず付ける
+
+信頼できる LAN の中だけで使うなら、`docker-compose.yml` の `127.0.0.1:` を消すか、`LOAMIUM_HOST=0.0.0.0` にします。ただし http のままだと、ホーム画面に入れたときのオフラインの案内など、https が要る機能は動きません。
+
+## 動いているかを確かめる
+
+```sh
+curl http://localhost:3000/api/health     # {"ok":true,"version":"v1.2.3",...}
+```
+
+画面の左上、名前の隣に出る版は画面のもの、`version` はサーバーのものです。ふつうは同じになります。
+
+## リリースする (開発者向け)
+
+`vX.Y.Z` のタグを push すると、GitHub Actions が tar.gz (`release-web.yml`) と、GHCR の Docker イメージ (`docker-publish.yml`) を作ります。版はタグの名前から入るので、`package.json` は書き換えません。

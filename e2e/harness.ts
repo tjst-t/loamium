@@ -6,8 +6,7 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { stripVTControlCharacters } from 'node:util'
 import { expect, test as base, type Locator } from '@playwright/test'
-import { preview } from 'vite'
-import { uiDist, uiRoot } from './build-ui'
+import { uiDist } from './build-ui'
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url))
 const localBun = join(homedir(), '.bun/bin/bun')
@@ -32,7 +31,7 @@ interface Fixtures {
 async function startServer(root: string): Promise<{ port: number; stop: () => Promise<void> }> {
   const child = spawn(bun, ['run', 'packages/server/src/index.ts'], {
     cwd: repoRoot,
-    env: { PATH: process.env['PATH'], HOME: root, TZ: 'Asia/Tokyo', LOAMIUM_VAULT: root, PORT: '0' },
+    env: { PATH: process.env['PATH'], HOME: root, TZ: 'Asia/Tokyo', LOAMIUM_VAULT: root, LOAMIUM_UI_DIST: uiDist, PORT: '0' },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   const stop = (): Promise<void> => stopChild(child)
@@ -96,20 +95,10 @@ export const test = base.extend<Fixtures & { vaultRoot: string }>({
     await use(vault)
   },
 
-  // vault を先に作ってからサーバーを起こす
+  // vault を先に作ってからサーバーを起こす。画面も同じサーバーが配る (配布物と同じ形)
   baseURL: async ({ vaultRoot, vault: _ready }, use) => {
     const server = await startServer(vaultRoot)
-    const ui = await preview({
-      root: uiRoot,
-      configFile: false,
-      logLevel: 'error',
-      build: { outDir: uiDist },
-      preview: { host: '127.0.0.1', port: 0, proxy: { '/api': `http://127.0.0.1:${String(server.port)}` } },
-    })
-    const address = ui.httpServer.address()
-    if (address === null || typeof address === 'string') throw new Error('画面のポートが分かりません')
-    await use(`http://127.0.0.1:${String(address.port)}`)
-    await ui.close()
+    await use(`http://127.0.0.1:${String(server.port)}`)
     await server.stop()
   },
 

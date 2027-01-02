@@ -140,7 +140,7 @@ async function* dataLines(response: Response): AsyncGenerator<unknown> {
 interface Options { options: string[]; truncated: boolean }
 
 export const api = {
-  health: () => call<{ ok: boolean; mode: ServerMode; notes: number; sseClients: number }>('/api/health'),
+  health: () => call<{ ok: boolean; version: string; mode: ServerMode; notes: number; sseClients: number }>('/api/health'),
 
   // ノート
   listNotes: async () => (await call<{ paths: string[] }>('/api/notes')).paths,
