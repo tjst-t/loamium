@@ -237,7 +237,11 @@ function TreeDialogs(): JSX.Element | null {
         sub={node.path}
         initial={labelOf(node)}
         confirmLabel="変更"
-        {...(node.type === 'file' ? {} : { note: 'このノートを指している [[リンク]] も自動で書き換わります。' })}
+        note={node.type === 'note'
+          ? 'このノートを指している [[リンク]] も自動で書き換わります。'
+          : node.type === 'file'
+            ? 'このファイルを表示している ![[…]] も自動で書き換わります。'
+            : '中のノートや添付を指しているリンクも自動で書き換わります。'}
         onClose={close}
         onConfirm={(name) => {
           close()

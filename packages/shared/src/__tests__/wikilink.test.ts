@@ -132,3 +132,11 @@ describe('findBacklinksIn', () => {
     expect(findBacklinksIn('index.md', '[[メモ]]', 'プロジェクト/計画.md', KNOWN)).toEqual([])
   })
 })
+
+describe('表のセルの中のリンク (`|` は `\\|` と書かれる)', () => {
+  it('`\\` をリンク先や見出しに含めず、書き換えても `\\|` のまま保つ', () => {
+    const row = '| [[旧\\|名前]] | ![[旧#節\\|420]] |'
+    expect(parseWikiLinks(row).map((l) => [l.target, l.heading, l.alias])).toEqual([['旧', null, '名前'], ['旧', '節', '420']])
+    expect(rewriteWikiLinks(row, () => '新')).toBe('| [[新\\|名前]] | ![[新#節\\|420]] |')
+  })
+})

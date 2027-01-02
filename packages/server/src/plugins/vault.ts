@@ -3,7 +3,8 @@ import type { Stats } from 'node:fs'
 import { mkdir, readFile, writeFile, readdir, appendFile, rename, rm, stat } from 'node:fs/promises'
 import { join, relative, dirname } from 'node:path'
 import {
-  normalizeForSave, normalizeVaultPath, preferredWikiTarget, resolveWikiLink, rewriteWikiLinks,
+  followAttachment, isAttachment, normalizeForSave, normalizeVaultPath, preferredWikiTarget, resolveAttachment,
+  resolveWikiLink, rewriteWikiLinks,
   VaultPathError, type ServerMode,
 } from '@loamium/shared'
 import { resolveVaultPath } from '@loamium/shared/src/vault-path.node'
@@ -20,6 +21,9 @@ export interface VaultConfig { root: string; mode: ServerMode }
 export function isNotePath(rel: string): boolean {
   return rel.endsWith('.md') && !rel.split('/').some((name) => name.startsWith('.'))
 }
+
+/** 添付の一覧の並び */
+const byPath = (a: string, b: string): number => a.localeCompare(b, 'ja')
 
 /** ツリー 1 ノード。フォルダは children を持つ (空フォルダも children: []) */
 export interface TreeNode {
@@ -246,7 +250,7 @@ export class VaultService extends Service {
     return { from: relFrom, to: relTo, linksUpdated: linksUpdated.filter((path) => !isHidden(path)) }
   }
 
-  /** 動かしたノートの 移動前 → 移動後 を返す */
+  /** 動かしたファイル (ノートと添付) の 移動前 → 移動後 を返す */
   private async moveLocked(relFrom: string, relTo: string): Promise<Map<string, string>> {
     const fullFrom = this.fullOf(relFrom)
     const fullTo = this.fullOf(relTo)
@@ -260,7 +264,9 @@ export class VaultService extends Service {
       throw new VaultConflictError(`フォルダを自分の中には移動できません: ${relFrom} → ${relTo}`)
     }
 
-    const before = info.isDirectory() ? await this.notesUnder(relFrom) : [relFrom]
+    const before = info.isDirectory()
+      ? [...await this.notesUnder(relFrom), ...(await this.listFiles()).map((file) => file.path).filter((path) => path.startsWith(`${relFrom}/`))]
+      : [relFrom]
     await this.ensureDir(dirname(fullTo))
     await rename(fullFrom, fullTo)
     await this.audit('move', relFrom, { to: relTo })
@@ -273,7 +279,7 @@ export class VaultService extends Service {
   }
 
   /**
-   * リネーム・移動に本文の `[[リンク]]` を追従させる (task #5)。
+   * リネーム・移動に本文の `[[リンク]]` と、添付の `![[図.png]]` を追従させる (task #5・#64)。
    *
    * **move() の中で必ず呼ぶ。** UI・CLI・エージェントのどの経路から移動しても
    * 同じように追いつかせるため、ルート側ではなくサービス層に置く。
@@ -287,13 +293,19 @@ export class VaultService extends Service {
     const toOld = new Map([...moved].map(([from_, to_]) => [to_, from_]))
     // 移動前のパス集合。リンクは「移動前の書き方」で書かれているのでこれで解決する
     const beforeAll = after.map((p) => toOld.get(p) ?? p)
+    // 同じ名前の添付は一覧の並びで先のものが選ばれるので、移動前の並びに戻してから解決する
+    const filesAfter = (await this.listFiles()).map((file) => file.path)
+    const filesBefore = filesAfter.map((p) => toOld.get(p) ?? p).sort(byPath)
 
     const changed: string[] = []
     for (const path of after) {
       const selfBefore = toOld.get(path) ?? path
       const rewrite = (content: string): string => rewriteWikiLinks(content, (link) => {
-        const resolved = resolveWikiLink(link.target, beforeAll, selfBefore)
-        const moveTo = resolved === null ? undefined : moved.get(resolved)
+        // 画面と同じ順で見る: 添付の埋め込みは添付が先、ほかはノートが先 (`[[v1.2]]` はノートの名前)
+        const file = isAttachment(link.target) ? resolveAttachment(link.target, filesBefore) : null
+        const note = file !== null && link.embed ? null : resolveWikiLink(link.target, beforeAll, selfBefore)
+        if (note === null) return file === null ? null : followAttachment(link.target, filesBefore, filesAfter, moved)
+        const moveTo = moved.get(note)
         if (moveTo === undefined) return null
         // 元がフォルダ付きならフォルダ付きのまま書く
         return link.target.includes('/')
@@ -344,7 +356,7 @@ export class VaultService extends Service {
       }
     }
     await walk(this.config.root)
-    return out.sort((a, b) => a.path.localeCompare(b.path, 'ja'))
+    return out.sort((a, b) => byPath(a.path, b.path))
   }
 
   /** 最終更新時刻 (ISO 8601)。クエリの並べ替えに使う。取れなければ null */

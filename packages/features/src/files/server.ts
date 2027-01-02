@@ -164,6 +164,7 @@ export const filesFeature = defineFeature({
 - \`read_file\` — テキストの添付を読む
 - \`write_file\` — テキストの添付を作る (今あるものは \`overwrite: true\` のときだけ書き換える)
 - \`delete_file\` — 添付を消す
+- \`note_move\` — 添付の名前や置き場所を変える。ノートの \`![[…]]\` も追従する (\`|420\` の幅は残る)
 
 ⚠️ \`.md\` はこの機能では書けません。ノートの書き込みは \`write_note\` を使ってください
 (そちらは保存時に正規形へ揃えます)。

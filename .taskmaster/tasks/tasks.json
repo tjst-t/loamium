@@ -833,16 +833,16 @@
         "id": "64",
         "title": "添付ファイルのリネーム・移動に埋め込みを追従させる",
         "description": "画像などの名前や置き場所を変えても、ノートの ![[…]] が切れない。",
-        "details": "2026-12-31 実測: assets/x.png を y.png に動かすと linksUpdated が空で、![[assets/x.png]] は古いまま。ツリーのメニューから今でもリネームできるので、押すと画像が切れる。原因は vault.followLinks がノートのパスだけで解決していること。main: POST /api/files/{path}/rename が全ノートの ![[旧名]] を書き換える。幅指定 (|420) は保つ。フォルダごとの移動でも中の添付を追従させる。",
+        "details": "2026-12-31 実測: assets/x.png を y.png に動かすと linksUpdated が空で、![[assets/x.png]] は古いまま。ツリーのメニューから今でもリネームできるので、押すと画像が切れる。原因は vault.followLinks がノートのパスだけで解決していること。main: POST /api/files/{path}/rename が全ノートの ![[旧名]] を書き換える。幅指定 (|420) は保つ。フォルダごとの移動でも中の添付を追従させる。 【2027-01-02 完了】解決の規則を shared/attachment.ts (resolveAttachment / followAttachment) に移し、画面と vault.move で共有。フォルダの移動でも中の添付に追従。同じ名前の別の添付に替わるときはフォルダ付きに直す。表の中の \\| も保つ (ノートのリンクで表が割れる不具合も直した)。開いたままの画面でも新しい場所の画像に替わる。標準 Markdown の画像 ![](…) は対象外 (#76)。名前に # | [ ] を含むものには追従しない。",
         "testStrategy": "添付のリネーム・フォルダ移動の両方で埋め込みが追従し、幅指定が残る。コードフェンス内は不変。",
         "priority": "medium",
         "dependencies": [
           "5",
           "16"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2027-01-02T05:00:00.000Z"
       },
       {
         "id": "65",

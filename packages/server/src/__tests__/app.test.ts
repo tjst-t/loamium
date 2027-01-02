@@ -569,6 +569,44 @@ describe('リネームすると [[リンク]] が追従する (task #5)', () => 
   })
 })
 
+describe('添付を動かすと ![[…]] が追従する (task #64)', () => {
+  const move = async (from: string, to: string): Promise<unknown> => (await call('/api/move', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from, to }),
+  })).json()
+  const hub = (): Promise<string> => readFile(join(root, 'hub.md'), 'utf8')
+
+  beforeEach(async () => {
+    await mkdir(join(root, 'assets'), { recursive: true })
+    await writeFile(join(root, 'assets/x.png'), 'x')
+  })
+
+  it('リネームで書き換わり、幅は残り、コードの中は変わらない', async () => {
+    await writeFile(join(root, 'hub.md'), '![[assets/x.png|420]] と ![[x.png]] と [[assets/x.png]]\n\n`![[assets/x.png]]`\n\n```md\n![[assets/x.png]]\n```\n')
+    expect(await move('assets/x.png', 'assets/y.png')).toMatchObject({ linksUpdated: ['hub.md'] })
+    expect(await hub()).toBe('![[assets/y.png|420]] と ![[y.png]] と [[assets/y.png]]\n\n`![[assets/x.png]]`\n\n```md\n![[assets/x.png]]\n```\n')
+  })
+
+  it('フォルダごと動かしても、中の添付とノートの両方に追従する', async () => {
+    await writeFile(join(root, '日誌/図.png'), 'x')
+    await writeFile(join(root, 'hub.md'), '![[日誌/図.png|300]] と [[日誌/list]] と ![[assets/x.png]]\n')
+    expect(await move('日誌', 'diary')).toMatchObject({ linksUpdated: ['hub.md'] })
+    expect(await hub()).toBe('![[diary/図.png|300]] と [[diary/list]] と ![[assets/x.png]]\n')
+  })
+
+  it('表の中の幅つき画像でも、セルが割れない', async () => {
+    await writeFile(join(root, 'hub.md'), '| 図 | 説明 |\n| - | - |\n| ![[assets/x.png\\|80]] | あ |\n')
+    await move('assets/x.png', 'assets/y.png')
+    expect(await hub()).toBe('| 図 | 説明 |\n| - | - |\n| ![[assets/y.png\\|80]] | あ |\n')
+  })
+
+  it('`v1.2` のようなノートの名前は、添付と取り違えない', async () => {
+    await writeFile(join(root, 'v1.2.md'), '# v1.2\n')
+    await writeFile(join(root, 'hub.md'), '[[v1.2]] と ![[v1.2]]\n')
+    await move('v1.2.md', 'v1.3.md')
+    expect(await hub()).toBe('[[v1.3]] と ![[v1.3]]\n')
+  })
+})
+
 describe('REST: tags (task #9)', () => {
   beforeEach(async () => {
     await writeFile(join(root, 'work.md'), '---\ntags: [仕事]\n---\n\n#読書/SF のメモ\n')

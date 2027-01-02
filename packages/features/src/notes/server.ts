@@ -220,7 +220,7 @@ export const notesFeature = defineFeature({
     },
     {
       name: 'note_move',
-      description: 'ノートまたはフォルダをリネーム・移動する。',
+      description: 'ノート・フォルダ・添付をリネーム・移動する。指しているリンクと埋め込みも書き換わる。',
       capability: 'note_edit',
       parameters: {
         from: { type: 'string', description: '現在の vault 相対パス', required: true },
@@ -259,7 +259,7 @@ vault 内のノートは標準 Markdown ファイルです。パスは vault ル
 - \`note_patch\` — 1 か所だけ置き換える
 - \`note_convert_list\` — リストを箇条書き ⇄ 番号付きに変える (節だけも可)
 - \`note_create\` — 新規作成 (既存なら失敗する)
-- \`note_move\` — リネーム / 移動 (ノートでもフォルダでも同じ)
+- \`note_move\` — リネーム / 移動 (ノート・フォルダ・添付のどれでも同じ)
 - \`note_delete\` — 削除 (フォルダは中身ごと)
 - \`folder_create\` — フォルダ作成
 

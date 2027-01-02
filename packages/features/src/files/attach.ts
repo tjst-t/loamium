@@ -1,7 +1,7 @@
 import { $prose } from '@milkdown/kit/utils'
 import { Plugin, PluginKey, TextSelection, type EditorState } from '@milkdown/kit/prose/state'
 import { Decoration, DecorationSet, type EditorView } from '@milkdown/kit/prose/view'
-import { attachmentKind, isAttachment, parseDelimited, parseWikiLinks } from '@loamium/shared'
+import { attachmentKind, isAttachment, parseDelimited, parseWikiLinks, resolveAttachment } from '@loamium/shared'
 import { apiJson } from '@loamium/ui/src/api'
 import { vaultEvents } from '@loamium/ui/src/vault-events'
 import { attachActions } from '@loamium/ui/src/editor/block-actions'
@@ -18,21 +18,13 @@ import { filesApi, ASSETS_DIR, type VaultFile } from './contract'
 
 /** vault の添付一覧。`![[図.png]]` のようにフォルダ抜きで書かれたものを解決するのに要る */
 let files: VaultFile[] = []
+let filePaths: string[] = []
 let filesLoaded = false
 
 async function loadFiles(): Promise<void> {
   files = (await apiJson<{ files: VaultFile[] }>(filesApi.list())).files
+  filePaths = files.map((file) => file.path)
   filesLoaded = true
-}
-
-/** 書かれた target を実際の vault パスにする。見つからなければ null */
-export function resolveAttachment(target: string, known: readonly VaultFile[]): string | null {
-  const wanted = target.replace(/^\.\//, '')
-  const exact = known.find((f) => f.path === wanted)
-  if (exact !== undefined) return exact.path
-  const base = wanted.slice(wanted.lastIndexOf('/') + 1)
-  const byName = known.find((f) => f.path.slice(f.path.lastIndexOf('/') + 1) === base)
-  return byName?.path ?? null
 }
 
 interface Found {
@@ -109,7 +101,7 @@ function previewFor(view: EditorView, found: Found): HTMLElement {
   box.className = 'attachment'
   box.contentEditable = 'false'
 
-  const path = resolveAttachment(target, files)
+  const path = resolveAttachment(target, filePaths)
   if (path === null) {
     box.classList.add('is-missing')
     box.textContent = filesLoaded ? `見つかりません: ${target}` : '読み込んでいます…'
@@ -367,7 +359,7 @@ const attachPlugin = new Plugin({
       const { from: selFrom, to: selTo } = state.selection
       const decorations: Decoration[] = []
       for (const found of attachmentsIn(state)) {
-        const path = resolveAttachment(found.target, files)
+        const path = resolveAttachment(found.target, filePaths)
         decorations.push(Decoration.inline(found.from, found.to, {
           class: 'embed-source',
           'data-target': found.target,
@@ -379,10 +371,11 @@ const attachPlugin = new Plugin({
         }
         // ⚠️ key に**中身の段階**まで入れる。入れないと「読み込んでいます…」の
         //    DOM が使い回されて、読み終わっても更新されない (embed と mermaid で踏んだ罠)
+        //    解決したパスも入れる。本文が同じでも、添付が動けば行き先が変わる
         const phase = path === null ? (filesLoaded ? 'missing' : 'loading') : texts.has(path) ? 'ready' : 'raw'
         decorations.push(Decoration.widget(found.to, (view) => previewFor(view, found), {
           side: 1,
-          key: `attachment-${String(found.to)}-${phase}-${found.target}-${String(found.width ?? 0)}`,
+          key: `attachment-${String(found.to)}-${phase}-${path ?? ''}-${found.target}-${String(found.width ?? 0)}`,
           ignoreSelection: true,
         }))
         // 記法そのものは、カーソルが**中に入っている**ときだけ見せる

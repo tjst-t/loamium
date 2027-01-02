@@ -6,6 +6,8 @@
  * ファイルには何も書き足さない。
  */
 
+import { foldTarget } from './wikilink'
+
 export type AttachmentKind = 'image' | 'pdf' | 'audio' | 'video' | 'csv' | 'text' | 'code' | 'other'
 
 const KINDS: [AttachmentKind, string[]][] = [
@@ -40,6 +42,48 @@ export function extensionOf(path: string): string {
 export function isAttachment(target: string): boolean {
   const ext = extensionOf(target.split('#')[0] ?? '')
   return ext !== '' && ext !== 'md'
+}
+
+const fileNameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1)
+
+/**
+ * `![[図.png]]` の行き先を添付のパスにする。見つからなければ null。
+ * **画面の表示とリネーム追従で同じ規則を使う** (ずれると、見えていた画像が移動のあとで切れる)。
+ *
+ * パスの一致 → ファイル名の一致。同じ名前が複数あれば `files` の並びで先のもの。
+ * 大小文字と NFC のゆれは、ぴったり合うものが無いときだけ吸収する。
+ */
+export function resolveAttachment(target: string, files: readonly string[]): string | null {
+  const wanted = target.trim().replace(/^\.\//, '')
+  const name = fileNameOf(wanted)
+  return files.find((path) => path === wanted)
+    ?? files.find((path) => foldTarget(path) === foldTarget(wanted))
+    ?? files.find((path) => fileNameOf(path) === name)
+    ?? files.find((path) => foldTarget(fileNameOf(path)) === foldTarget(name))
+    ?? null
+}
+
+/**
+ * ファイルを動かしたあとの `![[…]]` の書き方。直さなくてよければ null。
+ *
+ * フォルダ付きで書いてあればフォルダ付きのまま、名前だけなら (それで届く限り) 名前だけのまま。
+ * 動かしていない添付でも、同じ名前のものが割り込んで別の絵に替わるなら、フォルダ付きに直す。
+ */
+export function followAttachment(
+  target: string,
+  before: readonly string[],
+  after: readonly string[],
+  moved: ReadonlyMap<string, string>,
+): string | null {
+  const old = resolveAttachment(target, before)
+  if (old === null) return null
+  const now = moved.get(old) ?? old
+  // `#` や `|` は記法の区切りなので、リンクの中に書けない
+  if (/[#|[\]]/.test(now)) return null
+  const keeps = (written: string): boolean => resolveAttachment(written, after) === now
+  if (target.includes('/')) return now === old && keeps(target) ? null : now
+  if (keeps(target)) return null
+  return keeps(fileNameOf(now)) ? fileNameOf(now) : now
 }
 
 export function attachmentKind(path: string): AttachmentKind {

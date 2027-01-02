@@ -5,7 +5,7 @@
  * 1 つずつ削ることになり、何度押しても画像が消えないように見える。
  * **1 回で埋め込みごと消える**ことを固定する。
  */
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
 import { Editor, rootCtx, parserCtx, serializerCtx, editorViewCtx } from '@milkdown/kit/core'
 import { commonmark } from '@milkdown/kit/preset/commonmark'
 import { gfm } from '@milkdown/kit/preset/gfm'
@@ -13,6 +13,7 @@ import { TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { normalizeForSave } from '@loamium/shared'
 import { applyLoamiumStringifyOptions } from '@loamium/ui/src/editor/markdown-config'
+import { vaultEvents } from '@loamium/ui/src/vault-events'
 import { attachments, deleteAttachmentAt } from '../attach'
 
 const NOTE = '# 見出し\n\n![[assets/図.png]]\n\nあと。\n'
@@ -96,5 +97,23 @@ describe('添付の削除', () => {
     ))
     expect(remove(true)).toBe(true)
     expect(save()).toBe('前  後\n')
+  })
+})
+
+describe('開いたままの画面 (task #64)', () => {
+  it('本文が同じでも、添付が外で動いたら新しい場所の画像に替わる', async () => {
+    let path = 'assets/図.png'
+    vi.stubGlobal('fetch', async () => Response.json({ files: [{ path, size: 1, mtime: '' }] }))
+    try {
+      const src = (): string => decodeURI(view.dom.querySelector('.attachment img')?.getAttribute('src') ?? '')
+      load('![[図.png]]\n')
+      vaultEvents.touch(null)
+      await vi.waitFor(() => { expect(src()).toBe('/api/files/assets/図.png') })
+      path = '資料/図.png'
+      vaultEvents.touch(null)
+      await vi.waitFor(() => { expect(src()).toBe('/api/files/資料/図.png') })
+    } finally {
+      vi.unstubAllGlobals()
+    }
   })
 })

@@ -52,13 +52,17 @@ export function maskCode(text: string): string {
   }).join('\n')
 }
 
+/** 表のセルの中では `|` が `\|` と書かれる (GFM)。その `\` はリンク先や見出しの文字ではない */
+const beforePipe = (part: string, piped: boolean): string => (piped ? part.replace(/\\$/, '') : part).trim()
+
 /** 本文中の `[[…]]` をすべて拾う。コード領域は除外する */
 export function parseWikiLinks(text: string): WikiLink[] {
   const masked = maskCode(text)
   const links: WikiLink[] = []
   LINK_RE.lastIndex = 0
   for (let m = LINK_RE.exec(masked); m !== null; m = LINK_RE.exec(masked)) {
-    const target = (m[1] ?? '').trim()
+    const piped = m[3] !== undefined
+    const target = beforePipe(m[1] ?? '', piped && m[2] === undefined)
     if (target === '') continue
     // 直前が `!` なら埋め込み (`![[ノート]]`)
     const embed = m.index > 0 && masked[m.index - 1] === '!'
@@ -67,7 +71,7 @@ export function parseWikiLinks(text: string): WikiLink[] {
       raw: text.slice(start, m.index + m[0].length),
       embed,
       target,
-      heading: m[2] === undefined ? null : m[2].trim(),
+      heading: m[2] === undefined ? null : beforePipe(m[2], piped),
       alias: m[3] === undefined ? null : m[3].trim(),
       start,
       end: m.index + m[0].length,
@@ -143,7 +147,9 @@ export function rewriteWikiLinks(text: string, replace: (link: WikiLink) => stri
   for (const link of links) {
     const next = replace(link)
     if (next === null) continue
-    out += text.slice(at, link.start) + formatWikiLink(next, link.heading, link.alias, link.embed)
+    const written = formatWikiLink(next, link.heading, link.alias, link.embed)
+    // 表のセルの `\|` は戻す。素の `|` にすると、そこでセルが割れる
+    out += text.slice(at, link.start) + (link.raw.includes('\\|') ? written.replace('|', '\\|') : written)
     at = link.end
   }
   return out + text.slice(at)
