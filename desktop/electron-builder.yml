@@ -1,0 +1,36 @@
+# デスクトップ版の詰め方 (task #47)。`make desktop` が呼ぶ
+appId: com.loamium.app
+productName: Loamium
+directories:
+  output: ../dist/desktop
+  buildResources: resources
+files:
+  - build/main.js
+  - package.json
+  - resources/icon.png
+# サーバーは隣の ui/ を自分で配る (DEPLOY.md の tar.gz と同じ並び)
+extraResources:
+  - from: ../dist/ui
+    to: server/ui
+artifactName: loamium-desktop-${version}-${os}-${arch}.${ext}
+# 出す先は GitHub Actions が決める。electron-builder からは送らない
+publish: null
+# 自分たちの依存は 1 ファイルにまとめてあるので、組み直すものは無い
+npmRebuild: false
+win:
+  icon: resources/icon.ico
+  target: [nsis, zip]
+  extraResources:
+    - from: ../dist/loamium-server.exe
+      to: server/loamium-server.exe
+nsis:
+  oneClick: true
+  perMachine: false
+linux:
+  syncDesktopName: true
+  icon: resources/icon.png
+  category: Office
+  target: [AppImage]
+  extraResources:
+    - from: ../dist/loamium-server
+      to: server/loamium-server

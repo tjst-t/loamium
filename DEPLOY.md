@@ -5,6 +5,19 @@
 > **ログインの仕組みはありません。** 開ける人は誰でもノートを読み書きできます。
 > 既定では動かした機械の中からしか開けません。ほかの端末から使うときは「ほかの端末から開く」を先に読んでください。
 
+## デスクトップアプリで使う
+
+1 台の PC で使うだけなら、これがいちばん手軽です。GitHub の Release にある `loamium-desktop-…` を取ってきて開き、ノートのフォルダを選びます。サーバーも画面も中に入っていて、ブラウザも要りません。
+
+- **Windows**: `.exe` はインストーラ、`.zip` は展開して `Loamium.exe` を開くだけ。署名していないので、初めて開くときに「Windows によって PC が保護されました」と出ます。「詳細情報 → 実行」で開けます
+- **Linux**: `.AppImage` に実行の許可を付けて (`chmod +x`) 開く
+
+フォルダは「ファイル → 別のフォルダを開く…」で替えられます。サーバーはアプリを閉じると終わるので、**閉じている間は、自動の同期もエージェントの定期実行も動きません。** ほかの端末からも開けません。どちらかが要るなら、下の方法で動かしたままにします。
+
+CLI で触るときは、`LOAMIUM_URL=http://127.0.0.1:57312` を付けます (ほかが使っていたときは別のポートになる。「ヘルプ → ログを開く」の `listening on` に出る)。
+
+自分で作るときは `npm ci && make desktop` で `dist/desktop/` にできます。
+
 ## Docker で動かす
 
 ```sh
@@ -88,4 +101,4 @@ curl http://localhost:3000/api/health     # {"ok":true,"version":"v1.2.3",...}
 
 ## リリースする (開発者向け)
 
-`vX.Y.Z` のタグを push すると、GitHub Actions が tar.gz (`release-web.yml`) と、GHCR の Docker イメージ (`docker-publish.yml`) を作ります。版はタグの名前から入るので、`package.json` は書き換えません。
+`vX.Y.Z` のタグを push すると、GitHub Actions が tar.gz (`release-web.yml`) と、GHCR の Docker イメージ (`docker-publish.yml`)、デスクトップ版 (`desktop.yml`) を作ります。版はタグの名前から入るので、`package.json` は書き換えません。

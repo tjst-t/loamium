@@ -145,6 +145,7 @@ TypeScript (strict), Node.js 22, npm workspaces モノレポ。
 |---|---|
 | `make gate` | **CI が回すゲート一式** (lint + roundtrip + test)。CI はこのあと `make e2e` も回す |
 | `make e2e` | 本物の Chrome で主要な操作を確かめる (`e2e/`)。1 件ごとに一時 vault・サーバーを起こす。絞るときは `ARGS='-g リネーム'` |
+| `make desktop` / `make desktop-e2e` | デスクトップ版 (`desktop/`、Electron) を作る / 詰めたものを起こして確かめる。Electron は重いので `npm ci` では入らず、CI は `desktop.yml`。**殻に機能を足さない** — 機能はサーバーと画面に置く |
 | `make lint` | shared / features / server / ui / cli / e2e の型検査 |
 | `make test` | vitest (Milkdown 実体・書き手の収束・vault・feature 契約) |
 | `make roundtrip` | shared のプロセッサ単体の round-trip 判定 |

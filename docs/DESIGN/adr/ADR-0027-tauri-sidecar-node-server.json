@@ -34,8 +34,20 @@
     "- クロスビルドは GitHub Actions に依存。ローカルビルドは各 OS でのみ可能"
   ],
   "reversibility_cost": "medium",
-  "affects": ["server", "ui", "packaging"],
+  "affects": [
+    "server",
+    "ui",
+    "packaging"
+  ],
   "supersedes": null,
   "superseded_by": null,
-  "notes": "sidecar のポート伝達方式: server は起動時に 'loamium server listening on http://127.0.0.1:{PORT}' を stdout に出す。Tauri の sidecar stdout を読んでポート番号を WebView の window.__LOAMIUM_API_PORT に注入する。または PORT を固定値(例: 57312)にして衝突リスクを許容する(個人用ツールなので許容範囲)。vault 初回セットアップ: Tauri 起動時に app-local config に vault パスがなければ dialog.open({directory: true}) を表示し、選択後に server sidecar を起動する。サンプルをそのままコピーする 'サンプル vault で始める' オプションも提供する。"
+  "notes": "sidecar のポート伝達方式: server は起動時に 'loamium server listening on http://127.0.0.1:{PORT}' を stdout に出す。Tauri の sidecar stdout を読んでポート番号を WebView の window.__LOAMIUM_API_PORT に注入する。または PORT を固定値(例: 57312)にして衝突リスクを許容する(個人用ツールなので許容範囲)。vault 初回セットアップ: Tauri 起動時に app-local config に vault パスがなければ dialog.open({directory: true}) を表示し、選択後に server sidecar を起動する。サンプルをそのままコピーする 'サンプル vault で始める' オプションも提供する。",
+  "amendments": [
+    {
+      "date": "2027-01-02",
+      "by": "implementation (task #47)",
+      "change": "枠は Tauri でなく Electron にする。サーバーは decision のまま、bun compile の loamium-server を別プロセスとして同梱する (ui/ もその隣に置き、サーバーが配る)。画面は loamium-server のポートをそのまま開く。旧版の独自スキーム (loamium://) と代理の通信は持たない。サーバーの終わりは標準入力を閉じて知らせる (LOAMIUM_EXIT_WITH_STDIN=1)。Windows に SIGTERM が無いためで、アプリが落ちたときもサーバーが残らない。",
+      "rationale": "旧版 (main) は両方を試したうえで Electron を残していた。Electron は画面を描く Chromium が決まっているので、ブラウザ版で確かめたエディタの動き (IME・貼り付け・選択) がそのまま当てはまる。Tauri は OS ごとの WebView (Linux は WebKitGTK) になり、確かめる組み合わせが増える。代償は大きさ (展開して約 400MB)。殻は desktop/src の 3 ファイルだけなので、Tauri に替えるときの作り直しも小さい。"
+    }
+  ]
 }

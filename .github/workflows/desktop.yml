@@ -1,0 +1,104 @@
+name: Desktop app
+
+# デスクトップ版 (desktop/) を Windows と Linux で作り、本当に起こして確かめる (task #47)。
+# タグ vX.Y.Z では、できたものを GitHub Release に添付する。署名はしていない (使い方は DEPLOY.md)
+on:
+  push:
+    branches: [rebuild, main]
+    tags:
+      - 'v*'
+    # 重いので、起こし方に関わるところが変わったときだけ。タグでは必ず動く
+    paths:
+      - 'desktop/**'
+      - 'packages/server/src/index.ts'
+      - 'packages/server/src/plugins/**'
+      - 'Makefile'
+      - '.github/workflows/desktop.yml'
+  workflow_dispatch:
+
+jobs:
+  # サーバーと画面は Linux でまとめて作る (bun は Windows 向けも作れる)
+  parts:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.0
+      - run: npm ci
+      - name: build
+        env:
+          LOAMIUM_VERSION: ${{ github.ref_type == 'tag' && github.ref_name || '' }}
+        run: |
+          make build BUN_TARGET=bun-windows-x64
+          make build desktop-app
+          mkdir parts
+          cp -R dist desktop/build parts/
+      - uses: actions/upload-artifact@v4
+        with:
+          name: parts
+          path: parts
+          retention-days: 1
+
+  app:
+    needs: parts
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, ubuntu-latest]
+    runs-on: ${{ matrix.os }}
+    permissions:
+      contents: write
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: '**/package-lock.json'
+      - run: npm ci
+      - run: npm ci
+        working-directory: desktop
+      - uses: actions/download-artifact@v4
+        with:
+          name: parts
+          path: parts
+      - name: pack
+        env:
+          TAG: ${{ github.ref_type == 'tag' && github.ref_name || 'v0.0.0' }}
+        run: |
+          mv parts/dist dist
+          mv parts/build desktop/build
+          chmod +x dist/loamium-server
+          cd desktop
+          npx electron-builder -c.extraMetadata.version="${TAG#v}"
+      # 利用者の権限で Chromium の囲いを作らせない設定になっている。ふつうの Linux と同じにする
+      - if: runner.os == 'Linux'
+        run: sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+      - name: e2e
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then run="xvfb-run -a"; else run=""; fi
+          $run npx playwright test -c desktop/playwright.config.ts
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: desktop-report-${{ matrix.os }}
+          path: reports/desktop
+          if-no-files-found: ignore
+      # 試したいときは、実行の画面から取れる
+      - uses: actions/upload-artifact@v4
+        with:
+          name: loamium-desktop-${{ matrix.os }}
+          path: dist/desktop/loamium-desktop-*
+          retention-days: 7
+      - uses: softprops/action-gh-release@v2
+        if: github.ref_type == 'tag'
+        with:
+          files: dist/desktop/loamium-desktop-*

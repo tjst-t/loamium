@@ -55,7 +55,7 @@ loamium mv old.md new.md            # vault 内の [[old]] も全部書き換わ
 
 ## クイックスタート
 
-自分のノートで使うなら、Docker が手軽です。
+1 台の PC で使うだけなら、Windows / Linux のデスクトップアプリがあります([`DEPLOY.md`](DEPLOY.md))。ほかの端末からも開くなら、Docker が手軽です。
 
 ```sh
 git clone https://github.com/tjst-t/loamium.git
@@ -165,7 +165,6 @@ make build     # ビルド
 
 **ロードマップ 24 Sprint(23 done + テンプレ作成モーダルはレビュー待ち)**(2026-07): エディタ・ジャーナル・検索(Cmd+K + 詳細検索ページ)・バックリンク・リンク追従・記法拡張(embed / callout / highlight / dataview / WYSIWYG テーブル)・添付ファイルと埋め込みプレビュー・ファイル/フォルダブラウザ・`/` スラッシュメニュー・ブラウザ的ルーティング(戻る/進む)・右サイドバーの Claude(ターミナル)・**frontmatter のプロパティ UI(Obsidian Properties 風・意味型)**・**タグ入力補完(`#`)**・CLI/Skill 統合まで動作します。今後の候補(バックログ):
 
-- デスクトップ化(Tauri / Deno Desktop 再評価)
 - グラフビュー(D3.js)
 - 検索の SQLite FTS5 移行(大規模 vault 対応)
 - 添付ファイル削除・リネームの CLI コマンド化

@@ -7,7 +7,7 @@ BUN   = $$([ -x "$$HOME/.bun/bin/bun" ] && echo "$$HOME/.bun/bin/bun" || command
 BUN_TARGET ?= bun-linux-$(if $(filter aarch64 arm64,$(shell uname -m)),arm64,x64)
 CORPUS ?= packages/server/src/samples
 
-.PHONY: install lint test e2e roundtrip gate build install-cli serve serve-ui fmt clean
+.PHONY: install lint test e2e roundtrip gate build desktop-app desktop desktop-e2e install-cli serve serve-ui fmt clean
 
 install:
 	$(NVM) npm install
@@ -42,6 +42,20 @@ build:
 	$(NVM) npm run build -w @loamium/ui -- --outDir ../../dist/ui --emptyOutDir --logLevel warn
 	$(BUN) build --compile --target=$(BUN_TARGET) ./packages/server/src/index.ts --outfile dist/loamium-server
 	$(BUN) build --compile --target=$(BUN_TARGET) ./packages/cli/src/index.ts --outfile dist/loamium
+
+## デスクトップ版の本体。依存 (Electron) は重いので desktop/ の中だけに入れ、ほかの gate には要らない
+desktop-app:
+	cd desktop && $(NVM) [ -d node_modules ] || npm ci
+	cd desktop && $(NVM) npx --prefix .. tsc -p . --noEmit
+	$(BUN) build --target=node --format=esm --external electron ./desktop/src/main.ts --outfile desktop/build/main.js
+
+## 動かす機械向けのデスクトップ版を dist/desktop/ に作る。インストーラにせず試すなら DESKTOP_ARGS=--dir
+desktop: build desktop-app
+	cd desktop && $(NVM) npx electron-builder $(DESKTOP_ARGS)
+
+## 詰めたデスクトップ版を本当に起こして確かめる (先に make desktop)。画面の無い機械では xvfb-run を前に付ける
+desktop-e2e:
+	$(NVM) npx playwright test -c desktop/playwright.config.ts $(ARGS)
 
 ## ビルドした loamium と、Claude Code 用の Skill を、このユーザーが使えるようにする。更新したあとも同じ手順
 install-cli: build

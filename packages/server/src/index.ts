@@ -25,7 +25,10 @@ const ctx = await createApp({
   uiDir: uiDir ?? undefined,
 })
 
+let ending = false
 const shutdown = (): void => {
+  if (ending) return
+  ending = true
   // 逆順チェーンを手書きしない。fiber.dispose() が effect を全部畳む
   void ctx.fiber.dispose().then(() => process.exit(0))
   // 終わる前に残りを同期することがある (task #75)。つながらないときは待たない
@@ -33,3 +36,8 @@ const shutdown = (): void => {
 }
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)
+// デスクトップ版 (task #47) は、入力を閉じて終わりを知らせる。Windows には SIGTERM が無く、
+// 起こした側が落ちたときにサーバーだけが残ることも無くなる
+if (process.env['LOAMIUM_EXIT_WITH_STDIN'] === '1') {
+  process.stdin.on('end', shutdown).on('error', shutdown).resume()
+}

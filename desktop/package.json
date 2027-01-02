@@ -1,0 +1,15 @@
+{
+  "name": "loamium-desktop",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "ローカル Markdown のノートアプリ",
+  "homepage": "https://github.com/tjst-t/loamium",
+  "author": "Loamium <noreply@users.noreply.github.com>",
+  "main": "build/main.js",
+  "desktopName": "com.loamium.app.desktop",
+  "devDependencies": {
+    "electron": "45.8.3",
+    "electron-builder": "26.18.0"
+  }
+}
