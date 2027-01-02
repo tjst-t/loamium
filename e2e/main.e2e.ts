@@ -29,6 +29,14 @@ test.describe('編集と保存', () => {
     await expect(page.locator('.ProseMirror')).toContainText('次の段落')
   })
 
+  test('打った URL と記号に、余計な `\\` が付かない', async ({ page, vault, openNote }) => {
+    const body = await openNote('メモ.md')
+    await body.getByText('はじめの段落').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type(' R&D http://localhost:5290/?path=a_b.md ')
+    await expect.poll(() => vault.read('メモ.md')).toContain('はじめの段落 R&D <http://localhost:5290/?path=a_b.md>')
+  })
+
   test('右パネルを閉じても、開き直すボタンが画面の中に残る', async ({ page, openNote }) => {
     await openNote('メモ.md')
     await page.getByRole('button', { name: '情報パネルを閉じる' }).click()

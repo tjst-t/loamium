@@ -1040,15 +1040,15 @@
       },
       {
         "id": "78",
-        "title": "【提案】打った http://localhost… に \\ が付いて保存される",
+        "title": "打った http://localhost… に \\ が付いて保存される",
         "description": "点の無いホスト名の URL を編集モードで打つと、ファイルに http\\://localhost:5290/ と書かれる。",
-        "details": "2027-01-02 に #57 の確認中に見つけた (#57 より前からある)。example.com のような URL は保存時に <https://…> になるが、localhost は GFM の自動リンクに当たらず、serializer が `:` に付けた `\\` が残る。見た目とクリックは編集モードでは問題ない。.md 表示や外部のツールでは `\\` が見える。エスケープを一律に外すと別の記法が壊れるので、判定 B / C / D を通しながら直すこと。",
+        "details": "2027-01-02 に #57 の確認中に見つけた (#57 より前からある)。example.com のような URL は保存時に <https://…> になるが、localhost は GFM の自動リンクに当たらず、serializer が `:` に付けた `\\` が残る。見た目とクリックは編集モードでは問題ない。.md 表示や外部のツールでは `\\` が見える。エスケープを一律に外すと別の記法が壊れるので、判定 B / C / D を通しながら直すこと。\n\n2027-01-02 実装：打った URL は normalizeForSave でリンクにし、example.com と同じ `<http://localhost…>` で書く (linkBareUrls)。WikiLink の別名・コード・リンクの名前の中は触らない。同じ原因で `R&D` が `R\\&D`、`root@nas` が `root\\@nas` になっていたので、`\\&` `\\@` `\\:` は外しても同じに読めるときだけ外す (processor.ts の dropNeedlessEscapes、語ごとに読み比べる)。",
         "testStrategy": "http://localhost:5290/x と打って保存すると `\\` が残らない / make gate が通る。",
         "priority": "low",
         "dependencies": [],
-        "status": "deferred",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-02T05:03:00.000Z"
+        "updatedAt": "2027-01-02T14:30:00.000Z"
       },
       {
         "id": "79",
@@ -1260,6 +1260,17 @@
         "dependencies": [
           "91"
         ],
+        "status": "deferred",
+        "subtasks": []
+      },
+      {
+        "id": "96",
+        "title": "【提案】太字の直後の文字が `&#x3067;` のような番号で保存される",
+        "description": "「**「大事」**です」のように、記号で終わる太字・斜体のすぐ後ろに文字が続くと、ファイルには `**「大事」**&#x3067;す` と書かれる。",
+        "details": "#78 の確認中に見つけた (以前からある)。CommonMark では `**「大事」**です` が太字と読まれないため、serializer が次の文字を番号に替えて太字を守っている。画面では正しく見えるが、ファイル・検索・外部のツールでは読めない。日本語では起きやすい。直し方の候補：記号を太字の外へ出す、読む側を日本語向けに広げる (Obsidian など外で太字に見えなくなる)、ゼロ幅の文字を挟む。どれにも代わりの欠点があるので、先に比べる。取り消し線の `~~<http://nas>~~a` は守られず、2 回目の保存で線が外れるので合わせて見る。",
+        "testStrategy": "「大事」を太字にして「です」と続けて保存すると、読める形で残り、開き直しても太字のまま。make gate が通る。",
+        "priority": "normal",
+        "dependencies": [],
         "status": "deferred",
         "subtasks": []
       }

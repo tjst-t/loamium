@@ -22,6 +22,26 @@ export function markBreaks(node: unknown, src: string): void {
   for (const child of children ?? []) markBreaks(child, src)
 }
 
+/** 位置を除いた木の形 */
+const shapeOf = (src: string): string =>
+  JSON.stringify(processor.parse(src), (key, value: unknown) => (key === 'position' ? undefined : value))
+
+/**
+ * 対策 6: `R&D` を `R\&D`、`root@nas` を `root\@nas` にしない (task #78)。
+ *
+ * 既定は「文字参照 (`&copy;`) や自動リンクになりうる」記号を、前後 1 文字だけ見て逃がす。
+ * 空白をまたいでそれらになることは無いので、**その語を外す前と後で読み比べ、同じに読めるときだけ** 外す。
+ */
+function dropNeedlessEscapes(word: string, before: string, after: string): string {
+  const plain = word.replace(/(?<!\\)\\(?=[&@:])/g, '')
+  if (plain === word) return word
+  // 語が隣の太字などにくっついているときは、その記号や、その先のホスト名まで続けて読まれる場合も見ておく
+  const head = before.trim()
+  const next = after.trim() === '' || /^\s/.test(after) ? '' : after.charAt(0)
+  const tails = next === '' ? [''] : [next, `${next}${next}.a.com;`]
+  return tails.every((tail) => shapeOf(head + word + tail) === shapeOf(head + plain + tail)) ? plain : word
+}
+
 /**
  * Loamium の Markdown プロセッサ。不変条件 2 (round-trip 差分ゼロ) の実装点。
  *
@@ -89,6 +109,8 @@ export const stringifyOptions: ToMarkdownOptions = {
           return next === '' || /\s/.test(next) ? whole : marks
         })
         .replace(/(?<!\\)\\(?==={1,}[^=\s])/g, '')
+        .replace(/\S*\\[&@:]\S*/g, (word: string, at: number, all: string) =>
+          dropNeedlessEscapes(word, at === 0 ? info.before : '', at + word.length === all.length ? info.after : ''))
     },
 
     // 対策 3: hard break を `\` ではなく行末 2 スペースで出す (原文の書き方)

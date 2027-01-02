@@ -8,7 +8,7 @@
  * どちらも実際に踏んだので、両方向をテストで固定する。
  */
 import { describe, it, expect } from 'vitest'
-import { roundTrip, parseMarkdown } from '../markdown/index'
+import { normalizeForSave, roundTrip, parseMarkdown } from '../markdown/index'
 
 const trip = (s: string): string => roundTrip(s).trim()
 
@@ -53,5 +53,52 @@ describe('エスケープを維持すべきもの (意味を壊さない)', () =
   it('本物の見出しはそのまま', () => {
     expect(trip('# 見出し')).toBe('# 見出し')
     expect(parseMarkdown('# 見出し').children[0]?.type).toBe('heading')
+  })
+})
+
+describe('`&` `@` `:` のエスケープ (task #78)', () => {
+  it.each(['R&D と AT&T', '**R&D**です', 'root@nas:/srv と user@host', 'https:// で始まる', '| a |\n| - |\n| R&D \\| x |'])('要らないものは付けない: %j', (src) => {
+    expect(trip(src)).toBe(src)
+  })
+
+  it.each(['a\\&copy;b', '\\&lt;b>', 'C:\\\\\\&b'])('文字参照に化けるものは残す: %j', (src) => {
+    expect(trip(src)).toBe(src)
+  })
+
+  it.each([
+    'http\\://nas/', '_http\\://nas_ と *b*', 'nas*http\\://nas*nas', 'a\\&**copy;**', ')*\\@.com>***',
+  ])('外すと別のものに読まれるときは、読み直しても同じ文のまま: %j', (src) => {
+    const textOf = (md: string): string => {
+      const out: string[] = []
+      const walk = (node: unknown): void => {
+        const { type, value, children } = node as { type: string; value?: string; children?: unknown[] }
+        out.push(value ?? `<${type}>`)
+        for (const child of children ?? []) walk(child)
+      }
+      walk(parseMarkdown(md))
+      return out.join('')
+    }
+    expect(textOf(roundTrip(src))).toBe(textOf(src))
+  })
+})
+
+describe('打った URL (task #78)', () => {
+  // エディタは URL をただの文として持つので、保存の入口には `http\://` の形で届く
+  it.each([
+    ['http\\://localhost:5290/?path=a_b.md&q=1', '<http://localhost:5290/?path=a_b.md&q=1>'],
+    ['見て http\\://nas/ と (https\\://nas/x)', '見て <http://nas/> と (<https://nas/x>)'],
+    ['**http\\://nas**', '**<http://nas>**'],
+    ['- http\\://nas/', '- <http://nas/>'],
+    ['http\\://example.com/', '<http://example.com/>'],
+  ])('%j', (src, want) => {
+    const once = normalizeForSave(src).trim()
+    expect(once).toBe(want)
+    expect(normalizeForSave(once).trim()).toBe(want)
+  })
+
+  it('コード・リンクの名前・WikiLink の別名の中は変えない', () => {
+    for (const src of ['`http://nas/`', '[名前](http://nas/)', '[[メモ|http://nas/]] を見る']) {
+      expect(normalizeForSave(src).trim()).toBe(src)
+    }
   })
 })

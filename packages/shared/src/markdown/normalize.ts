@@ -1,4 +1,6 @@
-import type { Root, RootContent, Parent } from 'mdast'
+import type { Root, RootContent, Parent, PhrasingContent } from 'mdast'
+import { findBareUrls } from '../href'
+import { parseWikiLinks } from '../wikilink'
 import { parseMarkdown, serializeMarkdown } from './processor'
 
 /** `<br />` だけを含む html ノードか (前後の空白は許容する) */
@@ -47,6 +49,39 @@ function stripEditorArtifacts(node: unknown): void {
   for (const child of node.children) stripEditorArtifacts(child)
 }
 
+/** 文の中の URL をリンクに分ける。`[[名前|http://…]]` の中は WikiLink の一部なので触らない */
+function splitUrls(value: string): PhrasingContent[] {
+  const wiki = parseWikiLinks(value)
+  const out: PhrasingContent[] = []
+  let at = 0
+  for (const { start, end, url } of findBareUrls(value)) {
+    // `>` があると `<…>` の形で書けない
+    if (url.includes('>') || wiki.some((link) => start < link.end && link.start < end)) continue
+    if (start > at) out.push({ type: 'text', value: value.slice(at, start) })
+    out.push({ type: 'link', title: null, url, children: [{ type: 'text', value: url }] })
+    at = end
+  }
+  if (at < value.length) out.push({ type: 'text', value: value.slice(at) })
+  return out
+}
+
+/**
+ * エディタで打った `http://localhost:5290/` を、`http://example.com` と同じくリンクとして書く (task #78)。
+ *
+ * エディタの中では URL もただの文なので、serializer はリンクに化けないよう `http\://` と逃がす。
+ * 点のあるホスト名は remark が読み直すときにリンクへ戻すが、点の無いホスト名は戻さず、`\` が残っていた。
+ */
+function linkBareUrls(node: unknown): void {
+  if (!hasChildren(node)) return
+  const { type } = node as { type?: string }
+  if (type === 'link' || type === 'linkReference') return
+  const children = node.children as RootContent[]
+  if (children.some((c) => c.type === 'text' && /https?:\/\//i.test(c.value))) {
+    node.children = children.flatMap((c): RootContent[] => (c.type === 'text' ? splitUrls(c.value) : [c])) as typeof node.children
+  }
+  for (const child of node.children) linkBareUrls(child)
+}
+
 /**
  * 保存経路の正規化。**ファイルへ書き戻す経路は必ずここを通す。**
  *
@@ -57,5 +92,6 @@ function stripEditorArtifacts(node: unknown): void {
 export function normalizeForSave(markdown: string): string {
   const tree: Root = parseMarkdown(markdown)
   stripEditorArtifacts(tree)
+  linkBareUrls(tree)
   return serializeMarkdown(tree)
 }

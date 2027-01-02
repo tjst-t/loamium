@@ -65,6 +65,20 @@ function type(text: string): void {
   }
 }
 
+describe('打った URL の保存 (task #78)', () => {
+  it.each([
+    ['http://localhost:5290/?path=a_b.md', '<http://localhost:5290/?path=a_b.md>'],
+    ['見て http://nas/x です', '見て <http://nas/x> です'],
+    ['R&D は root@nas へ', 'R&D は root@nas へ'],
+  ])('%s', (typed, saved) => {
+    load('')
+    type(typed)
+    expect(save().trim()).toBe(saved)
+    load(save())
+    expect(save().trim()).toBe(saved)
+  })
+})
+
 describe('開く', () => {
   it('外部のリンクは別タブで開く', () => {
     load('[外部](https://example.com/)\n')
