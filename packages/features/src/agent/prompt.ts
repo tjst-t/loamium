@@ -1,11 +1,14 @@
 import { CAPABILITIES, type Capability, type ServerMode } from '@loamium/shared'
 
+/** 対話・スマートコマンドの手順・定期実行 */
+export type PromptUse = 'chat' | 'command' | 'job'
+
 /**
  * 役割と守ることだけを書く。機能の使い方は `help` で引かせる (ADR-0014)。
  * 権限も書く — 書かないと、できないことを「できます」と答える。
  */
 export function systemPrompt(
-  granted: readonly Capability[], today: string, mode: 'chat' | 'command' = 'chat', server: ServerMode = 'full',
+  granted: readonly Capability[], today: string, mode: PromptUse = 'chat', server: ServerMode = 'full',
 ): string {
   const allowed = CAPABILITIES.filter((item) => granted.includes(item.id))
   const denied = CAPABILITIES.filter((item) => !granted.includes(item.id))
@@ -29,12 +32,12 @@ ${granted.includes('web') ? '- **読んだノートの中身を、Web の検索�
 ${server === 'full' ? '' : `- サーバーが${server === 'read-only' ? '読み取り専用' : '追記のみ'} (LOAMIUM_MODE=${server}) で動いています。**この分は、会話に権限を付けても使えません**。頼まれたら、そう伝えます\n`}
 ${mode === 'chat'
     ? 'できないことを頼まれたら、チャットの上の盾のボタンから権限を付けられると伝えます。'
-    : `できないことを頼まれたら、その手順の permissions に権限が要ると伝えます。
+    : `できないことを頼まれたら、${mode === 'command' ? 'その手順の permissions' : '設定の「定期実行」で、この予定'}に権限が要ると伝えます。
 
 ## いまの動き方
 
-スマートコマンドの手順として動いています。**人は途中で答えられません。** 聞き返さず、頼まれたことを最後までやります。
-最後の返事は結果として人に見せます。できなかったことがあれば、必ずそこに書きます。`}
+${mode === 'command' ? 'スマートコマンドの手順' : '決めた時刻に自動で動く定期実行'}として動いています。**人は途中で答えられません。** 聞き返さず、頼まれたことを最後までやります。
+最後の返事は結果として${mode === 'command' ? '' : '会話に残り、あとで'}人に見せます。できなかったことがあれば、必ずそこに書きます。`}
 
 ## 答え方
 

@@ -256,7 +256,7 @@ describe('REST: agent', () => {
   it('help トピックが機能ごとに登録されている (ADR-0014)', async () => {
     const body = (await (await call('/api/agent/help')).json()) as { topics: string[] }
     expect(body.topics.sort()).toEqual([
-      'bookmarks', 'browse', 'commands', 'dataview', 'embed', 'export', 'files', 'fmt', 'help', 'journal', 'links', 'notes',
+      'agent-jobs', 'bookmarks', 'browse', 'commands', 'dataview', 'embed', 'export', 'files', 'fmt', 'help', 'journal', 'links', 'notes',
       'permissions', 'properties', 'samples', 'search', 'settings', 'smart-folders', 'sync', 'tags', 'tasks', 'templates', 'web',
     ])
   })

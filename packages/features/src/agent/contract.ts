@@ -99,3 +99,47 @@ export const agentApi = {
   messages: (id: string): string => `${session(id)}/messages`,
   abort: (id: string): string => `${session(id)}/abort`,
 }
+
+// ---------------------------------------------------------------- 定期実行 (ADR-0013)
+
+/** 決めた時刻に、人がいなくても 1 回頼む */
+export interface AgentJob {
+  name: string
+  /** cron の 5 欄 (分 時 日 月 曜日)。サーバーの時刻帯で読む */
+  schedule: string
+  prompt: string
+  permissions: Capability[]
+  enabled: boolean
+  /** モデルを呼ぶ回数の上限 */
+  maxTurns: number
+  timeoutSec: number
+}
+
+/** aborted = 人が止めた・上限に達した・サーバーが途中で止まった */
+export type JobResult = 'ok' | 'error' | 'timeout' | 'aborted'
+
+export interface AgentJobView extends AgentJob {
+  running: boolean
+  /** 次に動く時刻 (ISO)。止めているときと、来ない予定では無い */
+  nextRunAt?: string
+  last?: { at: string; result: JobResult; error?: string; sessionId?: string }
+}
+
+export interface AgentJobsView {
+  jobs: AgentJobView[]
+  /** 予定を読む時刻帯 (`Asia/Tokyo` など) */
+  timeZone: string
+  /** 設定のファイルを読めない。**その間はどれも動かない** */
+  problem?: string
+}
+
+export const JOB_LIMITS = { maxTurns: { min: 1, max: 50, initial: 20 }, timeoutSec: { min: 10, max: 3600, initial: 300 } } as const
+/** 1 つの予定につき残す会話の数 (続きを話したものは数えず、消さない) */
+export const JOB_KEEP = 10
+
+const job = (name: string): string => `/api/agent/jobs/${encodeURIComponent(name)}`
+export const agentJobsApi = {
+  all: (): string => '/api/agent/jobs',
+  job,
+  run: (name: string): string => `${job(name)}/run`,
+}

@@ -2,6 +2,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtemp, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { FakeLlm } from '../packages/features/src/agent/__tests__/fake-llm'
 import { expect, test } from './harness'
 
 /**
@@ -428,6 +429,35 @@ test.describe('設定の画面', () => {
     await expect(page.getByRole('button', { name: 'ノートの読み書き' })).toHaveAttribute('aria-pressed', 'true')
     await page.getByRole('button', { name: '設定を閉じる' }).click()
     await expect(page.locator('.settings-page')).toBeHidden()
+  })
+
+  test('定期実行を足して今すぐ動かし、書いたノートと会話が残る', async ({ page, vault, openNote }) => {
+    const llm = new FakeLlm()
+    try {
+      await vault.write('.loamium/agent.json', JSON.stringify({ api: 'openai', baseUrl: `${await llm.start()}/v1`, model: 'm', permissions: ['read'] }))
+      llm.script = [{ tool: { name: 'note_create', args: { path: 'まとめ.md', content: '# まとめ\n' } } }, { text: 'まとめを書きました' }]
+      await openNote('いち.md')
+      await page.keyboard.press('Control+,')
+      await page.getByRole('navigation', { name: '設定の項目' }).getByRole('button', { name: '定期実行' }).click()
+      await page.getByRole('button', { name: '定期実行を足す' }).click()
+      const form = page.getByRole('dialog', { name: '定期実行を足す' })
+      await form.getByLabel('名前').fill('朝のまとめ')
+      await form.getByText('毎週', { exact: true }).click()
+      await form.getByLabel('時刻').fill('06:30')
+      await form.getByLabel('頼むこと').fill('まとめを書いて')
+      await form.getByText('させてよいこと').click()
+      await form.getByRole('checkbox', { name: /^ノートを作る/ }).check()
+      await form.getByRole('button', { name: '保存' }).click()
+      await expect(page.getByText('毎週月 6:30')).toBeVisible()
+
+      await page.getByRole('button', { name: '朝のまとめ を今すぐ動かす' }).click()
+      await expect(page.getByText('に終わりました')).toBeVisible()
+      expect(await vault.read('まとめ.md')).toBe('# まとめ\n')
+      await page.getByRole('button', { name: '朝のまとめ の会話を開く' }).click()
+      await expect(page.getByRole('log', { name: '会話' })).toContainText('まとめを書きました')
+    } finally {
+      await llm.stop()
+    }
   })
 
   test.describe('全体', () => {

@@ -13,13 +13,13 @@ import type { AgentApi, AgentConfigRequest, AgentConfigView, AgentPrivacyView, S
  * ノートの API からは届かない場所なので、`ctx.vault` は通さずここだけが触る。
  */
 
-const isRecord = (value: unknown): value is Record<string, unknown> =>
+export const isRecord = (value: unknown): value is Record<string, unknown> =>
   typeof value === 'object' && value !== null && !Array.isArray(value)
 const textOf = (value: unknown): string => (typeof value === 'string' ? value.trim() : '')
-const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
+export const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
 /** 無ければ null。読めないときは投げる */
-async function readText(file: string): Promise<string | null> {
+export async function readText(file: string): Promise<string | null> {
   try {
     return await readFile(file, 'utf8')
   } catch (error: unknown) {
@@ -29,7 +29,7 @@ async function readText(file: string): Promise<string | null> {
 }
 
 /** 途中で落ちても壊れたファイルを残さない。鍵や会話が入るので、本人だけが読めるようにする */
-async function writeJson(ctx: Context, dir: string, name: string, value: unknown): Promise<void> {
+export async function writeJson(ctx: Context, dir: string, name: string, value: unknown): Promise<void> {
   await ctx.vault.ensureDir(dir)
   const temporary = join(dir, `${name}.${randomUUID()}.tmp`)
   await writeFile(temporary, `${JSON.stringify(value, null, 2)}\n`, { encoding: 'utf8', mode: 0o600 })
@@ -37,7 +37,7 @@ async function writeJson(ctx: Context, dir: string, name: string, value: unknown
   await rename(temporary, join(dir, name))
 }
 
-const homeOf = (ctx: Context): string => join(ctx.vault.config.root, '.loamium')
+export const homeOf = (ctx: Context): string => join(ctx.vault.config.root, '.loamium')
 
 // ---------------------------------------------------------------- 接続の設定
 
@@ -212,6 +212,8 @@ export interface Session {
   permissions: Capability[]
   messages: Message[]
   notice?: string
+  /** 定期実行が作った会話なら、その予定の名前。人が続きを話したら外す (ふつうの会話になり、古くなっても消えない) */
+  job?: string
 }
 
 const dirOf = (ctx: Context): string => join(homeOf(ctx), 'agent-sessions')
@@ -235,13 +237,14 @@ function parseSession(text: string): Session | null {
       permissions: (value['permissions'] === undefined ? [] : parseGrants(value['permissions'])) ?? [],
       messages: value['messages'] as Message[],
       ...(typeof value['notice'] === 'string' ? { notice: value['notice'] } : {}),
+      ...(typeof value['job'] === 'string' ? { job: value['job'] } : {}),
     }
   } catch {
     return null
   }
 }
 
-export async function listSessions(ctx: Context): Promise<SessionSummary[]> {
+async function allSessions(ctx: Context): Promise<Session[]> {
   let names: string[]
   try {
     names = (await readdir(dirOf(ctx))).filter((name) => /^[0-9a-f-]{36}\.json$/.test(name))
@@ -251,8 +254,17 @@ export async function listSessions(ctx: Context): Promise<SessionSummary[]> {
   const found = await Promise.all(names.map(async (name) => parseSession((await readText(join(dirOf(ctx), name))) ?? '')))
   return found
     .filter((item): item is Session => item !== null)
-    .map(({ id, title, updatedAt }) => ({ id, title, updatedAt }))
     .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))
+}
+
+export const listSessions = async (ctx: Context): Promise<SessionSummary[]> =>
+  (await allSessions(ctx)).map(({ id, title, updatedAt }) => ({ id, title, updatedAt }))
+
+/** 定期実行の会話を、新しいほうから `keep` 件だけ残す */
+export async function pruneJobSessions(ctx: Context, job: string, keep: number): Promise<void> {
+  for (const { id } of (await allSessions(ctx)).filter((item) => item.job === job).slice(keep)) {
+    await rm(join(dirOf(ctx), fileOf(id)), { force: true })
+  }
 }
 
 export async function readSession(ctx: Context, id: string): Promise<Session> {
@@ -267,9 +279,9 @@ export async function saveSession(ctx: Context, session: Session): Promise<void>
   await writeJson(ctx, dirOf(ctx), fileOf(session.id), session)
 }
 
-export async function createSession(ctx: Context, permissions: Capability[]): Promise<Session> {
+export async function createSession(ctx: Context, permissions: Capability[], job?: string): Promise<Session> {
   const now = new Date().toISOString()
-  const session: Session = { id: randomUUID(), title: '', createdAt: now, updatedAt: now, permissions, messages: [] }
+  const session: Session = { id: randomUUID(), title: job ?? '', createdAt: now, updatedAt: now, permissions, messages: [], ...(job === undefined ? {} : { job }) }
   await saveSession(ctx, session)
   return session
 }

@@ -73,6 +73,7 @@ describe('REST と 1:1', () => {
       ['upload', join(root, 'a.md'), 'x.txt'], ['files'], ['dir'], ['file', 'assets/x.txt'],
       ['agent'], ['agent', 'config'], ['agent', 'config', '--model', 'm'], ['agent', 'config', '--search-url', 'http://x/'], ['agent', 'hide', '日記'],
       ['agent', 'ask', 'x'], ['agent', 'show', 'x'], ['agent', 'allow', 'x', 'full'], ['agent', 'stop', 'x'], ['agent', 'rm', 'x'],
+      ['agent', 'job'], ['agent', 'job', 'add', '朝', 'x', '--at', '0 7 * * *'], ['agent', 'job', 'off', '朝'], ['agent', 'job', 'run', '朝'], ['agent', 'job', 'rm', '朝'],
       ['sync'], ['sync', 'status'], ['sync', 'conflicts'], ['sync', 'resolve', 'mine'], ['sync', 'link', '/nowhere'], ['sync', 'config', '--no-token'],
       ['tools'], ['help'], ['help', 'notes'],
     ]
@@ -389,6 +390,26 @@ describe('init-samples', () => {
     await cli(['write', 'samples/index.md', '# 直した'])
     expect((await cli(['init-samples', '--force'])).out).toMatch(/^1 個を入れました/)
     expect(await note('samples/index.md')).toContain('# Loamium 機能サンプル集')
+  })
+})
+
+describe('agent job', () => {
+  it('予定を足し、変え、止め、消す。権限を付けなければ読み取りだけ', async () => {
+    expect((await cli(['agent', 'job', 'add', '朝', 'まとめて', '--at', '0 7 * * 1,3', '--turns', '5'])).out).toMatch(/^朝 {2}毎週月・水 7:00 {2}次は /)
+    expect(await jsonOf(['agent', 'job'])).toMatchObject({ jobs: [{ name: '朝', prompt: 'まとめて', permissions: ['read'], maxTurns: 5 }] })
+    expect((await cli(['agent', 'job', 'set', '朝', '--name', '夜', '--at', '0 22 * * *', '--allow', 'notes-rw'])).out).toContain('夜  毎日 22:00')
+    expect((await cli(['agent', 'job', 'off', '夜'])).out).toContain('止めています')
+    expect((await cli(['agent', 'job', 'rm', '夜'])).code).toBe(0)
+    expect((await cli(['agent', 'job'])).err).toContain('予定はありません')
+  })
+
+  it('書き方が違えば、足さずに断る。接続先が無ければ今すぐは動かせない', async () => {
+    expect((await cli(['agent', 'job', 'add', '朝', 'x'])).code).toBe(2)
+    expect((await cli(['agent', 'job', 'add', '朝', 'x', '--at', '0 25 * * *'])).err).toContain('時は 0〜23')
+    expect((await cli(['agent', 'job', 'add', '朝', 'x', '--at', '0 7 * * *', '--allow', 'root'])).code).toBe(2)
+    expect((await cli(['agent', 'job', 'set', '朝'])).code).toBe(2)
+    await cli(['agent', 'job', 'add', '朝', 'x', '--at', '0 7 * * *'])
+    expect(await cli(['agent', 'job', 'run', '朝'])).toMatchObject({ code: 1, err: expect.stringContaining('接続先が設定されていません') as string })
   })
 })
 

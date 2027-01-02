@@ -37,5 +37,5 @@
   "affects": ["server", "cli", "shared", ".gitignore"],
   "supersedes": null,
   "superseded_by": null,
-  "notes": "schedule 記法 (cron 式 vs 簡易記法) やジョブ編集 UI の有無は sprint ローカル判断。失敗時の通知 (UI バッジ等) も sprint 側。将来ジョブごとの catchUp フラグが欲しくなったら本 ADR と矛盾せず追加できる。"
+  "notes": "schedule 記法 (cron 式 vs 簡易記法) やジョブ編集 UI の有無は sprint ローカル判断。失敗時の通知 (UI バッジ等) も sprint 側。将来ジョブごとの catchUp フラグが欲しくなったら本 ADR と矛盾せず追加できる。 2027-01-02 rebuild での実装 (#33): 予定は引き続き .loamium/agent-jobs.json に置くが、.loamium/ は同期しない (ADR-0032) ので端末ごとのものになった。同じ vault を 2 台で開いても二重に動かず、よそから届いたファイルでエージェントが動きだすこともない。起点の時刻 (agent-jobs-state.json の from) を持ち、作る前・止めていた間・記録を消した後の予定はさかのぼって動かさない (記録を消すと再キャッチアップするという上の欠点は無くなった)。会話は予定ごとに 10 件を残し、人が続きを話したものは残す。読み取り専用のサーバーでは動かさない。予定を変えるエージェントのツールは作らない。"
 }

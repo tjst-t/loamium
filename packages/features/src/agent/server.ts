@@ -4,6 +4,7 @@ import { defineFeature } from '@loamium/server/src/feature'
 import type { Context as HttpContext } from 'hono'
 import { streamSSE } from 'hono/streaming'
 import type { AgentConfigRequest, ChatEvent, SendRequest } from './contract'
+import { JobScheduler } from './jobs'
 import { AgentRunner } from './runner'
 import {
   createSession, listSessions, privacyOf, readConfig, readSession, removeSession, saveSession, writeConfig, writePrivacy,
@@ -82,7 +83,15 @@ export const agentFeature = defineFeature({
     })
 
     const runner = new AgentRunner(ctx)
-    ctx.effect(() => () => runner.abortAll())
+    const jobs = new JobScheduler(ctx, runner)
+    ctx.effect(() => {
+      const stop = jobs.start()
+      return async () => {
+        stop()
+        await runner.abortAll()
+        await jobs.settled()
+      }
+    })
 
     /**
      * 設定を変えるのは「今あるものの変更」。**会話はどのモードでもできる** — ノートには触れず、
@@ -101,6 +110,27 @@ export const agentFeature = defineFeature({
     app.put('/api/agent/privacy', async (c) => {
       await assertSettings('agent_privacy')
       return c.json(await writePrivacy(ctx, (await bodyOf(c))['deny']))
+    })
+
+    /** 定期実行。**ツールにはしない** (エージェントが、人のいない時間に自分を動かす予定を作れてしまう) */
+    app.get('/api/agent/jobs', async (c) => c.json(await jobs.view()))
+    app.post('/api/agent/jobs', async (c) => {
+      await assertSettings('agent_jobs')
+      return c.json(await jobs.create(await bodyOf(c)))
+    })
+    app.put('/api/agent/jobs/:name', async (c) => {
+      await assertSettings('agent_jobs')
+      return c.json(await jobs.change(c.req.param('name'), await bodyOf(c)))
+    })
+    app.delete('/api/agent/jobs/:name', async (c) => {
+      await assertSettings('agent_jobs')
+      await jobs.remove(c.req.param('name'))
+      return c.json({ ok: true })
+    })
+    /** 始まったら返す。経過は会話 (`sessionId`) で、終わりは一覧の `running` で分かる */
+    app.post('/api/agent/jobs/:name/run', async (c) => {
+      await bodyOf(c)
+      return c.json({ sessionId: await jobs.runNow(c.req.param('name')) })
     })
 
     app.get('/api/agent/sessions', async (c) => c.json({ sessions: await listSessions(ctx) }))
@@ -215,6 +245,20 @@ export const agentFeature = defineFeature({
 
 **権限が足りないときは、別の方法を探さず、どの権限が要るかを人に伝えてください。** 人はチャットの上の
 盾のボタンで付けられます。エージェントが自分で権限を変える方法はありません。
+`,
+    },
+    {
+      name: 'agent-jobs',
+      body: `# 定期実行
+
+決めた時刻に、人がいなくてもエージェントに 1 回頼む仕組みです。結果はふつうの会話として残ります。
+
+- 予定を作る・変える・消すのは**人だけ**です。エージェントのツールはありません。頼まれたら、次のどちらかを案内します
+  - 画面: 設定の「定期実行」
+  - コマンドライン: \`loamium agent job add <名前> "<頼むこと>" --at "0 7 * * *" --allow notes-rw\`
+- 予定は cron の 5 欄 (分 時 日 月 曜日) で、サーバーの時刻帯で読みます
+- サーバーが止まっていた間に過ぎた予定は、次に起きたときに 1 回だけ動きます
+- 権限は予定ごとに決めます。同じ分が 2 回動いても困らない頼み方 (「無ければ書く」など) を勧めてください
 `,
     },
   ],

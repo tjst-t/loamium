@@ -21,7 +21,7 @@ let root: string
 let ctx: Context | undefined
 
 async function fill(): Promise<void> {
-  for (const [path, text] of Object.entries(FILES)) {
+  for (const [path, text] of Object.entries({ ...FILES, '.loamium/agent-jobs.json': '[{"name":"朝","schedule":"0 7 * * *","prompt":"x"}]' })) {
     await mkdir(join(root, path, '..'), { recursive: true })
     await writeFile(join(root, path), text)
   }
@@ -69,6 +69,9 @@ const CHANGES: [string, string, unknown?][] = [
   ['POST', '/api/commands/run', { id: 'mixed' }],
   ['PUT', '/api/agent/config', { permissions: 'full' }],
   ['PUT', '/api/agent/privacy', { deny: [] }],
+  ['POST', '/api/agent/jobs', { name: '夜', schedule: '0 7 * * *', prompt: 'x' }],
+  ['PUT', '/api/agent/jobs/朝', { enabled: false }],
+  ['DELETE', '/api/agent/jobs/朝'],
 ]
 /** 新しく作る・足す要求 */
 const ADDS: [string, string, unknown?][] = [

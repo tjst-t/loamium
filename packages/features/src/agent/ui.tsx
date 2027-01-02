@@ -2,15 +2,17 @@ import {
   useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type FormEvent, type JSX, type KeyboardEvent, type ReactNode,
 } from 'react'
 import {
-  ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, EyeOff, FileText, LoaderCircle, Pencil, Plug, Plus, ShieldCheck, Sparkles, Square, Trash2, X,
+  ArrowDown, ArrowUp, CalendarClock, Check, ChevronDown, ChevronRight, EyeOff, FileText, LoaderCircle, Pencil, Plug, Plus, ShieldCheck, Sparkles, Square, Trash2, X,
 } from 'lucide-react'
-import { CAPABILITIES, grantsInMode, PRESETS, privacyMatcher, sortGrants, WEB_WARNING, type Capability } from '@loamium/shared'
+import { CAPABILITIES, grantsInMode, privacyMatcher, type Capability } from '@loamium/shared'
 import { ConfirmDialog, Dialog } from '@loamium/ui/src/components/Dialog'
 import { SaveActions, useSave } from '@loamium/ui/src/components/SaveForm'
 import { Markdown } from '@loamium/ui/src/components/Markdown'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { chat, type ChatState } from './chat'
 import type { AgentApi, ChatMessage, SessionSummary, ToolUse } from './contract'
+import { Grants, same } from './grants'
+import { JobsOverlay, JobsSettings } from './jobs-ui'
 
 /**
  * エージェントとの対話 (task #29)。右パネルの「Agent」タブに出す。
@@ -307,44 +309,6 @@ function Sessions({ onClose }: { onClose: () => void }): JSX.Element {
   )
 }
 
-const same = (a: readonly Capability[], b: readonly Capability[]): boolean =>
-  sortGrants(a).join() === sortGrants(b).join()
-
-/** 権限を選ぶ欄 */
-function Grants({ granted, locked = false, onChange }: { granted: readonly Capability[]; locked?: boolean; onChange: (next: Capability[]) => void }): JSX.Element {
-  const { mode } = useShell()
-  const usable = grantsInMode(CAPABILITIES.map((item) => item.id), mode)
-  const change = (next: readonly Capability[]): void => { onChange(sortGrants(next)) }
-  return (
-    <>
-      <div className="agent-presets">
-        {PRESETS.map((preset) => (
-          <button key={preset.id} type="button" disabled={locked} aria-pressed={same(preset.grants, granted)} onClick={() => { change(preset.grants) }}>
-            {preset.label}
-          </button>
-        ))}
-      </div>
-      {mode !== 'full' && (
-        <p className="agent-popover-note">サーバーが{mode === 'read-only' ? '読み取り専用' : '追記のみ'}で動いているので、選べない権限は付けても使えません</p>
-      )}
-      <div className="agent-grants">
-        {CAPABILITIES.map((item) => (
-          <label key={item.id}>
-            <input
-              type="checkbox"
-              disabled={locked || !usable.includes(item.id)}
-              checked={granted.includes(item.id) && usable.includes(item.id)}
-              onChange={(event) => { change(event.target.checked ? [...granted, item.id] : granted.filter((id) => id !== item.id)) }}
-            />
-            <span>{item.label}<small>{item.hint}</small></span>
-          </label>
-        ))}
-      </div>
-      <div role="status">{granted.includes('web') && <p className="dialog-warn agent-web-warning">{WEB_WARNING}</p>}</div>
-    </>
-  )
-}
-
 function Permissions({ granted, locked, onClose }: { granted: readonly Capability[]; locked: boolean; onClose: () => void }): JSX.Element {
   const { config, privacy } = useChat()
   const { mode } = useShell()
@@ -592,9 +556,10 @@ export default defineUiFeature({
   name: 'agent',
   requires: 'agent',
   panelTab: { label: 'Agent', icon: <Sparkles size={13} />, render: () => <Pane /> },
-  overlay: () => <Overlay />,
+  overlay: () => <><Overlay /><JobsOverlay /></>,
   settings: [
     { id: 'agent', title: 'エージェント', icon: <Sparkles size={16} />, render: () => <AgentSettings /> },
+    { id: 'agent-jobs', title: '定期実行', icon: <CalendarClock size={16} />, sub: '決めた時刻に、エージェントに自動で頼みます。結果は会話に残ります。', render: () => <JobsSettings /> },
     { id: 'agent-privacy', title: '見せない場所', icon: <EyeOff size={16} />, sub: `エージェントに見せないノートを決めます。${PRIVACY_SUB}`, render: () => <Loaded>{() => <PrivacyForm />}</Loaded> },
   ],
   commands: (shell) => [{ id: 'agent.open', title: 'エージェントを開く', run: () => { shell.openPanel('agent') } }],

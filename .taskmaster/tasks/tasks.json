@@ -429,13 +429,13 @@
         "id": "33",
         "title": "エージェントの定期実行 (スケジュールジョブ)",
         "description": "cron 相当のスケジュールでエージェントジョブを実行し、結果を確認できる。停止中の分はキャッチアップする。",
-        "details": "旧実装: ADR-0013 / agent-scheduler + agent-jobs API + AgentJobsPanel + CronBuilder。",
+        "details": "旧実装: ADR-0013 / agent-scheduler + agent-jobs API + AgentJobsPanel + CronBuilder。\n\n完了 (2027-01-02): features/src/agent の jobs.ts (スケジューラ)・jobs-store.ts・jobs-ui.tsx、shared の cron.ts。設定「定期実行」・REST /api/agent/jobs・CLI `agent job`。実行はふつうの会話として残り、逃した分は 1 回だけ動く。失敗は設定の一覧に出るだけで、知らせ (バッジなど) は無い。",
         "testStrategy": "ジョブ定義→スケジュール実行→結果表示。起動時に取りこぼし分が動く。",
         "priority": "low",
         "dependencies": [
           "29"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": []
       },
       {

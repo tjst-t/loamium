@@ -1,4 +1,5 @@
 import { encodePath, normalizeVaultPath, type Property, type PropertyType, type ServerMode } from '@loamium/shared'
+import { agentJobsApi, type AgentJobsView, type AgentJobView } from '@loamium/features/agent/contract'
 import { bookmarksApi, type Bookmark } from '@loamium/features/bookmarks/contract'
 import { browseApi, type BrowseResult } from '@loamium/features/browse/contract'
 import { commandsApi } from '@loamium/features/commands/contract'
@@ -245,6 +246,11 @@ export const api = {
   async* askAgent(id: string, text: string, currentPath?: string): AsyncGenerator<AgentEventDto> {
     yield* dataLines(await request(`${sessionUrl(id)}/messages`, json('POST', { text, currentPath }))) as AsyncGenerator<AgentEventDto>
   },
+  agentJobs: () => call<AgentJobsView>(agentJobsApi.all()),
+  addAgentJob: (job: Record<string, unknown>) => call<AgentJobView>(agentJobsApi.all(), json('POST', job)),
+  setAgentJob: (name: string, change: Record<string, unknown>) => call<AgentJobView>(agentJobsApi.job(name), json('PUT', change)),
+  removeAgentJob: (name: string) => call<{ ok: boolean }>(agentJobsApi.job(name), { method: 'DELETE' }),
+  runAgentJob: (name: string) => call<{ sessionId: string }>(agentJobsApi.run(name), json('POST', {})),
   tools: async () => (await call<{ tools: { name: string; description: string; capability: string }[] }>('/api/agent/tools')).tools,
   helpTopics: async () => (await call<{ topics: string[] }>('/api/agent/help')).topics,
   help: async (topic: string) => (await request(`/api/agent/help/${encodeURIComponent(topic)}`)).text(),

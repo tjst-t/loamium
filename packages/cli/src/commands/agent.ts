@@ -1,6 +1,7 @@
-import { CAPABILITIES, normalizePrivacyPattern, PRESETS, WEB_WARNING } from '@loamium/shared'
+import type { AgentJobView } from '@loamium/features/agent/contract'
+import { CAPABILITIES, describeCron, normalizePrivacyPattern, PRESETS, WEB_WARNING } from '@loamium/shared'
 import { api } from '../client'
-import { FailedError, need, textOf, UsageError, type Args, type Command, type Io } from '../command'
+import { FailedError, need, textOf, UsageError, wholeNumber, type Args, type Command, type Io, type Outcome } from '../command'
 
 /** 権限の指定を読む。プリセットの名前か、権限の名前のカンマ区切り。知らない名前があれば断る */
 function grantsOf(text: string, io: Io): string | string[] {
@@ -87,6 +88,70 @@ async function show(id: string, io: Io): Promise<void> {
   }
 }
 
+const whenOf = (iso: string): string => new Date(iso).toLocaleString('ja', { dateStyle: 'short', timeStyle: 'short' })
+const LIMITS = [['turns', 'maxTurns'], ['timeout', 'timeoutSec']] as const
+
+function jobLine({ name, schedule, enabled, running, nextRunAt, last }: AgentJobView): string {
+  const next = running ? '動いています' : !enabled ? '止めています' : nextRunAt === undefined ? '動きません' : `次は ${whenOf(nextRunAt)}`
+  const before = last === undefined || running ? '' : `  前回 ${whenOf(last.at)} ${last.result}${last.error === undefined ? '' : ` (${last.error})`}`
+  return `${name}  ${describeCron(schedule)}  ${next}${before}\n`
+}
+
+/** 定期実行 */
+async function job(args: Args, [action, name, ...rest]: readonly string[], io: Io): Promise<Outcome> {
+  if (action === undefined) {
+    const { jobs, problem } = await api.agentJobs()
+    if (problem !== undefined) throw new FailedError(problem, 'invalid_jobs_file')
+    if (jobs.length === 0) io.note('予定はありません\n')
+    for (const item of jobs) io.out(jobLine(item))
+    return
+  }
+  const target = need(name, '予定の名前')
+  const allow = args.value('allow')
+  const change: Record<string, unknown> = {
+    ...(args.value('at') === undefined ? {} : { schedule: args.value('at') }),
+    ...(allow === undefined ? {} : { permissions: grantsOf(allow, io) }),
+    ...Object.fromEntries(LIMITS.flatMap(([option, key]) => {
+      const value = args.value(option)
+      return value === undefined ? [] : [[key, wholeNumber(value, `--${option}`)]]
+    })),
+  }
+  switch (action) {
+    case 'add': {
+      need(args.value('at'), '動かす時刻 (--at "分 時 日 月 曜日") ')
+      io.out(jobLine(await api.addAgentJob({ ...change, name: target, prompt: need((await textOf(rest, io)).trim(), '頼むこと') })))
+      return
+    }
+    case 'set': {
+      // 標準入力は待たない (頼むことを変えないほうが多い)
+      if (rest.length > 0) change['prompt'] = rest.join(' ')
+      if (args.value('name') !== undefined) change['name'] = args.value('name')
+      if (Object.keys(change).length === 0) throw new UsageError('変えるものを指定してください')
+      io.out(jobLine(await api.setAgentJob(target, change)))
+      return
+    }
+    case 'on': case 'off': io.out(jobLine(await api.setAgentJob(target, { enabled: action === 'on' }))); return
+    case 'rm': await api.removeAgentJob(target); io.out(`削除しました: ${target}\n`); return
+    case 'run': {
+      const { sessionId } = await api.runAgentJob(target)
+      io.note(`会話: ${sessionId}\n`)
+      for (;;) {
+        const now = (await api.agentJobs()).jobs.find((item) => item.name === target)
+        if (now?.running !== true) {
+          if (now?.last !== undefined && now.last.result !== 'ok') throw new FailedError(now.last.error ?? now.last.result, `job_${now.last.result}`)
+          break
+        }
+        await new Promise((resolve) => { setTimeout(resolve, 500) })
+      }
+      const session = await api.agentSession(sessionId)
+      const answer = session.messages.findLast((message) => message.role === 'assistant')?.text ?? ''
+      if (answer !== '') io.out(`${answer}\n`)
+      return { json: { sessionId, result: 'ok', text: answer } }
+    }
+    default: throw new UsageError(`未知の操作: agent job ${action}`)
+  }
+}
+
 export const agentCommands: Record<string, Command> = {
   agent: {
     usage: [
@@ -99,8 +164,14 @@ export const agentCommands: Record<string, Command> = {
       ['agent hide [path...]', 'エージェントに見せない場所を表示する・足す'],
       ['agent unhide <path...>', '見せない場所から外す'],
       ['agent config', '接続先を表示・変更する (--api openai|anthropic --url --model --key --allow 新しい会話の権限 --search-url --search-key Web の検索先)'],
+      ['agent job', '定期実行の一覧'],
+      ['agent job add <名前> <text>', '決めた時刻に頼む (--at "分 時 日 月 曜日" / --allow 権限 / --turns --timeout 止める目安)'],
+      ['agent job set <名前> [text]', '予定を変える (add と同じオプションと --name 新しい名前)'],
+      ['agent job on|off <名前>', '予定を動かす・止める'],
+      ['agent job run <名前>', '今すぐ動かして、終わるまで待つ'],
+      ['agent job rm <名前>', '予定を消す (会話は残る)'],
     ],
-    options: ['session', 'allow', 'note', 'api', 'url', 'model', 'key', 'search-url', 'search-key'],
+    options: ['session', 'allow', 'note', 'api', 'url', 'model', 'key', 'search-url', 'search-key', 'at', 'turns', 'timeout', 'name'],
     async run(args, io) {
       const [action, ...rest] = args.rest
       switch (action) {
@@ -108,6 +179,7 @@ export const agentCommands: Record<string, Command> = {
           for (const { id, title, updatedAt } of await api.agentSessions()) io.out(`${id}  ${updatedAt}  ${title}\n`)
           return
         case 'config': return config(args, io)
+        case 'job': return job(args, rest, io)
         case 'hide': return privacy(true, rest, io)
         case 'unhide': return privacy(false, rest, io)
         case 'ask': {

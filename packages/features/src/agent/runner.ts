@@ -7,8 +7,8 @@ import { loadPrivacy } from '@loamium/server/src/agent-privacy'
 import { InputError, VaultConflictError } from '@loamium/server/src/errors'
 import type { AgentTool } from '@loamium/server/src/feature'
 import type { Context } from 'cordis'
-import type { ChatEvent, ChatMessage, SendRequest, SessionDetail, ToolUse } from './contract'
-import { systemPrompt } from './prompt'
+import type { ChatEvent, ChatMessage, JobResult, SendRequest, SessionDetail, ToolUse } from './contract'
+import { systemPrompt, type PromptUse } from './prompt'
 import { connectionOf, readSession, saveSession, type Connection, type Session } from './store'
 
 /** 1 回の発言で、モデルを呼ぶ回数の上限。同じ道具を呼び続けるモデルを止める */
@@ -136,9 +136,9 @@ export function viewMessages(messages: readonly Message[], running: boolean): Ch
     : item.role === 'assistant' ? [assistantView(item, results, running)] : []))
 }
 
-/** 対話 (`AgentRunner`) とスマートコマンド (`task.ts`) で同じものを使う */
+/** 対話・定期実行 (`AgentRunner`) とスマートコマンド (`task.ts`) で同じものを使う */
 export function createAgent(
-  ctx: Context, connection: Connection, given: readonly Capability[], use: 'chat' | 'command', messages: Message[] = [],
+  ctx: Context, connection: Connection, given: readonly Capability[], use: PromptUse, messages: Message[] = [],
 ): Agent {
   // サーバーのモードで使えないものは、道具としても見せない
   const granted = ctx.tools.effective(given)
@@ -158,6 +158,9 @@ export function createAgent(
     transformContext: (items) => Promise.resolve(trimResults(items)),
   })
 }
+
+/** 人が見ていない実行 (定期実行) の決まりごと。`note` は頼む文の前に添える */
+interface Unattended { note: string; maxTurns: number }
 
 /**
  * 会話を進める。
@@ -200,7 +203,7 @@ export class AgentRunner {
    * 発言を受け付ける。**受けられないものはここで投げる** (まだ応答を返し始めていないので、ふつうのエラーにできる)。
    * 返した関数を呼ぶと進み始める。
    */
-  async accept(id: string, request: SendRequest): Promise<(emit: Emit) => Promise<void>> {
+  async accept(id: string, request: SendRequest, unattended?: Unattended): Promise<(emit: Emit) => Promise<void>> {
     if (this.running.has(id)) throw new VaultConflictError('まだ応答の途中です')
     let finish = (): void => {}
     const done = new Promise<void>((resolve) => { finish = resolve })
@@ -219,18 +222,19 @@ export class AgentRunner {
         session.messages = session.messages.slice(0, cut)
       }
       delete session.notice
-      if (session.messages.length === 0) session.title = request.text.replace(/\s+/g, ' ').trim().slice(0, 60)
-      const agent = createAgent(this.ctx, connection, session.permissions, 'chat', session.messages)
+      if (unattended === undefined) delete session.job
+      if (session.messages.length === 0 && unattended === undefined) session.title = request.text.replace(/\s+/g, ' ').trim().slice(0, 60)
+      const agent = createAgent(this.ctx, connection, session.permissions, unattended === undefined ? 'chat' : 'job', session.messages)
       entry.agent = agent
       const current = request.currentPath === undefined ? null : normalizeVaultPath(request.currentPath)
       // 見せない場所なら、名前も送らない
       const hidden = current !== null && (await loadPrivacy(this.ctx.vault.config.root))(current)
-      const note = current === null ? [] : [{
+      const note = unattended !== undefined ? [{ type: 'text' as const, text: unattended.note }] : current === null ? [] : [{
         type: 'text' as const, text: `(いま開いているノート: ${hidden ? 'エージェントに見せない設定なので伝えられません' : current})\n\n`,
       }]
       return async (emit) => {
         try {
-          await this.run(agent, session, [...note, { type: 'text', text: request.text }], emit)
+          await this.run(agent, session, [...note, { type: 'text', text: request.text }], emit, unattended?.maxTurns ?? MAX_TURNS)
         } catch (error: unknown) {
           this.ctx.logger('agent').error('%s', String(error))
           emit({ type: 'error', message: error instanceof Error ? error.message : String(error) })
@@ -245,14 +249,34 @@ export class AgentRunner {
     }
   }
 
+  /** 人が見ていない会話を最後まで進め、どう終わったかを返す (定期実行)。始められなければ投げる */
+  async unattended(id: string, text: string, { timeoutSec, ...rules }: Unattended & { timeoutSec: number }): Promise<{ result: JobResult; error?: string }> {
+    const start = await this.accept(id, { text }, rules)
+    let timedOut = false
+    const timer = setTimeout(() => { timedOut = true; void this.abort(id) }, timeoutSec * 1000)
+    let failure: string | undefined
+    try {
+      await start((event) => { failure = event.type === 'error' ? event.message : event.type === 'assistant' ? undefined : failure })
+    } finally {
+      clearTimeout(timer)
+    }
+    if (timedOut) return { result: 'timeout', error: `${String(timeoutSec)} 秒たっても終わらないので止めました` }
+    if (failure !== undefined) return { result: 'error', error: failure }
+    const { notice, messages } = await readSession(this.ctx, id)
+    if (notice !== undefined) return { result: 'aborted', error: notice }
+    const last = messages.at(-1)
+    if (last?.role !== 'assistant' || last.stopReason === 'aborted') return { result: 'aborted', error: '途中で止められました' }
+    return last.stopReason === 'length' ? { result: 'error', error: '返事が長さの上限に達して、途中で切れました' } : { result: 'ok' }
+  }
+
   private async run(
-    agent: Agent, session: Session, content: { type: 'text'; text: string }[], emit: Emit,
+    agent: Agent, session: Session, content: { type: 'text'; text: string }[], emit: Emit, maxTurns: number,
   ): Promise<void> {
     let turns = 0
     agent.finishTurn = ({ message, toolResults }) => {
       turns += 1
-      if (turns < MAX_TURNS || toolResults.length === 0 || message.stopReason !== 'toolUse') return Promise.resolve(undefined)
-      session.notice = `道具を使うのが ${String(MAX_TURNS)} 回続いたので止めました。「続けて」と送ると再開します`
+      if (turns < maxTurns || toolResults.length === 0 || message.stopReason !== 'toolUse') return Promise.resolve(undefined)
+      session.notice = `道具を使うのが ${String(maxTurns)} 回続いたので止めました。「続けて」と送ると再開します`
       return Promise.resolve({ action: 'end' as const })
     }
     const off = agent.subscribe(async (event) => {

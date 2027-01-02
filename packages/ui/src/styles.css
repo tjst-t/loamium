@@ -1438,6 +1438,23 @@ button.markdown-wikilink:hover { text-decoration: underline; }
 .vocab-controls label { display: inline-flex; align-items: center; gap: 5px; margin-right: auto; font-size: 12.5px; cursor: pointer; }
 .vocab-controls input { margin: 0; accent-color: var(--accent); }
 .vocab-note { margin-top: 18px; }
+/* 定期実行 */
+.job-list .job-row { align-items: flex-start; gap: 2px 8px; padding: 10px 0; }
+.job-name { display: flex; flex: 1; align-items: center; gap: 8px; min-width: 0; min-height: 26px; font-size: 13.5px; font-weight: 600; overflow-wrap: anywhere; cursor: pointer; }
+.job-name input { flex: none; margin: 0; accent-color: var(--accent); }
+.job-row p { flex: 1 1 100%; margin: 0; padding-left: 21px; font-size: 12px; color: var(--ink-2); overflow-wrap: anywhere; }
+.job-row p.is-flag { color: var(--flag); }
+.job-row > .btn { margin: 6px 0 2px 21px; }
+.settings-pane .job-empty { margin: 12px 0 10px; }
+.job-when { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 8px; font-size: 13px; }
+.job-days label { position: relative; }
+.job-days input { position: absolute; opacity: 0; }
+.dialog .job-when input[type='number'] { width: 84px; }
+.dialog .job-when input[type='time'] { padding: 7px 10px; border: 1.5px solid var(--rule-strong); border-radius: 8px; background: var(--paper); font: inherit; color: inherit; }
+.dialog .job-when .job-cron { width: 100%; font-family: var(--mono); font-size: 13px; }
+.job-more { margin-top: 12px; }
+.job-more summary { font-size: 12.5px; line-height: 1.6; color: var(--ink-2); cursor: pointer; }
+.job-more .agent-presets { margin: 8px 0; }
 /* プロパティの並び。狭いと、種類の欄が名前の下へ折り返す */
 .def-list { margin: 12px 0 10px; padding: 0; border-top: 1px solid var(--rule); list-style: none; }
 .def-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
