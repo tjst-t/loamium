@@ -65,7 +65,7 @@ describe('REST と 1:1', () => {
       ['search', 'A'], ['query', 'LIST'], ['backlinks', 'b.md'], ['links', 'a.md'], ['broken-links'], ['tags'], ['tag', '仕事'], ['embed', 'b'],
       ['props'], ['props', 'a.md'], ['prop', 'set', 'a.md', 'k', 'v'], ['prop', 'types'], ['prop', 'type', 'k', 'select'], ['bookmarks'], ['bookmark', 'a.md'],
       ['tasks'], ['task', 'vocab'], ['task', 'vocab', 'status', 'todo'], ['task', 'done', 'b.md', '0'],
-      ['settings'], ['settings', 'theme', 'dark'],
+      ['settings'], ['settings', 'theme', 'dark'], ['samples'], ['init-samples'],
       ['smart-folders'], ['smart-folder', 'run', 'work'], ['smart-folder', 'save', 'x', 'LIST'], ['smart-folder', 'order', 'x'], ['smart-folder', 'rm', 'x'],
       ['templates'], ['template-options', 'memo', 'x'], ['new', '--template', 'memo'],
       ['commands'], ['command', 'run', 'x'], ['command', 'options', 'x', 'y'],
@@ -106,6 +106,7 @@ describe('REST と 1:1', () => {
     [['smart-folders'], '/api/smart-folders'],
     [['smart-folder', 'run', 'work'], '/api/smart-folders/work/run'],
     [['files'], '/api/files'],
+    [['samples'], '/api/vault/samples'],
     [['templates'], '/api/templates'],
     [['sync', 'status'], '/api/sync/status'],
     [['tools'], '/api/agent/tools'],
@@ -347,6 +348,18 @@ describe('sync', () => {
     } finally {
       await rm(remote, { recursive: true, force: true })
     }
+  })
+})
+
+describe('init-samples', () => {
+  it('入れて数を返す。もう一度なら何もせず、--force で直したガイドが戻る', async () => {
+    expect((await cli(['samples'])).out).toMatch(/^folder\tsamples\nindex\t\(まだありません\)\nfiles\t0\//)
+    const first = (await cli(['init-samples'])).out
+    expect(first).toMatch(/^\d+ 個を入れました\n目次: samples\/index\.md\n$/)
+    expect((await cli(['init-samples'])).out).toMatch(/^0 個を入れました \(もうある \d+ 個はそのまま\)/)
+    await cli(['write', 'samples/index.md', '# 直した'])
+    expect((await cli(['init-samples', '--force'])).out).toMatch(/^1 個を入れました/)
+    expect(await note('samples/index.md')).toContain('# Loamium 機能サンプル集')
   })
 })
 

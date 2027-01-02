@@ -65,6 +65,7 @@ const CHANGES: [string, string, unknown?][] = [
   ['PUT', '/api/smart-folders/order', { ids: ['s'] }],
   ['DELETE', '/api/smart-folders/s'],
   ['POST', '/api/vault/fmt'],
+  ['POST', '/api/vault/seed', { force: true }],
   ['POST', '/api/commands/run', { id: 'mixed' }],
   ['PUT', '/api/agent/config', { permissions: 'full' }],
   ['PUT', '/api/agent/privacy', { deny: [] }],
@@ -83,6 +84,7 @@ const ADDS: [string, string, unknown?][] = [
   ['POST', '/api/smart-folders', { pin: 'a.md' }],
   ['POST', '/api/templates/instantiate', { name: 't' }],
   ['POST', '/api/commands/run', { id: 'add' }],
+  ['POST', '/api/vault/seed'],
 ]
 
 beforeEach(async () => {

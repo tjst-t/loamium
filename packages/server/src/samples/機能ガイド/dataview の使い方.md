@@ -17,10 +17,10 @@ LIST FROM "機能ガイド" SORT file.name ASC LIMIT 5
 frontmatter([[プロパティ]])の任意のキーで絞れます。演算子は `=` `!=` `>` `<` `>=` `<=` `contains`、`and` でつなげます(`or` は使えません。書くと理由が出ます)。
 
 ```dataview
-LIST WHERE bookmark
+LIST FROM #sample-book WHERE rating >= 5
 ```
 
-値を書かなければ「そのキーを持っているか」、`!` を付ければ否定です(上の例は ★ を付けたノート = [[ブックマーク]])。
+値を書かなければ「そのキーを持っているか」、`!` を付ければ否定です(`LIST WHERE bookmark` なら ★ を付けたノート = [[ブックマーク]])。
 
 ## TABLE — 列を指定して表にする
 

@@ -7,6 +7,7 @@ import { filesApi, type VaultFile } from '@loamium/features/files/contract'
 import { generalApi, type GeneralChange, type GeneralSettings } from '@loamium/features/general/contract'
 import { linksApi, type Backlink, type OutgoingLink } from '@loamium/features/links/contract'
 import { propertiesApi, type NoteProperties, type PropertyKeyCount, type PropertyTypeChange, type PropertyTypes } from '@loamium/features/properties/contract'
+import { samplesApi, type SamplesStatus, type SeedResult } from '@loamium/features/samples/contract'
 import { searchApi, type SearchFilters, type SearchResult } from '@loamium/features/search/contract'
 import { smartFoldersApi, type SmartFolder, type SmartFolderInput, type SmartFolderResult } from '@loamium/features/smart-folders/contract'
 import { syncApi, type SyncConfigRequest, type SyncConflict, type SyncLinkRequest, type SyncPick, type SyncResult, type SyncStatus } from '@loamium/features/sync/contract'
@@ -159,6 +160,8 @@ export const api = {
     call<{ date: string; path: string }>('/api/journal/append', json('POST', { text, date, section })),
   fmt: (dryRun: boolean) =>
     call<{ scanned: number; changed: string[] }>(`/api/vault/fmt${dryRun ? '?dry-run=1' : ''}`, { method: 'POST' }),
+  samples: () => call<SamplesStatus>(samplesApi.status()),
+  seedSamples: (force: boolean) => call<SeedResult>(samplesApi.seed(), json('POST', { force })),
 
   // 調べる
   search: (query: string, filters: SearchFilters) => call<SearchResult>(searchApi.search(query, filters)),

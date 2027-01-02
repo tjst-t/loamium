@@ -235,7 +235,7 @@ describe('REST: agent', () => {
         'list_smart_folders', 'list_tags', 'list_tasks', 'list_tree', 'new_note_folder',
         'note_append', 'note_convert_list', 'note_copy', 'note_create', 'note_delete', 'note_move', 'note_patch', 'notes_by_tag', 'order_smart_folders', 'read_embed', 'read_file',
         'read_note', 'remove_property', 'run_query', 'run_smart_folder', 'save_command', 'save_smart_folder', 'save_template',
-        'search', 'set_bookmark', 'set_property', 'set_task', 'sync_now', 'sync_status', 'task_vocab', 'template_instantiate', 'template_options',
+        'search', 'seed_samples', 'set_bookmark', 'set_property', 'set_task', 'sync_now', 'sync_status', 'task_vocab', 'template_instantiate', 'template_options',
         'templates_list', 'write_file', 'write_note',
       ],
     )
@@ -257,7 +257,7 @@ describe('REST: agent', () => {
     const body = (await (await call('/api/agent/help')).json()) as { topics: string[] }
     expect(body.topics.sort()).toEqual([
       'bookmarks', 'commands', 'dataview', 'embed', 'files', 'fmt', 'help', 'journal', 'links', 'notes',
-      'permissions', 'properties', 'search', 'settings', 'smart-folders', 'sync', 'tags', 'tasks', 'templates',
+      'permissions', 'properties', 'samples', 'search', 'settings', 'smart-folders', 'sync', 'tags', 'tasks', 'templates',
     ])
   })
 

@@ -25,6 +25,7 @@ import { smartFoldersFeature } from '@loamium/features/smart-folders/server'
 import { templatesFeature } from '@loamium/features/templates/server'
 import { commandsFeature } from '@loamium/features/commands/server'
 import { syncFeature } from '@loamium/features/sync/server'
+import { samplesFeature } from '@loamium/features/samples/server'
 import { agentFeature } from '@loamium/features/agent/server'
 
 export interface AppConfig {
@@ -72,6 +73,7 @@ export async function createApp(config: AppConfig): Promise<Context> {
   ctx.plugin(commandsFeature)
   ctx.plugin(fmtFeature)
   ctx.plugin(syncFeature)
+  ctx.plugin(samplesFeature)
   ctx.plugin(agentFeature)
 
   // インデックスは使い捨て・ファイルが正。全走査が終わってから受け付ける。

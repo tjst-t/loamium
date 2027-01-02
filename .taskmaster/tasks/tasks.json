@@ -563,11 +563,11 @@
         "id": "42",
         "title": "サンプル vault の投入と機能ガイド",
         "description": "初回起動時に使えるサンプルノートと、各機能の使い方ガイド (ピュア Markdown) を vault に投入する。",
-        "details": "旧実装: POST /api/vault/seed + CLI `init-samples` + 機能ガイド/ 一式。新機能を足したらガイドも更新する規約。",
+        "details": "旧実装: POST /api/vault/seed + CLI `init-samples` + 機能ガイド/ 一式。新機能を足したらガイドも更新する規約。 【2027-01-02 完了】features/src/samples。GET /api/vault/samples・POST /api/vault/seed・CLI `samples` / `init-samples [--force]`・設定の画面の「機能ガイド」・まだ何も書いていない vault のサイドバーの案内・Ctrl+K の「機能ガイドを開く」。ノートは samples/、設定の見本は system/ に入れ、今あるファイルは変えない。samples/ を移してあれば移した先に足す。force で戻るのは置き場所の中だけ (旧版は system/ も上書きした)。エージェントの seed_samples はノートだけを入れる。同梱は bun のマクロ (server/src/samples-bundle.ts) でビルド時に埋め込むので、単一ファイルの実行でも入る。",
         "testStrategy": "空 vault に投入→サンプルとガイドが開ける。既存ファイルを壊さない。",
         "priority": "low",
         "dependencies": [],
-        "status": "pending",
+        "status": "done",
         "subtasks": []
       },
       {

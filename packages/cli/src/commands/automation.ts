@@ -106,6 +106,21 @@ export const automationCommands: Record<string, Command> = {
       show(await api.saveSettings({ newNoteFolder: args.has('last') ? null : need(value, 'フォルダ') }))
     },
   },
+  samples: {
+    usage: [['samples', '同梱のサンプルと機能ガイドが、vault に入っているか']],
+    async run(_args, io) {
+      const { folder, index, total, missing } = await api.samples()
+      io.out(`folder\t${folder === '' ? '/' : folder}\nindex\t${index ?? '(まだありません)'}\nfiles\t${total - missing}/${total}\n`)
+    },
+  },
+  'init-samples': {
+    usage: [['init-samples', 'サンプルと機能ガイドを入れる。今あるものには触らない (--force でガイドを同梱のものに戻す)']],
+    flags: ['force'],
+    async run(args, io) {
+      const { seeded, skipped, index } = await api.seedSamples(args.has('force'))
+      io.out(`${seeded} 個を入れました${skipped === 0 ? '' : ` (もうある ${skipped} 個はそのまま)`}\n目次: ${index}\n`)
+    },
+  },
   watch: {
     usage: [['watch', 'vault の変更を 1 行ずつ流す (Ctrl+C で終了)']],
     async run(_args, io) {

@@ -809,3 +809,28 @@ test.describe('同期', () => {
     }
   })
 })
+
+test('まっさらな vault に機能ガイドを入れて開き、消したものだけを戻す', async ({ page, vault, vaultRoot }) => {
+  await vault.write('system/templates/journal.md', '# 自分の雛形 {{date}}\n')
+  await page.goto('/')
+  const first = page.getByRole('button', { name: '機能ガイドを入れて開く' })
+  await first.click()
+  await expect(page.locator('.ProseMirror')).toContainText('Loamium 機能サンプル集')
+  await expect(first).toBeHidden()
+  expect(vault.has('samples/機能ガイド/タスク.md')).toBe(true)
+  expect(vault.has('system/commands/todo-add.yaml')).toBe(true)
+  expect(await vault.read('system/templates/journal.md')).toBe('# 自分の雛形 {{date}}\n')
+
+  // 消したものだけが、設定の画面から戻る
+  await rm(join(vaultRoot, 'samples/機能ガイド/タスク.md'))
+  await page.getByRole('button', { name: '設定', exact: true }).click()
+  await page.locator('.settings-nav').getByRole('button', { name: '機能ガイド' }).click()
+  await page.getByRole('button', { name: '足りない 1 個を入れる' }).click()
+  await expect(page.getByText('1 個を入れました')).toBeVisible()
+  expect(vault.has('samples/機能ガイド/タスク.md')).toBe(true)
+  await page.keyboard.press('Control+k')
+  await page.keyboard.type('>機能ガイド')
+  await expect(page.locator('.palette-item', { hasText: '機能ガイドを開く' })).toBeVisible()
+  await page.keyboard.press('Enter')
+  await expect(page.locator('.ProseMirror')).toContainText('Loamium 機能サンプル集')
+})
