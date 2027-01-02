@@ -107,6 +107,14 @@ describe('TABLE', () => {
 })
 
 describe('TASK', () => {
+  it('子タスクは、条件に当てはまらないものも親に付ける', () => {
+    const notes = [{ path: 'a.md', content: '- [ ] 親 [priority:: high]\n  - [x] 子\n    - [ ] 孫\n- [ ] 別\n' }]
+    const { rows } = runQuery(parseQuery('TASK WHERE priority = "high"'), notes)
+    expect(rows).toHaveLength(1)
+    expect(rows[0]?.task?.raw).toBe('- [ ] 親 [priority:: high]')
+    expect(rows[0]?.task?.children).toMatchObject([{ text: '子', line: 1, checked: true, children: [{ text: '孫', line: 2 }] }])
+  })
+
   it('チェックボックスの行を横断で集める', () => {
     const result = run('TASK FROM "データ"')
     expect(result.rows.map((r) => r.task?.text)).toEqual(['読む', '感想を書く', '3 章まで'])

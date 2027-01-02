@@ -207,6 +207,17 @@ export interface QueryNote {
 
 export type FieldValue = string | number | boolean | string[] | null
 
+export interface QueryTask {
+  line: number
+  checked: boolean
+  text: string
+  fields: Record<string, string>
+  /** 行そのもの。書き換えるときに渡すと、別の行になっていたら断られる */
+  raw: string
+  /** 子タスク。**条件に当てはまらないものも入る** (親の進み具合が分かるように) */
+  children?: QueryTask[]
+}
+
 export interface QueryRow {
   path: string
   /** 表示名 (frontmatter の title、無ければファイル名) */
@@ -214,7 +225,7 @@ export interface QueryRow {
   /** TABLE の列 (列の順そのまま) */
   values: FieldValue[]
   /** TASK の行 */
-  task?: { line: number; checked: boolean; text: string; fields: Record<string, string> }
+  task?: QueryTask
 }
 
 export interface QueryResult {
@@ -226,6 +237,12 @@ export interface QueryResult {
 }
 
 const tasksIn = (note: QueryNote): TaskLine[] => parseTasks(note.content).filter((task) => !isBlankTask(task))
+function queryTask(task: TaskLine, all: readonly TaskLine[]): QueryTask {
+  const { line, checked, text, fields, raw } = task
+  const children = all.filter((other) => other.parent === line).map((child) => queryTask(child, all))
+  return { line, checked, text, fields, raw, ...(children.length > 0 ? { children } : {}) }
+}
+
 const baseName = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '')
 const folderOf = (path: string): string => (path.includes('/') ? path.slice(0, path.lastIndexOf('/')) : '')
 
@@ -340,7 +357,8 @@ export function runQuery(query: Query, notes: readonly QueryNote[]): QueryResult
     const title = typeof titleValue === 'string' && titleValue !== '' ? titleValue : baseName(note.path)
 
     if (query.kind === 'TASK') {
-      for (const task of tasksIn(note)) {
+      const all = tasksIn(note)
+      for (const task of all) {
         const value = (field: string): FieldValue => taskField(note, task, field, properties)
         if (!query.where.every((cond) => (cond.exists === true
           ? truthy(value(cond.field)) !== (cond.negated === true)
@@ -349,7 +367,7 @@ export function runQuery(query: Query, notes: readonly QueryNote[]): QueryResult
           path: note.path,
           title,
           values: query.columns.map((column) => value(column.field)),
-          task: { line: task.line, checked: task.checked, text: task.text, fields: task.fields },
+          task: queryTask(task, all),
         })
       }
       continue

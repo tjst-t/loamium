@@ -47,14 +47,42 @@ function dressPill(pill: HTMLElement, key: string, value: string): void {
   pill.textContent = key === 'due' ? `期限 ${value}` : labelOf(key, value)
 }
 
+/** 語彙が届く前に描くと、`progress` のようなファイル上の値がそのまま出る */
+function dressWhenReady(pill: HTMLElement, key: string, value: string): void {
+  dressPill(pill, key, value)
+  if (!vocabLoaded && (key === 'status' || key === 'priority')) void (vocabLoading ??= loadVocab()).then(() => { dressPill(pill, key, value) })
+}
+
 /** 変えられないピル (埋め込みの中) */
 export function readOnlyField(key: string, value: string): HTMLElement {
   const pill = document.createElement('span')
   pill.title = `${key}: ${value}`
-  dressPill(pill, key, value)
-  // 語彙が届く前に描くと、`progress` のようなファイル上の値がそのまま出る
-  if (!vocabLoaded) void (vocabLoading ??= loadVocab()).then(() => { dressPill(pill, key, value) })
+  dressWhenReady(pill, key, value)
   return pill
+}
+
+/** 押すと値を選べるピル (クエリの結果など、本文の外で使う) */
+export function fieldButton(key: string, value: string, choose: (value: string | null) => void): HTMLButtonElement {
+  const pill = document.createElement('button')
+  pill.type = 'button'
+  pill.title = `${key}: ${value} (押すと変えられます)`
+  dressWhenReady(pill, key, value)
+  onPress(pill, () => { openFieldMenu(pill, key, value, choose, () => { pill.focus() }) })
+  return pill
+}
+
+/**
+ * 本文の中に置いたボタンを押したとき。⚠️ マウスは mousedown で受ける
+ * (エディタに渡すとカーソルが飛ぶ)。キーボードからの click は detail が 0 で来る。
+ */
+export function onPress(button: HTMLElement, run: () => void): void {
+  button.addEventListener('mousedown', (event) => {
+    if (event.button !== 0) return
+    event.preventDefault()
+    event.stopPropagation()
+    run()
+  })
+  button.addEventListener('click', (event) => { if (event.detail === 0) run() })
 }
 
 interface Found {
@@ -117,22 +145,31 @@ function setValue(view: EditorView, found: Found, value: string | null): void {
 /** 開いているメニューを閉じる (本文が変わったら呼ぶ) */
 let closeMenu: (() => void) | null = null
 
-/** ピルを押したときに出す小さな選択肢 */
-function openMenu(view: EditorView, anchor: HTMLElement, found: Found): void {
-  if (!view.editable) return
+export interface MenuItem {
+  label: string
+  run: () => void
+  /** いまの値 */
+  current?: boolean
+  danger?: boolean
+}
+
+interface MenuInput {
+  type: 'date' | 'text'
+  value: string
+  commit: (value: string) => void
+}
+
+/** 押した所に出す小さな選択肢。`refocus` は選ばずに閉じたときのフォーカスの戻し先 */
+export function openTaskMenu(
+  anchor: HTMLElement, items: readonly MenuItem[], refocus: () => void, field?: MenuInput,
+): void {
   closeMenu?.()
-  document.querySelector('.task-menu')?.remove()
   const menu = document.createElement('div')
   menu.className = 'task-menu'
 
-  const choose = (value: string | null): void => {
-    closeMenu?.()
-    setValue(view, found, value)
-  }
-
   /** 選択肢のボタン (キーボードで動かす対象) */
   const buttons: HTMLButtonElement[] = []
-  let index = 0
+  let index = Math.max(items.findIndex((item) => item.current === true), 0)
   const highlight = (): void => {
     for (const [i, button] of buttons.entries()) {
       button.classList.toggle('is-active', i === index)
@@ -142,42 +179,57 @@ function openMenu(view: EditorView, anchor: HTMLElement, found: Found): void {
     buttons[index]?.scrollIntoView?.({ block: 'nearest' })
   }
 
-  const items = itemsFor(found.key)
-  if (items.length === 0) {
-    // 語彙を持たないフィールド (`due` など) はそのまま打てるようにする
-    const input = document.createElement('input')
-    input.type = found.key === 'due' ? 'date' : 'text'
-    input.className = 'task-menu-input'
-    input.value = found.value
-    input.addEventListener('keydown', (event) => {
-      if (event.key === 'Enter') { event.preventDefault(); choose(input.value) }
-      if (event.key === 'Escape') { event.preventDefault(); menu.remove(); view.focus() }
-    })
-    input.addEventListener('change', () => { choose(input.value) })
-    menu.append(input)
-    window.setTimeout(() => { input.focus() }, 0)
-  } else {
-    for (const item of items) {
-      const button = document.createElement('button')
-      button.type = 'button'
-      button.className = `task-menu-item${item.key === found.value ? ' is-current' : ''}`
-      button.setAttribute('role', 'option')
-      button.textContent = item.label
-      button.addEventListener('mousedown', (event) => { event.preventDefault(); choose(item.key) })
-      menu.append(button)
-      buttons.push(button)
-      // いまの値から始める (押した値がそのまま選ばれた状態で開く)
-      if (item.key === found.value) index = buttons.length - 1
-    }
+  let input: HTMLInputElement | null = null
+  const dismiss = (): void => {
+    // 先に外す。消えるときの change で、もう一度確定しないように
+    closeMenu = null
+    input = null
+    window.removeEventListener('mousedown', outside, true)
+    menu.remove()
+  }
+  const commit = (): void => {
+    const value = input?.value.trim()
+    if (value === undefined) return
+    dismiss()
+    if (value !== field?.value) field?.commit(value)
+  }
+  const outside = (event: MouseEvent): void => {
+    if (event.target instanceof Node && menu.contains(event.target)) return
+    if (input !== null && input.value !== '') commit()
+    else dismiss()
   }
 
-  const remove = document.createElement('button')
-  remove.type = 'button'
-  remove.className = 'task-menu-item is-danger'
-  remove.textContent = 'このフィールドを消す'
-  remove.addEventListener('mousedown', (event) => { event.preventDefault(); choose(null) })
-  menu.append(remove)
-  buttons.push(remove)
+  if (field !== undefined) {
+    // 語彙を持たないフィールド (`due` など) はそのまま打てるようにする
+    const box = document.createElement('input')
+    input = box
+    box.type = field.type
+    box.className = 'task-menu-input'
+    box.value = field.value
+    // ⚠️ 日付を手で打つと、年の 1 文字目からもう change が来る。打っている間は Enter まで待つ
+    let typing = false
+    box.addEventListener('keydown', (event) => {
+      event.stopPropagation() // 下の「キーを渡さない」に掛かると、1 文字も打てない
+      typing = true
+      if (event.key === 'Enter') { event.preventDefault(); commit(); refocus() }
+      if (event.key === 'Escape') { event.preventDefault(); dismiss(); refocus() }
+    })
+    box.addEventListener('pointerdown', () => { typing = false })
+    box.addEventListener('change', () => { if (!typing || field.type !== 'date') commit() })
+    menu.append(box)
+    window.setTimeout(() => { box.focus() }, 0)
+  }
+
+  for (const item of items) {
+    const button = document.createElement('button')
+    button.type = 'button'
+    button.className = `task-menu-item${item.current === true ? ' is-current' : ''}${item.danger === true ? ' is-danger' : ''}`
+    button.setAttribute('role', 'option')
+    button.textContent = item.label
+    button.addEventListener('mousedown', (event) => { event.preventDefault(); dismiss(); item.run() })
+    menu.append(button)
+    buttons.push(button)
+  }
 
   /**
    * ⚠️ **キーボードで選べること。** マウス専用のメニューは、差し込んだ直後に
@@ -189,8 +241,7 @@ function openMenu(view: EditorView, anchor: HTMLElement, found: Found): void {
     // ⚠️ **キーをブラウザに渡さない。** 開いている間の Backspace が「戻る」になり、
     //    編集中のノートから離脱してしまった (実機で発生)
     if (!event.metaKey && !event.ctrlKey && !event.altKey) event.preventDefault()
-    if (event.key === 'Escape') { closeMenu?.(); view.focus(); return }
-    if (event.key === 'Backspace' || event.key === 'Delete') { closeMenu?.(); view.focus(); return }
+    if (event.key === 'Escape' || event.key === 'Backspace' || event.key === 'Delete') { dismiss(); refocus(); return }
     if (buttons.length === 0) return
     if (event.key === 'ArrowDown' || (event.key === 'Tab' && !event.shiftKey)) {
       index = (index + 1) % buttons.length
@@ -209,22 +260,33 @@ function openMenu(view: EditorView, anchor: HTMLElement, found: Found): void {
   menu.style.left = `${String(Math.round(Math.min(box.left, window.innerWidth - size.width - 8)))}px`
   menu.style.top = `${String(Math.round(box.bottom + 4 + size.height > window.innerHeight ? box.top - size.height - 4 : box.bottom + 4))}px`
 
-  const dismiss = (): void => {
-    menu.remove()
-    window.removeEventListener('mousedown', close, true)
-    closeMenu = null
-  }
-  const close = (event: MouseEvent): void => {
-    if (event.target instanceof Node && menu.contains(event.target)) return
-    dismiss()
-  }
-  window.addEventListener('mousedown', close, true)
+  window.addEventListener('mousedown', outside, true)
   closeMenu = dismiss
   // 語彙があるときはメニュー自身にフォーカスを移す (日付入力は input が持っていく)
-  if (items.length > 0) {
+  if (field === undefined) {
     highlight()
     window.setTimeout(() => { menu.focus() }, 0)
   }
+}
+
+/** 値を選ぶメニュー。まだ値が無ければ `value` は空。消すときは null で呼ぶ */
+export function openFieldMenu(
+  anchor: HTMLElement, key: string, value: string, choose: (value: string | null) => void, refocus: () => void,
+): void {
+  const items: MenuItem[] = itemsFor(key).map((item) => ({
+    label: item.label, current: item.key === value, run: () => { choose(item.key) },
+  }))
+  const typed = items.length === 0
+    ? { type: key === 'due' ? 'date' as const : 'text' as const, value, commit: (next: string) => { choose(next === '' ? null : next) } }
+    : undefined
+  if (value !== '') items.push({ label: 'このフィールドを消す', danger: true, run: () => { choose(null) } })
+  openTaskMenu(anchor, items, refocus, typed)
+}
+
+/** 本文のピルを押したとき */
+function openMenu(view: EditorView, anchor: HTMLElement, found: Found): void {
+  if (!view.editable) return
+  openFieldMenu(anchor, found.key, found.value, (value) => { setValue(view, found, value) }, () => { view.focus() })
 }
 
 function pillFor(view: EditorView, found: Found): HTMLElement {

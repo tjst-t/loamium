@@ -41,8 +41,11 @@ describe('REST: tasks', () => {
   it('タスクを行番号つきで返す', async () => {
     const body = (await (await call('/api/tasks')).json()) as { tasks: unknown[] }
     expect(body.tasks).toEqual([
-      { path: 'やること.md', line: 2, checked: false, text: '資料を集める', fields: {} },
-      { path: 'やること.md', line: 3, checked: false, text: 'レビュー', fields: { status: 'progress', priority: 'high' } },
+      { path: 'やること.md', line: 2, checked: false, text: '資料を集める', fields: {}, raw: '- [ ] 資料を集める' },
+      {
+        path: 'やること.md', line: 3, checked: false, text: 'レビュー', fields: { status: 'progress', priority: 'high' },
+        raw: '- [ ] レビュー [status:: progress] [priority:: high]',
+      },
     ])
   })
 
@@ -81,6 +84,18 @@ describe('REST: tasks', () => {
   it('status を持たないタスクには何も足さない', async () => {
     await patch({ path: 'やること.md', line: 2, checked: true })
     expect((await read()).split('\n')[2]).toBe('- [x] 資料を集める')
+  })
+
+  it('読んだあとに行がずれていたら、別のタスクを書き換えずに断る', async () => {
+    const raw = '- [ ] 資料を集める'
+    await writeFile(join(root, 'やること.md'), NOTE.replace('- [ ] 資料', '- [ ] 割り込み\n- [ ] 資料'))
+    const before = await read()
+    expect((await patch({ path: 'やること.md', line: 2, raw, checked: true })).status).toBe(409)
+    expect(await read()).toBe(before)
+    const ok = await patch({ path: 'やること.md', line: 3, raw, checked: true })
+    expect(await ok.json()).toEqual({ path: 'やること.md', line: 3, raw: '- [x] 資料を集める' })
+    await expect(ctx.tools.invoke('set_task', { path: 'やること.md', line: 2, raw, checked: true }, ['note_edit']))
+      .rejects.toThrow(/行が変わっています/)
   })
 
   it('フィールドを消せる / 無い行はエラー', async () => {

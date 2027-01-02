@@ -20,6 +20,8 @@ export interface TaskItem {
   checked: boolean
   text: string
   fields: Record<string, string>
+  /** 行そのもの。書き換えるときに渡すと、別の行になっていたら断る */
+  raw: string
 }
 
 /** 語彙を置く場所 (ADR-0029: 設定は vault の system/ に置く) */
@@ -31,6 +33,6 @@ export const tasksApi = {
   /** タスクの一覧。path を渡すとそのノートだけ */
   list: (path?: string): string =>
     path === undefined ? '/api/tasks' : `/api/tasks?path=${encodeURIComponent(path)}`,
-  /** 1 行だけ書き換える (PATCH) */
+  /** 1 行だけ書き換える (PATCH)。`raw` を渡すと、いまの行と違えば 409 で断る */
   patch: (): string => '/api/tasks',
 }

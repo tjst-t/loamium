@@ -160,7 +160,7 @@ export const findCommands: Record<string, Command> = {
         : { key: need(key, '変えるもの (status / priority / due) '), value: action === 'unset' ? null : need(value, '値') }
       // どの行を変えたかを返す (番号の取り違えに気づけるように)
       const task = (await api.tasks(path)).find((item) => item.line === line)
-      await api.patchTask(path, line, change)
+      await api.patchTask(path, line, task?.raw, change)
       io.out(`変更しました: ${task?.text ?? `${path} ${line}`}\n`)
     },
   },

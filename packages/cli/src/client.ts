@@ -184,8 +184,8 @@ export const api = {
   setBookmark: (path: string, bookmark: boolean) => call(bookmarksApi.toggle(), json('PUT', { path, bookmark })),
   tasks: async (path?: string) => (await call<{ tasks: TaskItem[] }>(tasksApi.list(path))).tasks,
   taskVocab: () => call<TaskVocab>(tasksApi.vocab()),
-  patchTask: (path: string, line: number, change: { checked: boolean } | { key: string; value: string | null }) =>
-    call(tasksApi.patch(), json('PATCH', { path, line, ...change })),
+  patchTask: (path: string, line: number, raw: string | undefined, change: { checked: boolean } | { key: string; value: string | null }) =>
+    call(tasksApi.patch(), json('PATCH', { path, line, raw, ...change })),
 
   // スマートフォルダ・テンプレート・スマートコマンド
   smartFolders: async () => (await call<{ folders: SmartFolder[] }>(smartFoldersApi.list())).folders,

@@ -51,7 +51,7 @@ interface MilkdownHostProps {
   notes: readonly string[]
   /** vault のタグ。`#` 補完に使う */
   tags: readonly string[]
-  onOpenLink: (path: string) => void
+  onOpenLink: (path: string, find?: string) => void
   onCreateLink: (target: string) => void
   onOpenTag: (tag: string) => void
   /** 有効な機能が持ち込む Milkdown プラグイン (preset の前/後) */
@@ -197,7 +197,7 @@ export interface EditorProps {
   /** vault のタグ。`#` の補完に使う */
   tags: readonly string[]
   /** リンクをクリックしたとき */
-  onOpenLink: (path: string) => void
+  onOpenLink: (path: string, find?: string) => void
   /** 壊れリンクをクリックしたとき (新規作成) */
   onCreateLink: (target: string) => void
   /** タグをクリックしたとき (詳細検索へ) */

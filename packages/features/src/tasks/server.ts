@@ -1,5 +1,5 @@
 import { isBlankTask, parseTasks, setTaskChecked, setTaskField } from '@loamium/shared'
-import { VaultNotFoundError } from '@loamium/server/src/errors'
+import { VaultConflictError, VaultNotFoundError } from '@loamium/server/src/errors'
 import { defineFeature } from '@loamium/server/src/feature'
 import type { Context } from 'cordis'
 import { parse as parseYaml } from 'yaml'
@@ -62,7 +62,7 @@ async function listTasks(ctx: Context, only?: string): Promise<TaskItem[]> {
   const found = await Promise.all(paths.map(async (path) => {
     try {
       return parseTasks(await ctx.vault.read(path)).filter((task) => !isBlankTask(task)).map((task) => ({
-        path, line: task.line, checked: task.checked, text: task.text, fields: task.fields,
+        path, line: task.line, checked: task.checked, text: task.text, fields: task.fields, raw: task.raw,
       }))
     } catch {
       return []
@@ -74,6 +74,8 @@ async function listTasks(ctx: Context, only?: string): Promise<TaskItem[]> {
 interface Patch {
   path: string
   line: number
+  /** 呼ぶ側が読んだときの行。行番号は上に行が増えるだけで別のタスクを指す */
+  raw?: string
   checked?: boolean
   key?: string
   value?: string | null
@@ -86,12 +88,16 @@ interface Patch {
  * チェックも入り、チェックを外せば status も未完了側に戻る。
  * status を持たないタスクはチェックボックスだけで完結する (何も足さない)。
  */
-async function patchTask(ctx: Context, patch: Patch): Promise<{ path: string; line: number }> {
+async function patchTask(ctx: Context, patch: Patch): Promise<{ path: string; line: number; raw: string }> {
   const vocab = await vocabOf(ctx)
+  let raw = ''
   await ctx.vault.update(patch.path, (content) => {
     const task = parseTasks(content).find((t) => t.line === patch.line)
     // 行番号がずれている (外部から書き換わった) ときもここに来る
     if (task === undefined) throw new VaultNotFoundError(`タスクが見つかりません: ${patch.path}:${String(patch.line)}`)
+    if (patch.raw !== undefined && patch.raw !== task.raw) {
+      throw new VaultConflictError(`読んだあとに行が変わっています: ${patch.path}:${String(patch.line)} (読み直してください)`)
+    }
 
     let next = content
     if (patch.key !== undefined) {
@@ -111,9 +117,10 @@ async function patchTask(ctx: Context, patch: Patch): Promise<{ path: string; li
         if (wanted !== undefined) next = setTaskField(next, patch.line, 'status', wanted.key)
       }
     }
+    raw = next.split('\n')[patch.line] ?? ''
     return next
   })
-  return { path: patch.path, line: patch.line }
+  return { path: patch.path, line: patch.line, raw }
 }
 
 export const tasksFeature = defineFeature({
@@ -132,6 +139,7 @@ export const tasksFeature = defineFeature({
       const line = typeof body['line'] === 'number' ? body['line'] : null
       if (path === null || line === null) return c.json({ error: 'path_and_line_required' }, 400)
       const patch: Patch = { path, line }
+      if (typeof body['raw'] === 'string') patch.raw = body['raw']
       if (typeof body['checked'] === 'boolean') patch.checked = body['checked']
       if (typeof body['key'] === 'string') {
         patch.key = body['key']
@@ -165,12 +173,14 @@ export const tasksFeature = defineFeature({
       parameters: {
         path: { type: 'string', description: 'vault 内のノートのパス', required: true },
         line: { type: 'number', description: '0 始まりの行番号 (list_tasks が返す)', required: true },
+        raw: { type: 'string', description: 'list_tasks が返した raw。渡すと、そのあと行が変わっていたときに書かずに断る' },
         checked: { type: 'boolean', description: 'チェックの入り切り' },
         key: { type: 'string', description: 'インラインフィールドの名前 (status / priority / due)' },
         value: { type: 'string', description: '値。省略するとそのフィールドを消す' },
       },
       run: async (ctx, args) => {
         const patch: Patch = { path: String(args['path']), line: Number(args['line']) }
+        if (typeof args['raw'] === 'string') patch.raw = args['raw']
         if (typeof args['checked'] === 'boolean') patch.checked = args['checked']
         if (typeof args['key'] === 'string') {
           patch.key = args['key']
@@ -224,7 +234,7 @@ tasks:
 
 - \`list_tasks\` — タスクの一覧 (パス・行番号・フィールド)
 - \`task_vocab\` — 使える値
-- \`set_task\` — 1 行だけ書き換える (行番号は \`list_tasks\` が返すもの)
+- \`set_task\` — 1 行だけ書き換える (行番号は \`list_tasks\` が返すもの。\`raw\` も渡すと、行がずれていたら書かずに断る)
 `,
     },
   ],

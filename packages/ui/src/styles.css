@@ -719,19 +719,37 @@ button.property-chip-label:hover { text-decoration: underline; }
 .milkdown .ProseMirror .query-source.is-editing { display: block; border-color: var(--accent); border-bottom: 0; border-radius: var(--radius-card) var(--radius-card) 0 0; }
 .milkdown .ProseMirror > .query-result.is-attached { margin-top: 0; border-color: var(--accent); border-top-color: var(--rule); border-radius: 0 0 var(--radius-card) var(--radius-card); }
 .query-why, .query-empty { margin: 0; padding: 10px 16px; font-size: 12.5px; color: var(--ink-3); }
-.query-result.is-broken .query-why { background: var(--flag-soft); font-family: var(--mono); color: var(--flag); }
+.query-result.is-broken .query-why, .query-why.is-notice { background: var(--flag-soft); font-family: var(--mono); color: var(--flag); }
 /* ⚠️ エディタの中なので、本文のリストの体裁 (点・字下げ) を打ち消す */
 .milkdown .ProseMirror :is(.query-list, .query-tasks) { margin: 0; padding: 4px 6px 6px; list-style: none; }
 .query-link { font-size: 13.5px; text-align: left; color: var(--link); }
 .query-link:hover { text-decoration: underline; }
 .query-list .query-link { display: block; width: 100%; padding: 4px 10px; border-radius: var(--radius); }
 .query-list .query-link:hover { background: var(--hover); }
-.query-tasks li:not(.query-task-source) { display: flex; align-items: flex-start; gap: 8px; padding: 4px 8px 4px 16px; border-radius: var(--radius); }
-.query-tasks li:not(.query-task-source):hover { background: var(--hover); }
-.query-tasks .check { margin-top: 2px; }
+.query-task { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; padding: 4px 8px 4px 16px; border-radius: var(--radius); }
+.query-task:hover { background: var(--hover); }
+.query-task .task-field { margin-left: 0; }
+.task-field:disabled { cursor: default; }
+.task-field.is-due.is-overdue { --tone: var(--red); }
+.task-field.is-due.is-today { --tone: var(--orange); }
+.query-task-add {
+  width: 20px; height: 20px; border-radius: 5px; font-size: 14px; line-height: 1; color: var(--ink-3); opacity: 0;
+}
+.query-task:hover .query-task-add, .query-task-add:focus-visible { opacity: 1; }
+.query-task-add:hover { background: var(--active); color: var(--ink); }
+.query-task-fold {
+  display: inline-flex; align-items: center; gap: 5px; height: 20px; padding: 0 7px; border: 1px solid var(--rule); border-radius: 5px;
+  font-family: var(--mono); font-size: 11px; line-height: 1; color: var(--ink-2);
+}
+.query-task-fold::before { content: '▸'; font-size: 10px; }
+.query-task-fold[aria-expanded='true']::before { rotate: 90deg; }
+.query-task-fold:hover { border-color: var(--rule-strong); color: var(--ink); }
+.milkdown .ProseMirror .query-subtasks { margin: 0 0 2px 24px; padding: 0; border-left: 1px solid var(--rule); list-style: none; }
+.query-subtasks .query-task { padding-left: 10px; }
 .query-task-source { padding: 6px 6px 2px; }
 .query-link.is-source { font-size: 12px; font-weight: 600; color: var(--ink-2); }
-.query-task-text { flex: 1; min-width: 0; font-size: 13.5px; }
+.query-task-text { flex: 1 1 10em; min-width: 0; font-size: 13.5px; text-align: left; overflow-wrap: anywhere; }
+.query-task-text:hover { color: var(--link); text-decoration: underline; }
 .query-task-text.is-done { color: var(--ink-3); text-decoration: line-through; }
 .milkdown .ProseMirror .query-table { width: 100%; font-size: 13px; }
 .milkdown .ProseMirror .query-table :is(th, td) { padding: 6px 14px; border-width: 0 0 1px; background: none; }
@@ -1251,6 +1269,16 @@ body.is-drawer-open { overflow: hidden; }
   .property-key-input, .property-input { min-height: 36px; }
   /* 値と削除を 1 行に収める */
   .property-input { flex: 1 1 100px; }
+
+  /* クエリのタスク: 1 段目に本文、2 段目にピル。ピルは小さいまま、当たり判定を広げる */
+  .query-task { gap: 6px 10px; padding: 2px 6px 8px 8px; }
+  .query-task .check { width: 20px; height: 20px; margin-top: 0; }
+  .query-task-text { flex-basis: calc(100% - 34px); min-height: var(--tap); font-size: 15px; }
+  .query-task:not(:has(.task-field, .query-task-fold)) .query-task-text { flex-basis: 10em; }
+  .query-task :is(.task-field, .query-task-add, .query-task-fold) { position: relative; height: 28px; padding-inline: 9px; font-size: 12px; }
+  .query-task-add { order: 1; width: 32px; font-size: 16px; opacity: 1; }
+  .query-task :is(.task-field, .query-task-add, .query-task-fold)::after { content: ''; position: absolute; inset: -8px -4px; }
+  .milkdown .ProseMirror .query-subtasks { margin-left: 16px; padding-left: 0; }
 
   /* 見た目は小さく、当たり判定だけ広げる (チェックボックスと重ねない) */
   .outline-fold-toggle { left: -46px; opacity: 1; }

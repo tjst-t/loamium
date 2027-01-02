@@ -10,13 +10,16 @@ const RETRY_TRIES = 15
 /**
  * 本文が描画されるのを待ってから `scrollToText` する。
  * 戻り値を呼ぶと中断する (別のノートへ移ったときに古い探索を止めるため)。
+ * 見つけたか諦めたら `onEnd` を呼ぶ (中断したときは呼ばない)。
  */
-export function scrollToTextWhenReady(needle: string): () => void {
+export function scrollToTextWhenReady(needle: string, onEnd?: () => void): () => void {
   let left = RETRY_TRIES
   const timer = setInterval(() => {
     const root = document.querySelector<HTMLElement>('.milkdown, .source-view')
     // 見つかるか、試行回数を使い切ったら止める
-    if ((root !== null && scrollToText(root, needle)) || --left <= 0) clearInterval(timer)
+    if ((root === null || !scrollToText(root, needle)) && --left > 0) return
+    clearInterval(timer)
+    onEnd?.()
   }, RETRY_INTERVAL_MS)
   return () => { clearInterval(timer) }
 }
@@ -37,8 +40,8 @@ export function scrollToText(root: HTMLElement, needle: string): boolean {
   const seen = new Set<HTMLElement>()
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (node) => {
     if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT
-    // 埋め込みの中は別のノートの文。検索で当たったのはこのノートの文なので、そちらへ行く
-    return (node as Element).classList.contains('embed-card') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
+    // 埋め込みとクエリの結果は別のノートの文。探しているのはこのノートの文なので、そちらへ行く
+    return (node as Element).matches('.embed-card, .query-result') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
   })
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     const block = node.parentElement?.closest<HTMLElement>('p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th')

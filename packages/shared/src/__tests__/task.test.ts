@@ -31,6 +31,15 @@ describe('タスクを読む', () => {
     expect(tasks[3]?.fields).toEqual({ status: 'progress', due: '2026-08-30' })
   })
 
+  it('字下げから親を決める。間に普通の項目や空行があってもよく、左に戻れば切れる', () => {
+    const parents = (source: string) => parseTasks(source).map((t) => [t.text, t.parent])
+    expect(parents('- [ ] A\n  - メモ\n    - [ ] B\n\n  - [ ] C\n- 項目\n  - [ ] D\n'))
+      .toEqual([['A', undefined], ['B', 0], ['C', 0], ['D', undefined]])
+    expect(parents('1. [ ] A\n   - [ ] B\n  - [ ] C\n')).toEqual([['A', undefined], ['B', 0], ['C', undefined]])
+    expect(parents('- [ ] A\n\t- [ ] B\n\t\t- [ ] C\n')).toEqual([['A', undefined], ['B', 0], ['C', 1]])
+    expect(parents('- [ ] A\n  - [ ]\n    - [ ] B\n').at(-1)).toEqual(['B', 0]) // 記入欄は親にしない
+  })
+
   it('コードフェンスの中は数えない', () => {
     expect(parseTasks(NOTE).some((t) => t.text.includes('説明'))).toBe(false)
   })

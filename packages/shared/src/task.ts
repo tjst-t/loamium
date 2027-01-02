@@ -42,6 +42,8 @@ export interface TaskLine {
   fields: Record<string, string>
   /** 行そのもの */
   raw: string
+  /** すぐ上の親タスクの行番号。親が居なければ無い */
+  parent?: number
 }
 
 /** `- [ ] …` / `* [x] …` / `1. [ ] …` (インデントは何段でもよい) */
@@ -50,26 +52,39 @@ const TASK = /^(\s*)([-*+]|\d+[.)])\s+\[([ xX])\]\s?(.*)$/
 /** まだ何も書いていない `- [ ]`。テンプレートの記入欄なので、やり残しには数えない */
 export const isBlankTask = (task: TaskLine): boolean => task.text === '' && Object.keys(task.fields).length === 0
 
+/** 行頭の空白の幅。タブは 4 つ分 (CommonMark と同じ) */
+const indentOf = (line: string): number => (/^\s*/.exec(line)?.[0] ?? '').replace(/\t/g, '    ').length
+
 /** コードフェンスの中は数えない (説明のために書いた `- [ ]` を拾わない) */
 export function parseTasks(content: string): TaskLine[] {
   const out: TaskLine[] = []
+  /** いまの行を含みうる親。`column` より左から始まる行は、その子ではない */
+  const parents: { line: number; column: number }[] = []
   let inFence = false
   const lines = content.split('\n')
   for (const [index, line] of lines.entries()) {
     if (/^\s*(```|~~~)/.test(line)) { inFence = !inFence; continue }
     if (inFence) continue
+    if (line.trim() === '') continue
+    const indent = indentOf(line)
+    while (indent < (parents.at(-1)?.column ?? 0)) parents.pop()
     const m = TASK.exec(line)
     if (!m) continue
     const body = m[4] ?? ''
     const fields: Record<string, string> = {}
     for (const field of parseInlineFields(body)) fields[field.key] = field.value
-    out.push({
+    const parent = parents.at(-1)
+    const task: TaskLine = {
       line: index,
       checked: (m[3] ?? ' ').toLowerCase() === 'x',
       text: body.replace(FIELD, '').replace(/\s+/g, ' ').trim(),
       fields,
       raw: line,
-    })
+    }
+    if (parent !== undefined) task.parent = parent.line
+    out.push(task)
+    // 記入欄は一覧に出ないので、親にもしない
+    if (!isBlankTask(task)) parents.push({ line: index, column: indent + (m[2] ?? '-').length + 1 })
   }
   return out
 }

@@ -38,7 +38,7 @@ describe('検索結果から開いたときの行き先', () => {
   })
 
   it('どの語も無ければ動かない', () => {
-    expect(scrollToText(rendered('<p>ほか</p>'), '監査 ログ')).toBe(false)
+    expect(scrollToText(rendered('<p>ほか</p><div class="query-result"><button>監査 ログ</button></div>'), '監査 ログ')).toBe(false)
     expect(scrollToText(rendered('<p>ほか</p>'), '  ')).toBe(false)
     expect(scrolled).toEqual([])
   })

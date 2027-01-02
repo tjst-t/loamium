@@ -78,7 +78,7 @@ export function App(): JSX.Element {
     return stored !== 'false'
   })
   /** 開いた直後に本文中で光らせる語 (検索から飛んできたとき) */
-  const [pendingNeedle, setPendingNeedle] = useState<string | null>(null)
+  const [pendingNeedle, setPendingNeedle] = useState<{ text: string } | null>(null)
 
   /** 失敗しても画面は生かす。理由はそのまま出す (409「すでに存在します」等) */
   const run = useCallback(async (fn: () => Promise<void>): Promise<void> => {
@@ -174,6 +174,7 @@ export function App(): JSX.Element {
     if (!path.endsWith('.md')) { window.open(fileUrl(path), '_blank', 'noreferrer'); return }
     // ノートを開いたら本文が主役。機能の画面は引っ込める
     setFeatureView(null)
+    setPendingNeedle(null)
     navigate(path)
     dismiss()
   }, [dismiss, navigate])
@@ -225,14 +226,19 @@ export function App(): JSX.Element {
 
   /** 検索結果を開く。本文が描画されてから該当箇所までスクロールする */
   const openHit = useCallback((path: string, needle: string) => {
-    setPendingNeedle(needle)
-    if (path === current) return // 同じノート内の移動は再読み込み不要
-    open(path)
+    if (path !== current) open(path) // 同じノート内の移動は再読み込み不要
+    setPendingNeedle({ text: needle })
   }, [current, open])
+
+  const openLink = useCallback((path: string, find?: string) => {
+    if (find === undefined) open(path)
+    else openHit(path, find)
+  }, [open, openHit])
 
   useEffect(() => {
     if (pendingNeedle === null || content === null) return undefined
-    return scrollToTextWhenReady(pendingNeedle)
+    // 済んだら忘れる。残すと、自動保存で本文が変わるたびにそこへ引き戻される
+    return scrollToTextWhenReady(pendingNeedle.text, () => { setPendingNeedle(null) })
   }, [pendingNeedle, content])
 
   /**
@@ -484,7 +490,7 @@ export function App(): JSX.Element {
             notes={notes}
             tags={tags}
             onDiscard={discardDraft}
-            onOpenLink={open}
+            onOpenLink={openLink}
             onCreateLink={createFromLink}
             onOpenTag={openTag}
             lead={lead}
