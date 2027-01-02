@@ -38,6 +38,15 @@ describe('プロパティを読む', () => {
     expect(readProperties('# 見出し\n')).toEqual([])
   })
 
+  it('入れ子の値は、中身を読める文字にして印を付ける (定義があっても)', () => {
+    const content = '---\nconf:\n  target: a\n  vars:\n    - { name: b }\nitems:\n  - { x: 1 }\nlinks:\n  - [[ノート]]\n---\n'
+    expect(readProperties(content, { conf: { type: 'list' } })).toEqual([
+      { key: 'conf', type: 'text', value: '{"target":"a","vars":[{"name":"b"}]}', nested: true },
+      { key: 'items', type: 'text', value: '[{"x":1}]', nested: true },
+      { key: 'links', type: 'list', value: ['[[ノート]]'] },
+    ])
+  })
+
   it('tags はキー名で決まる (カンマ区切りも受ける)', () => {
     expect(inferType('tags', '仕事, 読書')).toBe('tags')
     expect(readProperties('---\ntags: 仕事, 読書\n---\n本文\n')[0]?.value).toEqual(['仕事', '読書'])

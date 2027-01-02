@@ -4,7 +4,7 @@ import {
 import { InputError, VaultNotFoundError } from '@loamium/server/src/errors'
 import { checkOptions, optionsOf } from '@loamium/server/src/field-options'
 import type { Context } from 'cordis'
-import type { OptionsResponse } from './contract'
+import type { OptionsResponse, TemplateSummary } from './contract'
 
 /**
  * テンプレートからのノート作成 (task #23)。
@@ -25,12 +25,15 @@ async function load(ctx: Context, name: string): Promise<{ template: Template; c
   return { template: parseTemplate(name, content), content }
 }
 
-export async function list(ctx: Context): Promise<Template[]> {
+export async function list(ctx: Context): Promise<TemplateSummary[]> {
   const names = ctx.noteIndex.paths()
     .filter((path) => path.startsWith(`${TEMPLATE_DIR}/`))
     .map((path) => path.slice(TEMPLATE_DIR.length + 1).replace(/\.md$/, ''))
     .sort((a, b) => a.localeCompare(b, 'ja'))
-  const templates = await Promise.all(names.map((name) => load(ctx, name).then((found) => found.template, () => null)))
+  const templates = await Promise.all(names.map((name) => load(ctx, name).then(({ template, content }): TemplateSummary => {
+    const problem = templateProblem(content)
+    return problem === undefined ? template : { ...template, problem }
+  }, () => null)))
   // ジャーナル用は、その日を開いたときに自動で使われる。選んで作るものではない
   return templates.filter((item) => item !== null).filter((item) => item.name !== 'journal' || item.target !== null)
 }

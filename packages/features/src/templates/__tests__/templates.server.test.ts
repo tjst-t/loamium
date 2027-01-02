@@ -47,6 +47,15 @@ describe('REST: templates', () => {
     expect(templates.find((item) => item.name === 'epic')?.vars.map((item) => item.name)).toEqual(['プロジェクト', '名前'])
   })
 
+  it('設定が読めないものは、理由をつけて一覧に出す', async () => {
+    // 外から置いたファイルは、気づくまで一覧に出ないので API で作る
+    const body = '---\nloamium-template:\n  vars: 名前\n---\n本文\n'
+    expect((await call(`/api/notes/${encodeURIComponent('system/templates/壊れ.md')}`, { method: 'PUT', body })).status).toBeLessThan(300)
+    const { templates } = (await (await call('/api/templates')).json()) as TemplateListResponse
+    expect(templates.find((item) => item.name === '壊れ')?.problem).toContain('vars')
+    expect(templates.find((item) => item.name === '議事録')).not.toHaveProperty('problem')
+  })
+
   it('変数を埋めてノートを作る。同じ名前があれば番号を付け、上書きしない', async () => {
     const request = { name: '読書メモ', vars: { 書名: '失敗の科学', 著者: 'サイド' } }
     expect(await post('/api/templates/instantiate', request)).toEqual({ status: 200, body: { ok: true, path: '読書メモ/失敗の科学.md' } })

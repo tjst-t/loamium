@@ -7,6 +7,7 @@ import {
 import { apiJson, type TreeNode } from '@loamium/ui/src/api'
 import { ContextMenu, menuPointOf, useMenuTrigger, type MenuItem, type MenuPoint } from '@loamium/ui/src/components/ContextMenu'
 import { ConfirmDialog, Dialog, NameDialog } from '@loamium/ui/src/components/Dialog'
+import { DefinitionList } from '@loamium/ui/src/components/DefinitionList'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { useIsTouch } from '@loamium/ui/src/use-media'
 import { useVaultRevision } from '@loamium/ui/src/vault-events'
@@ -29,7 +30,7 @@ let folders: SmartFolder[] = []
 let opened: string | null = null
 /** 開いているメニューとダイアログ。サイドバーの外 (画面全体) に描くのでここに持つ */
 let menu: { folder: SmartFolder; at: MenuPoint } | null = null
-let dialog: { kind: 'create' } | { kind: 'edit' | 'delete' | 'note'; folder: SmartFolder } | null = null
+let dialog: { kind: 'create' } | { kind: 'edit' | 'delete' | 'note'; folder: SmartFolder; inSettings?: true } | null = null
 /** ほかのタブから操作したときの知らせ (一覧が見えていないので、結果を言葉で返す) */
 let notice: string | null = null
 /** ドラッグしている行と、いま落とすと入る場所 */
@@ -313,7 +314,7 @@ function Overlay(): JSX.Element | null {
       />
     )
   }
-  return <DeleteDialog folder={folder} onClose={close} />
+  return <DeleteDialog folder={folder} inSettings={currentDialog.inSettings === true} onClose={close} />
 }
 
 function RowMenu({ folder, at }: { folder: SmartFolder; at: MenuPoint }): JSX.Element {
@@ -367,7 +368,7 @@ function Notice({ text }: { text: string }): JSX.Element {
   )
 }
 
-function DeleteDialog({ folder, onClose }: { folder: SmartFolder; onClose: () => void }): JSX.Element {
+function DeleteDialog({ folder, inSettings, onClose }: { folder: SmartFolder; inSettings: boolean; onClose: () => void }): JSX.Element {
   const { openFeatureView } = useShell()
   return (
     <ConfirmDialog
@@ -379,7 +380,11 @@ function DeleteDialog({ folder, onClose }: { folder: SmartFolder; onClose: () =>
       onConfirm={() => {
         onClose()
         void apiJson(smartFoldersApi.remove(folder.id), { method: 'DELETE' }).then(() => {
-          if (opened === folder.id) { open(null); openFeatureView(null) }
+          if (opened === folder.id) {
+            open(null)
+            // 設定の画面から消したときは、そのまま設定に残る
+            if (!inSettings) openFeatureView(null)
+          }
           void refresh()
         }, () => { /* 残ったまま見えるので、もう一度押せる */ })
       }}
@@ -509,6 +514,54 @@ function IconPicker({ icon, pin: target, onPick }: { icon: string; pin: string |
   )
 }
 
+/** 設定の画面の「スマートフォルダ」(task #86)。サイドバーと同じ一覧・同じダイアログを使う */
+function FoldersSettings(): JSX.Element {
+  const { mode } = useShell()
+  const list = useStore(() => folders)
+  const ids = list.map(({ id }) => id)
+  const step = (index: number, by: 1 | -1, name: string): JSX.Element => {
+    const other = ids[index + by]
+    const label = by === -1 ? '上へ移動' : '下へ移動'
+    return (
+      <button
+        type="button"
+        className="icon-button"
+        aria-label={`${name} を${label}`}
+        title={label}
+        disabled={other === undefined}
+        onClick={() => { arrange(reordered(ids, ids[index] ?? '', other ?? '', by === 1)) }}
+      >
+        {by === -1 ? <ArrowUp size={15} /> : <ArrowDown size={15} />}
+      </button>
+    )
+  }
+  return (
+    <fieldset className="settings-fields" disabled={mode !== 'full'}>
+      <DefinitionList
+        label="スマートフォルダ"
+        empty="まだありません。作ると、左のスマートのタブに並びます"
+        rows={list.map((folder, index) => ({
+          id: folder.id,
+          icon: <FolderIcon folder={folder} />,
+          name: folder.name,
+          sub: folder.pin === undefined ? folder.query : `ピン留め: ${folder.pin}`,
+          actions: (
+            <>
+              {step(index, -1, folder.name)}
+              {step(index, 1, folder.name)}
+              <button type="button" className="btn" aria-label={`${folder.name} を編集`} onClick={() => { show({ dialog: { kind: 'edit', folder } }) }}>編集</button>
+              {folder.pin === undefined
+                ? <button type="button" className="icon-button" aria-label={`${folder.name} を削除`} title="削除" onClick={() => { show({ dialog: { kind: 'delete', folder, inSettings: true } }) }}><Trash2 size={15} /></button>
+                : <button type="button" className="icon-button" aria-label={`${folder.name} のピン留めを外す`} title="ピン留めを外す" onClick={() => { void unpin(folder) }}><PinOff size={15} /></button>}
+            </>
+          ),
+        }))}
+      />
+      <button type="button" className="btn" onClick={() => { show({ dialog: { kind: 'create' } }) }}><Plus size={14} />スマートフォルダを作る</button>
+    </fieldset>
+  )
+}
+
 /** 一覧の画面 (件数が多いとき) */
 function FolderView(): JSX.Element {
   const id = useStore(() => opened)
@@ -562,6 +615,9 @@ export default defineUiFeature({
   requires: 'smartFolders',
   sidebarView: { tab: 'smart', actions: () => <ListActions />, render: () => <FolderList /> },
   overlay: () => <Overlay />,
+  settings: [
+    { id: 'smart-folders', title: 'スマートフォルダ', icon: <FolderSearch size={16} />, sub: '条件で集めたノートや、ピン留めしたものです。左のスマートのタブに、この順で並びます。', render: () => <FoldersSettings /> },
+  ],
   entryMenu: (node) => {
     if (node.type === 'file') return []
     const pinned = folders.find((folder) => folder.pin === node.path)

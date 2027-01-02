@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState, useSyncExternalStore, type FormEvent, type JSX } from 'react'
-import { Check, CircleDashed, X } from 'lucide-react'
-import { commandValues, invalidParams, type CommandStepKind } from '@loamium/shared'
+import { Check, CircleDashed, SquareTerminal, X } from 'lucide-react'
+import { commandValues, invalidParams } from '@loamium/shared'
 import { apiJson } from '@loamium/ui/src/api'
 import { Dialog } from '@loamium/ui/src/components/Dialog'
 import { Markdown } from '@loamium/ui/src/components/Markdown'
@@ -10,6 +10,8 @@ import { defineUiFeature, ShellProvider, useShell } from '@loamium/ui/src/featur
 import {
   commandsApi, type CommandListResponse, type CommandSummary, type OptionsRequest, type RunRequest, type RunResponse, type StepResult,
 } from './contract'
+import { LABELS } from './labels'
+import { CommandsSettings } from './settings'
 
 /**
  * スマートコマンド (task #26)。一覧は Ctrl+K のパレットが出し、ここは値を聞いて実行し、結果を知らせる。
@@ -95,10 +97,6 @@ async function delegate(command: CommandSummary, values: Record<string, string>,
 const isBusy = (command: CommandSummary): boolean => command.agent === true && state.running !== null
 const BUSY = 'ほかのコマンドを AI が進めています。終わってから実行してください'
 
-const LABELS: Record<CommandStepKind, string> = {
-  'journal-append': 'ジャーナルに追記', 'note-append': 'ノートに追記', 'note-create': 'ノートを作成',
-  'template-instantiate': 'テンプレートから作成', 'prop-set': 'プロパティを変更', 'note-patch': '文字を置き換え', 'agent-run': 'AI に任せる',
-}
 const STATUS: Record<StepResult['status'], string> = {
   done: '', skipped: '条件に合わないので飛ばしました', failed: '失敗しました', waiting: '行っていません',
 }
@@ -280,6 +278,9 @@ export default defineUiFeature({
   name: 'commands',
   requires: 'commands',
   overlay: () => <Overlay />,
+  settings: [
+    { id: 'commands', title: 'スマートコマンド', icon: <SquareTerminal size={16} />, sub: '定型の手順です。Ctrl+K の一覧から実行します。', render: () => <CommandsSettings /> },
+  ],
   loadCommands: async (shell) => {
     const { commands } = await apiJson<CommandListResponse>(commandsApi.list())
     return commands.map((command) => ({

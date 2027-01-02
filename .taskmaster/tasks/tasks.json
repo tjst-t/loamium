@@ -1134,15 +1134,15 @@
         "id": "86",
         "title": "設定の画面: テンプレート・スマートフォルダ・スマートコマンドの管理",
         "description": "3 つの定義を、設定の画面で一覧・作成・編集・削除できるようにする。",
-        "details": "#40 から分けた。大きければさらに分ける。正本は system/ の下のファイル。スマートフォルダの作成・編集の画面はもうある (smart-folders/ui.tsx)。旧版は TemplatesPanel・SmartFoldersPanel・CommandsPanel (左に一覧、右に編集)。",
+        "details": "#40 から分けた。大きければさらに分ける。正本は system/ の下のファイル。スマートフォルダの作成・編集の画面はもうある (smart-folders/ui.tsx)。旧版は TemplatesPanel・SmartFoldersPanel・CommandsPanel (左に一覧、右に編集)。\n\n[実装] 各機能の settings スロットに出した。テンプレートはノートとして開いて直す。スマートコマンドは YAML の編集ダイアログ (読めない定義はサーバーが断り、開いている間にほかで変わっていれば上書きしない)。スマートフォルダはサイドバーと同じダイアログ。あわせて、入れ子のプロパティが [object Object] と出て、触ると壊れたのを、読むだけの表示に直した。",
         "testStrategy": "作る・直す・消すが system/ のファイルに反映され、読み直しても残る。",
         "priority": "medium",
         "dependencies": [
           "40"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-02T07:10:00.000Z"
+        "updatedAt": "2027-01-02T07:40:00.000Z"
       },
       {
         "id": "87",

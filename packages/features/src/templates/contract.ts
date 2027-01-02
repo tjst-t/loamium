@@ -3,7 +3,9 @@ import type { Template, TemplateInput } from '@loamium/shared'
 /** テンプレート機能の REST 契約。**両側が import する**ので React も Node も含めない */
 export type { Template }
 
-export interface TemplateListResponse { templates: Template[] }
+/** `problem` = 設定が書いてあるのに読めない理由 (ただの雛形としては使える) */
+export interface TemplateSummary extends Template { problem?: string }
+export interface TemplateListResponse { templates: TemplateSummary[] }
 
 export type CreateRequest = TemplateInput & { name: string }
 export interface CreateResponse { path: string }

@@ -36,6 +36,8 @@ function ValueCell(props: CellProps): JSX.Element {
   // 外から (別の書き手やタイプ変更で) 値が変わったら追従する
   useEffect(() => { setDraft(textOf(property.value)) }, [property.value, type])
 
+  // 1 つの欄で書き換えると入れ子が壊れるので、読むだけにする
+  if (property.nested === true) return <span className="property-nested" title=".md の表示で直せます">{textOf(property.value)}</span>
   if (isListType(type)) return <ListCell {...props} />
   if (type === 'select') return <SelectCell {...props} />
   if (type === 'star') return <StarCell {...props} />
@@ -84,6 +86,7 @@ function Row(props: CellProps & { onType: (type: PropertyType | null) => void })
           <select
             value={type}
             aria-label={`${key} の種類`}
+            disabled={property.nested === true}
             onChange={(e) => { onType(PROPERTY_TYPES.find((name) => name === e.target.value) ?? null) }}
           >
             {PROPERTY_TYPES.map((name) => <option key={name} value={name}>{TYPE_LABEL[name]}</option>)}
@@ -169,7 +172,7 @@ function AddRow({ taken, onAdd, onClose }: {
 
 /** 畳んだときに値だけを 1 行に並べる */
 function Summary({ properties }: { properties: Property[] }): JSX.Element {
-  const filled = properties.filter((p) => textOf(p.value) !== '')
+  const filled = properties.filter((p) => p.nested !== true && textOf(p.value) !== '')
   if (filled.length === 0) return <>{properties.map((p) => p.key).join(' · ')}</>
   return (
     <>
@@ -320,7 +323,7 @@ function PropertyFacts(): JSX.Element | null {
         {properties.map((p) => (
           <div key={p.key}>
             <dt title={p.key}>{p.key}</dt>
-            <dd>{textOf(p.value) === '' ? '—' : <Shown property={p} path={currentPath} />}</dd>
+            <dd>{p.nested === true ? <span className="property-nested" title={textOf(p.value)}>{textOf(p.value)}</span> : textOf(p.value) === '' ? '—' : <Shown property={p} path={currentPath} />}</dd>
           </div>
         ))}
       </dl>

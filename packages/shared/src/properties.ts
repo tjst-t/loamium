@@ -41,6 +41,8 @@ export interface Property {
   type: PropertyType
   /** 表示・編集用の値。list / tags / multi-select は文字列の配列、boolean は真偽、number / star / progress は数、他は文字列 */
   value: string | number | boolean | string[] | null
+  /** 入れ子の値 (`loamium-template` など)。`value` は中身を読むための文字で、**書き戻すと元の形が壊れる** */
+  nested?: true
 }
 
 export const STAR_MAX = 5
@@ -154,8 +156,13 @@ function fits(type: PropertyType, raw: unknown): boolean {
   }
 }
 
+/** 項目の中に項目がある値。1 つの欄では表せない */
+const isNested = (raw: unknown): boolean =>
+  isRecord(raw) || (Array.isArray(raw) && raw.map(unwrapLink).some((item) => isRecord(item) || Array.isArray(item)))
+
 function toProperty(key: string, written: unknown, defs: PropertyDefs): Property {
   const raw = unwrapLink(written)
+  if (isNested(raw)) return { key, type: 'text', value: JSON.stringify(raw), nested: true }
   const defined = defOf(defs, key)?.type
   const type = defined !== undefined && fits(defined, raw) ? defined : inferType(key, raw)
   if (isListType(type)) {

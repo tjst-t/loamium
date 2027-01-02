@@ -326,6 +326,85 @@ test.describe('設定の画面', () => {
     })
   })
 
+  test.describe('テンプレート・スマートコマンド・スマートフォルダ', () => {
+    test.use({ notes: {
+      'いち.md': 'いちの本文\n',
+      'system/templates/議事録.md': '---\nloamium-template:\n  description: 会議の記録\n---\n# 議事録\n',
+      'system/commands/log.yaml': '# 手で書いた\nname: 記録する\nsteps:\n  - { kind: journal-append, content: a }\n',
+      'system/smart-folders/a.yaml': 'title: 全部\nquery: LIST\norder: 1\n',
+      'system/smart-folders/b.yaml': 'title: 仕事\nquery: "LIST FROM #仕事"\norder: 2\n',
+    } })
+
+    test('テンプレートを作るとノートとして開き、消すとファイルも消える', async ({ page, vault, openNote }) => {
+      await openNote('いち.md')
+      await page.keyboard.press('Control+,')
+      const pages = page.getByRole('navigation', { name: '設定の項目' })
+      await pages.getByRole('button', { name: 'テンプレート' }).click()
+      await expect(page.getByText('会議の記録')).toBeVisible()
+      await page.getByRole('button', { name: 'テンプレートを作る', exact: true }).click()
+      await page.keyboard.type('日報')
+      await page.keyboard.press('Enter')
+      await expect(page.locator('.ProseMirror')).toContainText('{{タイトル}}')
+      await page.getByRole('button', { name: 'プロパティを開く' }).click()
+      await expect(page.locator('.note-header .property-nested')).toContainText('"name":"タイトル"')
+      expect(await vault.read('system/templates/日報.md')).toContain('- { name: タイトル, type: text, required: true }')
+
+      await page.keyboard.press('Control+,')
+      await pages.getByRole('button', { name: 'テンプレート' }).click()
+      await page.getByRole('button', { name: '日報 を削除' }).click()
+      await page.getByRole('button', { name: '削除する' }).click()
+      await expect(page.getByRole('button', { name: '日報 を編集' })).toHaveCount(0)
+      expect(vault.has('system/templates/日報.md')).toBe(false)
+      expect(vault.has('system/templates/議事録.md')).toBe(true)
+    })
+
+    test('スマートコマンドを直せる。読めない定義は理由を出して保存しない', async ({ page, vault, openNote }) => {
+      await openNote('いち.md')
+      await page.keyboard.press('Control+,')
+      await page.getByRole('navigation', { name: '設定の項目' }).getByRole('button', { name: 'スマートコマンド' }).click()
+      await page.getByRole('button', { name: '記録する を編集' }).click()
+      const source = page.getByLabel('定義 (YAML)')
+      const before = await vault.read('system/commands/log.yaml')
+      await expect(source).toHaveValue(before)
+      await source.fill('name: 壊れた\n')
+      await page.getByRole('button', { name: '保存', exact: true }).click()
+      await expect(page.getByRole('alert')).toContainText('steps')
+      expect(await vault.read('system/commands/log.yaml')).toBe(before)
+      await source.fill(before.replace('記録する', '書き残す'))
+      await page.getByRole('button', { name: '保存', exact: true }).click()
+      await expect(page.getByRole('button', { name: '書き残す を編集' })).toBeVisible()
+      expect(await vault.read('system/commands/log.yaml')).toBe(before.replace('記録する', '書き残す'))
+
+      await page.getByRole('button', { name: 'スマートコマンドを作る', exact: true }).click()
+      await page.getByLabel('ファイル名').fill('add-memo')
+      await page.getByRole('button', { name: '保存', exact: true }).click()
+      await expect(page.getByRole('button', { name: 'メモを残す を編集' })).toBeVisible()
+      await page.getByRole('button', { name: '書き残す を削除' }).click()
+      await page.getByRole('button', { name: '削除する' }).click()
+      await expect(page.getByRole('button', { name: '書き残す を編集' })).toHaveCount(0)
+      expect(vault.has('system/commands/log.yaml')).toBe(false)
+      expect(vault.has('system/commands/add-memo.yaml')).toBe(true)
+    })
+
+    test('スマートフォルダを並べ替えて消しても、設定の画面に残る', async ({ page, vault, openNote }) => {
+      await openNote('いち.md')
+      await page.keyboard.press('Control+,')
+      await page.getByRole('navigation', { name: '設定の項目' }).getByRole('button', { name: 'スマートフォルダ' }).click()
+      await page.getByRole('button', { name: '仕事 を上へ移動' }).click()
+      await expect(page.getByRole('list', { name: 'スマートフォルダ' }).getByRole('listitem').first()).toContainText('仕事')
+      await expect.poll(() => vault.read('system/smart-folders/b.yaml')).toContain('order: 1')
+      await page.getByRole('button', { name: '仕事 を編集' }).click()
+      await page.getByRole('dialog').getByLabel('名前').fill('お仕事')
+      await page.getByRole('dialog').getByRole('button', { name: '保存' }).click()
+      await expect.poll(() => vault.read('system/smart-folders/b.yaml')).toContain('title: お仕事')
+      await page.getByRole('button', { name: 'お仕事 を削除' }).click()
+      await page.getByRole('button', { name: '削除する' }).click()
+      await expect.poll(() => vault.has('system/smart-folders/b.yaml')).toBe(false)
+      await expect(page.getByRole('heading', { name: 'スマートフォルダ' })).toBeVisible()
+      await expect(page.getByRole('button', { name: '全部 を編集' })).toBeVisible()
+    })
+  })
+
   test.describe('スマホ', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
     test('一覧から項目に入って、一覧へ戻れる', async ({ page, openNote }) => {

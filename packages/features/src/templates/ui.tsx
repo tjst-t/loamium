@@ -10,6 +10,7 @@ import {
   templatesApi, type CreateRequest, type CreateResponse, type OptionsRequest, type OptionsResponse, type Template,
   type TemplateListResponse,
 } from './contract'
+import { TemplatesSettings } from './settings'
 
 /**
  * テンプレートからのノート作成 (task #23)。一覧から選ぶ → 変数を埋める → できたノートを開く。
@@ -80,7 +81,7 @@ function Picker(): JSX.Element {
                 : (
                   <Command.Empty className="palette-empty">
                     {templates.length === 0
-                      ? 'テンプレートがありません。system/templates/ に Markdown を置くと、ここに出ます'
+                      ? 'テンプレートがありません。設定の「テンプレート」で作ると、ここに出ます'
                       : '当てはまるテンプレートはありません'}
                   </Command.Empty>
                 )}
@@ -179,6 +180,9 @@ export default defineUiFeature({
   requires: 'templates',
   newNote: { label: 'テンプレートから', icon: <LayoutTemplate size={14} />, run: () => { go({ kind: 'pick' }) } },
   overlay: () => <Overlay />,
+  settings: [
+    { id: 'templates', title: 'テンプレート', icon: <LayoutTemplate size={16} />, sub: '決まった形のノートを作るための雛形です。', render: () => <TemplatesSettings /> },
+  ],
   commands: () => [
     { id: 'templates.create', title: 'テンプレートからノートを作成', welcome: true, run: () => { go({ kind: 'pick' }) } },
   ],
