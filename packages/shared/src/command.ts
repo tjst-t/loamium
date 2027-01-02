@@ -174,6 +174,8 @@ function toAction(kind: unknown, read: StepReader, at: string): Action {
         kind, prompt: read.filled('prompt'), permissions: read.grants('permissions'),
         maxTurns: read.count('maxTurns', 20, 1, 50), timeoutSec: read.count('timeoutSec', 120, 10, 600),
       }
+    case undefined:
+    case null: throw new CommandError(`${at}に kind がありません`)
     default: throw new CommandError(`${at}の kind が違います: ${String(kind)}`)
   }
 }

@@ -279,7 +279,7 @@ export default defineUiFeature({
   requires: 'commands',
   overlay: () => <Overlay />,
   settings: [
-    { id: 'commands', title: 'スマートコマンド', icon: <SquareTerminal size={16} />, sub: '定型の手順です。Ctrl+K の一覧から実行します。', render: () => <CommandsSettings /> },
+    { id: 'commands', title: 'スマートコマンド', icon: <SquareTerminal size={16} />, sub: '定型の手順です。Ctrl+K の一覧から実行します。', render: () => <CommandsSettings run={start} /> },
   ],
   loadCommands: async (shell) => {
     const { commands } = await apiJson<CommandListResponse>(commandsApi.list())

@@ -987,7 +987,7 @@ button.property-chip-label:hover { text-decoration: underline; }
 .dialog-error { margin: 10px 0 0; font-size: 12.5px; color: var(--flag); }
 :is(.dialog, .settings-page) :is(input[type='date'], input[type='number'], select) { padding: 7px 10px; border: 1.5px solid var(--rule-strong); border-radius: 8px; background: var(--paper); font: inherit; color: inherit; }
 :is(.dialog, .settings-page) select { width: 100%; }
-.dialog-field .is-required { margin-left: 3px; color: var(--flag); }
+:is(.dialog-field, .command-preview) .is-required { margin-left: 3px; color: var(--flag); }
 .dialog-hint { margin: 4px 0 0; font-size: 11.5px; color: var(--ink-2); }
 /* 少ない選択肢は、開かずに全部見せる */
 .dialog-choices { display: flex; flex-wrap: wrap; gap: 7px; }
@@ -1454,8 +1454,38 @@ button.markdown-wikilink:hover { text-decoration: underline; }
 .def-actions { display: flex; flex: none; margin-left: auto; align-items: center; gap: 2px; }
 .def-actions .btn { margin-inline: 4px; }
 .def-actions .icon-button:disabled { opacity: .35; }
-.dialog:has(.source-form) { width: 720px; }
-.source-form textarea { max-height: 36vh; line-height: 1.55; resize: vertical; }
+.dialog-backdrop:has(.source-form) { padding-top: 6vh; }
+.dialog:has(.source-form) { width: 1060px; }
+.source-split { display: grid; grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr); gap: 0 20px; }
+.source-split > section { display: flex; flex-direction: column; min-width: 0; }
+.source-split .dialog-error { margin: 0 0 10px; overflow-wrap: anywhere; }
+.source-split .dialog-warn { margin: 0 0 10px; overflow-wrap: anywhere; }
+.yaml-editor .cm-editor { height: min(52vh, 460px); border: 1.5px solid var(--rule-strong); border-radius: 8px; background: var(--paper); font-size: 13px; }
+.yaml-editor .cm-editor.cm-focused { border-color: var(--accent); outline: none; box-shadow: 0 0 0 3px var(--accent-soft); }
+.yaml-editor .cm-scroller { font-family: var(--mono); line-height: 1.55; }
+.yaml-editor .cm-content { padding: 8px 0; caret-color: var(--ink); }
+.yaml-editor .cm-line { padding: 0 10px; }
+.yaml-editor .cm-editor .cm-cursor { border-left-color: var(--ink); }
+.yaml-editor .cm-editor .cm-selectionLayer .cm-selectionBackground { background: var(--active); }
+.yaml-editor .cm-editor .cm-snippetField { background: var(--accent-soft); }
+.yaml-editor .cm-editor .cm-tooltip { overflow: hidden; border: 1px solid var(--rule); border-radius: var(--radius-card); background: var(--paper); box-shadow: var(--shadow-lg); }
+.yaml-editor .cm-editor .cm-tooltip-autocomplete > ul { max-height: 240px; padding: 4px; font-family: var(--mono); font-size: 12.5px; }
+.yaml-editor .cm-editor .cm-tooltip-autocomplete > ul > li { display: flex; align-items: center; gap: 14px; padding: 5px 8px; border-radius: var(--radius); color: var(--ink); }
+.yaml-editor .cm-editor .cm-tooltip-autocomplete > ul > li[aria-selected] { background: var(--active); color: var(--ink); }
+.yaml-editor .cm-completionLabel { overflow: hidden; text-overflow: ellipsis; }
+.yaml-editor .cm-completionDetail { margin-left: auto; font-family: var(--sans); font-size: 11.5px; font-style: normal; color: var(--ink-2); }
+.command-preview { flex: 1 1 0; min-height: 0; padding: 10px 14px 12px; border: 1px solid var(--rule); border-radius: 8px; overflow: auto; background: var(--panel); font-size: 12.5px; }
+.command-preview.is-stale { opacity: .5; }
+.command-preview h3 { margin: 12px 0 4px; font-size: 11.5px; font-weight: 600; color: var(--ink-2); }
+.command-preview-name { margin: 0; font-size: 13.5px; }
+.command-preview small { display: block; font-size: 11.5px; color: var(--ink-2); overflow-wrap: anywhere; }
+.command-preview :is(ul, ol) { margin: 0; padding-left: 20px; }
+.command-preview li { padding: 3px 0; }
+.command-preview li::marker { color: var(--ink-2); }
+.command-preview dl { margin: 2px 0 0; }
+.command-preview dl > div { display: flex; gap: 10px; }
+.command-preview dt { flex: 0 0 5.5em; color: var(--ink-2); overflow-wrap: anywhere; }
+.command-preview dd { flex: 1; min-width: 0; margin: 0; overflow-wrap: anywhere; }
 .source-help { margin-top: 10px; font-size: 12.5px; }
 .source-help summary { color: var(--ink-2); cursor: pointer; }
 .source-help dl { max-height: 116px; margin: 6px 0 0; overflow: auto; }
@@ -1463,6 +1493,12 @@ button.markdown-wikilink:hover { text-decoration: underline; }
 .source-help dt { flex: 1 1 250px; }
 .source-help dd { flex: 1 1 250px; margin: 0; color: var(--ink-2); }
 .def-list :is(.settings-saved, .dialog-error) { flex: 1 1 100%; margin: 0; padding-left: 22px; }
+
+@media (max-width: 680px) {
+  .source-split { grid-template-columns: minmax(0, 1fr); }
+  .yaml-editor .cm-editor { height: 38vh; }
+  .command-preview { flex: none; }
+}
 
 /* ============================================================ 何も開いていない画面 */
 
@@ -1617,9 +1653,11 @@ body.is-drawer-open { overflow: hidden; }
   .vocab-controls label { min-height: var(--tap); padding-right: 12px; font-size: 14px; }
   .dialog-choices label { min-height: var(--tap); padding: 0 14px; border-radius: 22px; font-size: 14px; }
   .icon-picker label { min-width: var(--tap); height: var(--tap); }
+  .yaml-editor .cm-editor { font-size: 16px; }
+  .yaml-editor .cm-editor .cm-tooltip-autocomplete > ul > li { min-height: var(--tap); font-size: 14px; }
 
   /* 物理キーボードが無いので、キーの案内は出さない */
-  .palette-keys, .palette-input kbd, .suggest-footer { display: none; }
+  .palette-keys, .palette-input kbd, .suggest-footer, .source-keys { display: none; }
 }
 
 /* 左右に並べたまま指で触る画面 (タブレット) */

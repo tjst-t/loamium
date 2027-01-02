@@ -1,4 +1,4 @@
-import { useState, type JSX } from 'react'
+import { useState, type JSX, type ReactNode } from 'react'
 
 export interface Save {
   busy: boolean
@@ -26,13 +26,15 @@ export function useSave(onClose?: () => void): Save {
   }
 }
 
-export function SaveActions({ save, disabled = false, onClose }: { save: Save; disabled?: boolean; onClose?: (() => void) | undefined }): JSX.Element {
+/** `children` は「保存」の手前に並べるボタン */
+export function SaveActions({ save, disabled = false, onClose, children }: { save: Save; disabled?: boolean; onClose?: (() => void) | undefined; children?: ReactNode }): JSX.Element {
   return (
     <>
       {save.error !== null && <p className="dialog-error" role="alert">{save.error}</p>}
       <div className="dialog-actions">
         {onClose !== undefined && <button type="button" className="btn" onClick={onClose}>キャンセル</button>}
         {onClose === undefined && <span className="settings-saved" role="status">{save.done && '保存しました'}</span>}
+        {children}
         <button type="submit" className="btn is-primary" disabled={save.busy || disabled}>保存</button>
       </div>
     </>

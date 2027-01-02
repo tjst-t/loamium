@@ -346,15 +346,15 @@
         "id": "27",
         "title": "スマートコマンド定義エディタ",
         "description": "YAML を正本にしたスプリットビューの定義エディタ (補完付き)。",
-        "details": "旧実装: CommandEditor + commandDslCompletion (ADR-0023/0024)。 【2027-01-01 追記】#26 で GET /api/commands が書き間違いの理由 (problem) を返すようになった。検証は shared の parseCommand を使う。",
+        "details": "旧実装: CommandEditor + commandDslCompletion (ADR-0023/0024)。 【2027-01-01 追記】#26 で GET /api/commands が書き間違いの理由 (problem) を返すようになった。検証は shared の parseCommand を使う。\n\n[実装] 設定の画面のスマートコマンドの編集を、左 YAML (CodeMirror)・右「読まれ方」の分割表示にした (commands/editor.tsx・preview.tsx)。補完の候補は complete.ts が字下げだけを見て決め、CodeMirror に依存しない。CodeMirror は編集を始めるときに読み込み、ノートの本文には使わない。読めない定義は保存できない。使われない欄は知らせるだけ。「保存して実行」は編集の画面を閉じてから動かす (結果から別のノートを開いても書きかけを失わないため)。",
         "testStrategy": "補完が効き、不正な定義はエラー表示。保存すると vault の YAML が更新される。",
         "priority": "low",
         "dependencies": [
           "26"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-01T10:00:00.000Z"
+        "updatedAt": "2027-01-02T10:00:00.000Z"
       },
       {
         "id": "28",
