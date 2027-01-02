@@ -550,7 +550,7 @@
         "id": "41",
         "title": "内蔵オフライン LLM",
         "description": "外部 API なしでもエージェントが動くよう、ローカル LLM をアプリ内で動かす (モデルのダウンロード管理付き)。",
-        "details": "旧実装: ADR-0025 / node-llama-cpp in-process + OpenAI 互換 shim + モデル一覧/DL/削除 API。",
+        "details": "旧実装: ADR-0025 / node-llama-cpp in-process + OpenAI 互換 shim + モデル一覧/DL/削除 API。\n\n【人の判断待ち (2027-01-02)】エンジンをどう持つか。ADR-0025 (in-process の node-llama-cpp) は今の配り方 (bun の単一バイナリ、ADR-0008) と合わないので、変えるなら ADR-0025 を改める。\n- 案A (おすすめ): llama.cpp 公式の llama-server を子プロセスで動かす (ADR-0025 の退避先)。本体には入れず、設定の画面で「入れる」を押したときに、版と sha256 を固定した公式の配布物を取る。\n- 案B: 案A と同じだが、llama-server を最初から同梱する。ネット無しで入るが、どの配布物も大きくなる。\n- 案C: 内蔵しない。LM Studio・Ollama・llama-server を自分で入れてつなぐ案内だけを書く (つなぐのは今でもできる)。\n調べたこと (linux x64):\n- node-llama-cpp 3.22.5 は `bun run` では動くが、`bun build --compile` した1つのファイルでは起動に失敗した (binariesGithubRelease.json が無い)。addon を隣に置くなどの回避は試していない。\n- llama.cpp b13895 の公式配布物は 15〜27 MB (CPU 版、展開後は linux x64 で 61 MB)。Windows・macOS・Linux の x64/arm64 がある。\n- llama-server を `.loamium/agent.json` の接続先にするだけで、今のエージェントがコードの変更なしで動いた (Qwen2.5-3B Q4 = 2.1 GB、-c 16384、読み取りのみ)。ツールの呼び出しもできた。\n- 速さ (EPYC の 4 スレッド): 最初の返事まで約 25 秒 (指示とツールの説明 3,404 トークンの読み込みが 23 秒)、次の発言は約 3 秒。メモリ 2.8 GB。ふつうのノート PC・Windows では測っていない。\n- 勧めるモデルはライセンスも見て選ぶ。",
         "testStrategy": "モデルを DL→選択→オフラインでチャットが成立する。",
         "priority": "low",
         "dependencies": [
@@ -1238,6 +1238,17 @@
         "status": "deferred",
         "subtasks": [],
         "updatedAt": "2027-01-02T11:05:00.000Z"
+      },
+      {
+        "id": "94",
+        "title": "【提案】エージェントが拡張子なしの名前でもノートを読めるようにし、見つからないときの文を直す",
+        "description": "read_note に「旅行の計画」と渡すと、旅行の計画.md があっても失敗し、サーバーの絶対パス入りの ENOENT がそのままモデルへ返る。",
+        "details": "#41 の調べで見つけた (小さいモデルが .md を省き、「ノートが見つかりません」と答えた)。.md を補って探す。無ければ絶対パスを出さず、近い名前か search を使う案内を返す。外の LLM にも絶対パス (利用者の名前を含みうる) が渡っている。ほかのツールにも同じ漏れが無いか見る。",
+        "testStrategy": "拡張子なしで読める。無い名前では絶対パスを含まない not_found が返る。",
+        "priority": "low",
+        "dependencies": [],
+        "status": "deferred",
+        "subtasks": []
       }
     ],
     "metadata": {
