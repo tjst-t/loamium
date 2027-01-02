@@ -294,6 +294,38 @@ test.describe('設定の画面', () => {
     })
   })
 
+  test.describe('プロパティの種類と選択肢', () => {
+    test.use({ notes: {
+      'いち.md': '---\n段階: 下書き\n点: 3\n---\n本文\n',
+      'に.md': '---\n段階: 公開\n---\n本文\n',
+      'system/settings.yaml': '# 手で書いた\ntasks:\n  priority:\n    - key: high\n',
+    } })
+    test('種類を変えると設定に入り、開いているノートの見え方も変わる。値は書き直さない', async ({ page, vault, openNote }) => {
+      await openNote('いち.md')
+      const before = await vault.read('いち.md')
+      await expect(page.locator('.property-summary')).toContainText('下書き')
+      await expect(page.locator('.property-summary .property-pill')).toHaveCount(0)
+      await page.keyboard.press('Control+,')
+      await page.getByRole('navigation', { name: '設定の項目' }).getByRole('button', { name: 'プロパティ' }).click()
+      await page.getByLabel('点 の種類').selectOption('star')
+      await page.getByLabel('段階 の種類').selectOption('select')
+      await page.getByRole('button', { name: '段階 の選択肢を編集' }).click()
+      await expect(page.getByLabel('選択肢 2')).toHaveValue(/下書き|公開/)
+      await page.getByLabel('下書き の色').selectOption('gray')
+      await page.getByRole('dialog').getByRole('button', { name: '保存', exact: true }).click()
+      await expect(page.locator('.def-options .property-pill.is-gray')).toHaveText('下書き')
+      const settings = await vault.read('system/settings.yaml')
+      expect(settings).toContain('# 手で書いた\ntasks:\n  priority:\n    - key: high\n')
+      expect(settings).toContain('点:\n    type: star')
+      expect(settings).toContain('value: 下書き')
+
+      await page.getByRole('button', { name: '設定を閉じる' }).click()
+      await expect(page.locator('.property-summary .property-pill.is-gray')).toHaveText('下書き')
+      await expect(page.locator('.property-summary').getByRole('img', { name: '3 / 5' })).toBeVisible()
+      expect(await vault.read('いち.md')).toBe(before)
+    })
+  })
+
   test.describe('スマホ', () => {
     test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
     test('一覧から項目に入って、一覧へ戻れる', async ({ page, openNote }) => {

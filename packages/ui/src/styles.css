@@ -1335,6 +1335,18 @@ button.markdown-wikilink:hover { text-decoration: underline; }
 .vocab-controls label { display: inline-flex; align-items: center; gap: 5px; margin-right: auto; font-size: 12.5px; cursor: pointer; }
 .vocab-controls input { margin: 0; accent-color: var(--accent); }
 .vocab-note { margin-top: 18px; }
+/* プロパティの並び。狭いと、種類の欄が名前の下へ折り返す */
+.def-list { margin: 12px 0 10px; padding: 0; border-top: 1px solid var(--rule); list-style: none; }
+.def-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; padding: 8px 0; border-bottom: 1px solid var(--rule); }
+.def-name { display: flex; flex: 1 1 110px; align-items: center; gap: 8px; min-width: 0; font-size: 13.5px; overflow-wrap: anywhere; }
+.def-name > span { min-width: 0; }
+.def-name :is(svg, small) { flex: none; color: var(--ink-2); }
+.def-name small { font-size: 11.5px; }
+.settings-page .def-list select { flex: 0 1 186px; width: 186px; padding: 5px 9px; }
+.def-options { display: flex; flex: 1 1 100%; align-items: center; gap: 8px; min-width: 0; padding-left: 22px; }
+.def-options .property-pills { flex: 1; min-width: 0; }
+.def-options .btn { flex: none; }
+.def-list :is(.settings-saved, .dialog-error) { flex: 1 1 100%; margin: 0; padding-left: 22px; }
 
 /* ============================================================ 何も開いていない画面 */
 

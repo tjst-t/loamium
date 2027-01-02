@@ -1,8 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
-import {
-  Calendar, CheckSquare, ChevronDown, ChevronRight, CircleDot, FileText, Gauge, Hash, Link, List, ListChecks, Plus,
-  SlidersHorizontal, Star, Tags, Type, X, type LucideIcon,
-} from 'lucide-react'
+import { ChevronDown, ChevronRight, Plus, SlidersHorizontal, X } from 'lucide-react'
 import { createPortal } from 'react-dom'
 import { ApiError, apiJson } from '@loamium/ui/src/api'
 import { PanelSection } from '@loamium/ui/src/components/PanelSection'
@@ -13,6 +10,8 @@ import {
 } from '@loamium/shared'
 import { propertiesApi, type PropertyKeyCount } from './contract'
 import { saveDef, useDefs, useKnownDefs } from './defs'
+import { DefsSettings } from './defs-settings'
+import { AUTO, TYPE_ICON, TYPE_LABEL } from './labels'
 import { OptionsDialog } from './options-dialog'
 import { ListCell, LinkCell, ProgressCell, SelectCell, Shown, StarCell, textOf, toList, type CellProps } from './values'
 
@@ -27,16 +26,6 @@ import { ListCell, LinkCell, ProgressCell, SelectCell, Shown, StarCell, textOf, 
  * (読み直すとエディタが作り直され、カーソルとスクロールが飛ぶため)。
  */
 
-const TYPE_LABEL: Record<PropertyType, string> = {
-  text: 'テキスト', number: '数値', date: '日付', boolean: '真偽', list: 'リスト', tags: 'タグ',
-  select: '選択肢 (1 つ)', 'multi-select': '選択肢 (複数)', star: '星', progress: '進捗', url: 'URL', 'note-link': 'ノートリンク',
-}
-const TYPE_ICON: Record<PropertyType, LucideIcon> = {
-  text: Type, number: Hash, date: Calendar, boolean: CheckSquare, list: List, tags: Tags,
-  select: CircleDot, 'multi-select': ListChecks, star: Star, progress: Gauge, url: Link, 'note-link': FileText,
-}
-/** 種類の欄で「決めた種類をやめる」を表す値 */
-const AUTO = 'auto'
 const OPEN_KEY = 'loamium.properties-open'
 
 /** 値の入力欄。種類に合ったものを出す */
@@ -345,4 +334,7 @@ export default defineUiFeature({
   noteHeader: ({ path }) => <PropertyEditor path={path} />,
   panelOrder: 20,
   panelSection: () => <PropertyFacts />,
+  settings: [
+    { id: 'properties', title: 'プロパティ', icon: <SlidersHorizontal size={16} />, sub: 'プロパティの種類と選択肢を決めます。同じ名前なら、どのノートでも同じになります。', render: () => <DefsSettings /> },
+  ],
 })

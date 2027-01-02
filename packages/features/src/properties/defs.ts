@@ -36,6 +36,9 @@ export function useDefs(path: string | null): PropertyDefs {
   return useKnownDefs()
 }
 
+/** 取り直して、届くまで待つ (設定の画面) */
+export const loadDefs = (): Promise<void> => request()
+
 /** いま届いているもの (取り直さない)。編集欄のほかで使う */
 export const useKnownDefs = (): PropertyDefs => useSyncExternalStore(subscribe, () => defs)
 

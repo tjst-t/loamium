@@ -1120,15 +1120,15 @@
         "id": "85",
         "title": "設定の画面: プロパティの種類と選択肢",
         "description": "vault で使っているプロパティのキーを一覧し、種類と選択肢をまとめて変えられるようにする。",
-        "details": "#40 から分けた。API は /api/property-types と /api/properties/keys がもうある (#60)。選択肢は OptionsDialog を使う。Memory #24668 の決まりに従う。",
+        "details": "#40 から分けた。API は /api/property-types と /api/properties/keys がもうある (#60)。選択肢は OptionsDialog を使う。Memory #24668 の決まりに従う。\n\n実装: properties/defs-settings.tsx (設定の項目 id properties)。選ぶとすぐ PUT /api/property-types。値は書き直さない。CLI は既にある prop types / prop type。",
         "testStrategy": "一覧で種類を変えると system/settings.yaml に入り、ノートの見え方も変わる。",
         "priority": "medium",
         "dependencies": [
           "40"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-02T07:10:00.000Z"
+        "updatedAt": "2027-01-02T07:40:00.000Z"
       },
       {
         "id": "86",
