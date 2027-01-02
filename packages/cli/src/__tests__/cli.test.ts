@@ -72,7 +72,7 @@ describe('REST と 1:1', () => {
       ['upload', join(root, 'a.md'), 'x.txt'], ['files'], ['file', 'assets/x.txt'],
       ['agent'], ['agent', 'config'], ['agent', 'config', '--model', 'm'], ['agent', 'hide', '日記'],
       ['agent', 'ask', 'x'], ['agent', 'show', 'x'], ['agent', 'allow', 'x', 'full'], ['agent', 'stop', 'x'], ['agent', 'rm', 'x'],
-      ['sync'], ['sync', 'status'], ['sync', 'config', '--no-token'],
+      ['sync'], ['sync', 'status'], ['sync', 'conflicts'], ['sync', 'resolve', 'mine'], ['sync', 'config', '--no-token'],
       ['tools'], ['help'], ['help', 'notes'],
     ]
     for (const args of all) await cli(args)
@@ -313,6 +313,21 @@ describe('sync', () => {
       expect((await cli(['sync', 'config', '--auto', 'off'])).out).toContain('自動: しない')
       expect(await cli(['sync'])).toMatchObject({ code: 0, out: '変わったものはありません\n' })
       expect(git('-C', remote, 'show', 'main:b.md')).toContain('ほんぶん')
+
+      // もう 1 台が同じ行を変えた
+      const other = join(remote, 'other')
+      git('clone', '-q', remote, other)
+      await writeFile(join(other, 'b.md'), '相手\n')
+      git('-C', other, '-c', 'user.name=t', '-c', 'user.email=t@example.com', 'commit', '-qam', 'x')
+      git('-C', other, 'push', '-q', 'origin', 'HEAD:main')
+      await writeFile(join(root, 'b.md'), '自分\n')
+      expect(await cli(['sync'])).toMatchObject({ code: 1, out: 'ぶつかり\tb.md\n' })
+      expect((await cli(['sync', 'conflicts'])).out).toBe('b.md\tこの端末: 7 バイト\t同期先: 7 バイト\n')
+      expect((await cli(['sync', 'resolve'])).code).toBe(2)
+      expect((await cli(['sync', 'resolve', 'x'])).code).toBe(2)
+      expect((await cli(['sync', 'resolve', '--mine', 'z.md'])).code).toBe(2)
+      expect(await cli(['sync', 'resolve', 'theirs', '--both', 'b.md'])).toMatchObject({ code: 0, out: expect.stringContaining('送りました') as unknown })
+      expect(git('-C', remote, 'show', 'main:b.md')).toBe('自分\n\n相手\n')
     } finally {
       await rm(remote, { recursive: true, force: true })
     }

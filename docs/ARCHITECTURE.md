@@ -57,7 +57,8 @@ pi SDK(`@earendil-works/pi-coding-agent`)をサーバー内蔵し、エージェ
 - **Responsibility**: システムの git に任せて、vault を `origin` とそろえる(ADR-0032)。記録 → fetch → 合流 → push
 - **安全の約束**: vault 自身がリポジトリのときだけ動く(親には触らない)/ 合流は一時フォルダの worktree で作り、できあがりだけを `reset --keep` で一度に反映する。ぶつかったら vault は変えない / その間の書き込みは `VaultService.exclusive` で待たせる / `.loamium/` は送らず、受け取らない / トークンは git に環境変数で渡し、引数と `.git/config` には書かない
 - **自動の同期** (`auto.ts`、既定は切): 1 本の時計が時刻を見て決める。編集が 45 秒止まったら送り、10 分ごとに受け取り、終了時に残りを送る。送るものが無ければ通信しない。人が直すまで進まない失敗 (`needsHand`) では休む。画面に戻ったときの受け取りは UI が頼む
-- 同期先の変更は REST と CLI だけ。エージェントには `sync_now` / `sync_status` だけを渡す
+- **ぶつかったとき** (`conflicts.ts`、#82): 合流の途中の index を見て、行で合わせられるものは `merge3` で合わせ、残りを `GET /api/sync/conflicts` で見せる。`POST /api/sync/resolve` は選んだものを index だけに書いて merge の記録を作り、そのまま送る。見たときの blob と違えば使わない。merge の記録があるときは rebase しない (直した結果が消えるため)
+- 同期先の変更とぶつかったものの選択は REST と CLI だけ。エージェントには `sync_now` / `sync_status` だけを渡す
 
 ### CLI (`loamium`) (実装済 — S0c9a48)
 

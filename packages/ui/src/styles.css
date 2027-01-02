@@ -1052,7 +1052,7 @@ button.property-chip-label:hover { text-decoration: underline; }
 .move-item:hover { background: var(--hover); }
 .move-item[aria-selected='true'] { background: var(--accent-soft); font-weight: 600; color: var(--accent-strong); }
 .move-item[aria-disabled='true'] { background: none; color: var(--ink-3); cursor: default; }
-.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
+.dialog-actions { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 @keyframes fade { from { opacity: 0 } }
 
 /* ============================================================ 右の情報パネル */

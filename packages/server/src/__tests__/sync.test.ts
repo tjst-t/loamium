@@ -1,7 +1,7 @@
 /** @vitest-environment node */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { execFileSync } from 'node:child_process'
-import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { chmod, mkdir, mkdtemp, readdir, readFile, realpath, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { tmpdir } from 'node:os'
@@ -9,7 +9,7 @@ import { join } from 'node:path'
 import type { Context } from 'cordis'
 import { remoteProblem } from '@loamium/features/sync/engine'
 import { redact } from '@loamium/features/sync/git'
-import type { SyncResult, SyncStatus } from '@loamium/features/sync/contract'
+import type { SyncConflict, SyncPick, SyncResult, SyncStatus } from '@loamium/features/sync/contract'
 import { createApp } from '../app'
 
 /** 本物の git で、同期先 (bare) と端末 2 台ぶんの vault を作って確かめる */
@@ -148,6 +148,157 @@ describe('同期', () => {
     expect(await sync()).toMatchObject({ ok: true })
     expect(await read('a.md')).toBe('# A\n\n1 相手\n\n2\n\n3 自分\n')
     for (let n = 0; n < 20; n += 1) expect(git(remote, 'show', `main:n${String(n)}.md`)).toBe(`# ${String(n)}\n`)
+  })
+})
+
+describe('ぶつかったものを選んで直す', () => {
+  const conflicts = async (): Promise<SyncConflict[]> => ((await call('GET', '/api/sync/conflicts')).body as { conflicts: SyncConflict[] }).conflicts
+  const resolve = async (files: SyncPick[]): Promise<SyncResult> => (await call('POST', '/api/sync/resolve', { files })).body as SyncResult
+  const seen = ({ path, mine, theirs }: SyncConflict): { path: string; mine: string | null; theirs: string | null } =>
+    ({ path, mine: mine?.oid ?? null, theirs: theirs?.oid ?? null })
+  const remoteText = (path: string): string => git(remote, 'show', `main:${path}`)
+  const only = async (): Promise<SyncConflict> => {
+    const all = await conflicts()
+    expect(all).toHaveLength(1)
+    return all[0] as SyncConflict
+  }
+
+  it('両方の文を見せ、決めた文にして送る。もう 1 台もそのまま受け取れる', async () => {
+    await pair()
+    expect(await conflicts()).toEqual([])
+    await fromOther('a.md', '# A\n\n1 相手\n\n2\n\n3\n')
+    await put('a.md', '# A\n\n1 自分\n\n2\n\n3\n')
+    await put('c.md', '# C\n')
+    expect(await sync()).toMatchObject({ problem: { code: 'conflict' } })
+    const head = git(root, 'rev-parse', 'HEAD')
+    const file = await only()
+    expect(file).toMatchObject({ path: 'a.md', base: '# A\n\n1\n\n2\n\n3\n', mine: { text: '# A\n\n1 自分\n\n2\n\n3\n' }, theirs: { text: '# A\n\n1 相手\n\n2\n\n3\n' } })
+    // 見ただけでは何も変わらない
+    expect(git(root, 'rev-parse', 'HEAD')).toBe(head)
+    expect(git(root, 'status', '--porcelain')).toBe('')
+
+    const text = '# A\n\n1 自分\n\n1 相手\n\n2\n\n3\n'
+    expect(await resolve([{ ...seen(file), text }])).toMatchObject({ ok: true, pushed: true, pulled: ['a.md'], conflicts: [] })
+    expect(await read('a.md')).toBe(text)
+    expect(remoteText('a.md')).toBe(text)
+    expect(remoteText('c.md')).toBe('# C\n')
+    expect(git(root, 'worktree', 'list').trim().split('\n')).toHaveLength(1)
+    git(other, 'pull', '--quiet', '--ff-only', 'origin', 'main')
+    expect(await read('a.md', other)).toBe(text)
+    expect(await conflicts()).toEqual([])
+  })
+
+  it('見たあとに変わったもの・決めていないものがあれば、何も変えない', async () => {
+    await pair()
+    await fromOther('a.md', '# A 相手\n')
+    await fromOther('日本語 ノート.md', '# 相手\n')
+    await put('a.md', '# A 自分\n')
+    await put('日本語 ノート.md', '# 自分\n')
+    await sync()
+    const files = await conflicts()
+    expect(files).toHaveLength(2)
+    const picks = files.map((file): SyncPick => ({ ...seen(file), take: 'mine' }))
+    expect(await resolve(picks.slice(0, 1))).toMatchObject({ ok: false, conflicts: [files[1]?.path] })
+
+    await fromOther('a.md', '# A 相手がまた変えた\n')
+    expect(await resolve(picks)).toMatchObject({ ok: false, conflicts: ['a.md'] })
+    await put('日本語 ノート.md', '# 自分がまた変えた\n')
+    expect(await resolve(picks)).toMatchObject({ ok: false, conflicts: ['a.md', '日本語 ノート.md'] })
+    expect(await read('a.md')).toBe('# A 自分\n')
+    expect(remoteText('a.md')).toBe('# A 相手がまた変えた\n')
+
+    expect(await resolve((await conflicts()).map((file) => ({ ...seen(file), take: 'theirs' })))).toMatchObject({ ok: true })
+    expect(await read('a.md')).toBe('# A 相手がまた変えた\n')
+  })
+
+  it('片方が消したノートは、残すか消すかを選ぶ', async () => {
+    await pair()
+    await fromOther('a.md', null)
+    await put('a.md', '# A 書き足した\n')
+    await sync()
+    const file = await only()
+    expect(file).toMatchObject({ mine: { text: '# A 書き足した\n' }, theirs: null })
+    expect(file.base).toBeUndefined()
+    expect(await resolve([{ ...seen(file), take: 'theirs' }])).toMatchObject({ ok: true, pulled: ['a.md'] })
+    await expect(stat(join(root, 'a.md'))).rejects.toThrow()
+
+    await fromOther('日本語 ノート.md', '# 相手が書き足した\n')
+    await rm(join(root, '日本語 ノート.md'))
+    await sync()
+    expect(await resolve([{ ...seen(await only()), take: 'theirs' }])).toMatchObject({ ok: true })
+    expect(await read('日本語 ノート.md')).toBe('# 相手が書き足した\n')
+  })
+
+  it('画像は丸ごと選び、両方残すと同期先のものに別の名前が付く', async () => {
+    await put('図.png', 'PNG\0 元')
+    await put('図 (同期先).png', '前からある')
+    await pair()
+    await fromOther('図.png', 'PNG\0 相手')
+    await put('図.png', 'PNG\0 自分')
+    await sync()
+    const file = await only()
+    expect(file.mine?.text).toBeUndefined()
+    expect(file.base).toBeUndefined()
+    expect(await resolve([{ ...seen(file), take: 'both' }])).toMatchObject({ ok: true, pushed: true })
+    expect(await read('図.png')).toBe('PNG\0 自分')
+    expect(await read('図 (同期先).png')).toBe('前からある')
+    expect(await read('図 (同期先 2).png')).toBe('PNG\0 相手')
+  })
+
+  it('隣り合う行や、両方で作った同じ日のノートは、聞かずに合わせる', async () => {
+    await put('todo.md', '- [ ] 牛乳\n- [ ] 卵\n')
+    await pair()
+    await fromOther('todo.md', '- [x] 牛乳\n- [ ] 卵\n')
+    await fromOther('day.md', '# 1日\n\n## メモ\n\n## 予定\n\n- 相手\n')
+    await put('todo.md', '- [ ] 牛乳\n- [x] 卵\n')
+    await put('day.md', '# 1日\n\n## メモ\n\n- 自分\n\n## 予定\n')
+    expect(await sync()).toMatchObject({ ok: true, pushed: true })
+    expect(await read('todo.md')).toBe('- [x] 牛乳\n- [x] 卵\n')
+    expect(await read('day.md')).toBe('# 1日\n\n## メモ\n\n- 自分\n\n## 予定\n\n- 相手\n')
+  })
+
+  it('両方で同じプロパティを足していたら、2 つ並べずに聞く', async () => {
+    await pair()
+    await fromOther('p.md', '---\nb: 2\na: 3\n---\n\nx\n')
+    await put('p.md', '---\na: 1\nb: 2\n---\n\nx\n')
+    expect(await sync()).toMatchObject({ ok: false, conflicts: ['p.md'] })
+  })
+
+  it('選んで直したあと、送る前にまた届いても、直した結果が残る', async () => {
+    await pair()
+    await fromOther('a.md', '# A\n\n1 相手\n\n2\n\n3\n')
+    await put('a.md', '# A\n\n1 自分\n\n2\n\n3\n')
+    await sync()
+    await writeFile(join(remote, 'hooks/pre-receive'), '#!/bin/sh\nexit 1\n')
+    await chmod(join(remote, 'hooks/pre-receive'), 0o755)
+    const text = '# A\n\n両方の話\n\n2\n\n3\n'
+    expect(await resolve([{ ...seen(await only()), text }])).toMatchObject({ ok: false, problem: { code: 'rejected' } })
+    await rm(join(remote, 'hooks/pre-receive'))
+    // 相手が元に戻すと、積み直し (rebase) なら「1 自分」がきれいに当たってしまう
+    await fromOther('a.md', '# A\n\n1\n\n2\n\n3\n')
+    expect(await sync()).toMatchObject({ ok: false, conflicts: ['a.md'] })
+    expect(await read('a.md')).toBe(text)
+  })
+
+  it('同期先から来たリンクをたどって、外には書かない', async () => {
+    const outside = join(base, 'outside')
+    await writeFile(outside, '外')
+    await pair()
+    await symlink(outside, join(other, 'l.md'))
+    git(other, 'add', '-A'); git(other, 'commit', '-qm', 'l'); git(other, 'push', '-q', 'origin', 'HEAD:main')
+    await put('l.md', '# 自分\n')
+    await sync()
+    const files = await conflicts()
+    expect(files.length).toBeGreaterThan(0)
+    expect(JSON.stringify(files)).not.toContain('外')
+    expect(await resolve(files.map((file) => ({ ...seen(file), take: file.mine === null ? 'theirs' : 'mine' })))).toMatchObject({ ok: true })
+    expect(await readFile(outside, 'utf8')).toBe('外')
+  })
+
+  it('書き方の違う選び方は断る', async () => {
+    for (const body of [null, {}, { files: [{ path: 'a.md' }] }, { files: [{ path: 'a.md', mine: null, theirs: null, take: 'x' }] }, { files: [{ path: 'a.md', mine: 'x', theirs: 'y', take: 'mine', text: 'z' }] }]) {
+      expect((await call('POST', '/api/sync/resolve', body)).status).toBe(400)
+    }
   })
 })
 
@@ -300,6 +451,7 @@ describe('権限と記録', () => {
     await ctx.fiber.dispose()
     await start('append-only')
     expect((await call('POST', '/api/sync/now')).status).toBe(403)
+    expect((await call('POST', '/api/sync/resolve', { files: [] })).status).toBe(403)
     expect((await call('PUT', '/api/sync/config', { token: 'x' })).status).toBe(403)
   })
 })

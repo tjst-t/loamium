@@ -1,3 +1,7 @@
+import { execFileSync } from 'node:child_process'
+import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { expect, test } from './harness'
 
 /**
@@ -250,5 +254,46 @@ test.describe('プロパティ', () => {
 
     await page.locator('.property-row').getByRole('button', { name: '企画', exact: true }).click()
     await expect(page.locator('.ProseMirror')).toContainText('企画の中身')
+  })
+})
+
+test.describe('同期', () => {
+  test.use({ notes: { 'a.md': '# 買い物\n\n牛乳を買う\n\nおわり\n' } })
+
+  test('ほかの端末とぶつかったノートを、選んで直して送る', async ({ page, openNote, vault, vaultRoot }) => {
+    const as = ['-c', 'user.name=t', '-c', 'user.email=t@example.com']
+    const git = (...args: string[]): string => execFileSync('git', [...as, ...args], { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] })
+    const away = await mkdtemp(join(tmpdir(), 'loamium-e2e-remote-'))
+    try {
+      const [remote, other] = [join(away, 'v.git'), join(away, 'other')]
+      git('init', '-q', '--bare', '-b', 'main', remote)
+      git('init', '-q', '-b', 'main', vaultRoot)
+      git('-C', vaultRoot, 'remote', 'add', 'origin', remote)
+      const editor = await openNote('a.md')
+      const sync = page.getByRole('dialog')
+      await page.getByRole('button', { name: /^同期/ }).first().click()
+      await sync.getByRole('button', { name: '今すぐ同期' }).click()
+      await expect(sync.getByText('変更を送りました')).toBeVisible()
+
+      git('clone', '-q', remote, other)
+      await writeFile(join(other, 'a.md'), '# 買い物\n\n牛乳を 2 本買う\n\nおわり\n')
+      git('-C', other, 'commit', '-qam', 'other')
+      git('-C', other, 'push', '-q', 'origin', 'HEAD:main')
+      await vault.write('a.md', '# 買い物\n\n豆乳を買う\n\nおわり\n')
+      await expect(editor).toContainText('豆乳')
+
+      await sync.getByRole('button', { name: '今すぐ同期' }).click()
+      await sync.getByRole('button', { name: '違いを見て選ぶ' }).click()
+      await sync.getByRole('button', { name: /^同期先/ }).click()
+      await sync.getByRole('button', { name: 'これに決める' }).click()
+      await expect(sync.getByRole('button', { name: '違いを見て選ぶ' })).toBeHidden()
+      await expect(sync.getByText(/受け取りました|送りました/)).toBeVisible()
+      await page.keyboard.press('Escape')
+      await expect(editor).toContainText('牛乳を 2 本買う')
+      expect(await vault.read('a.md')).toBe('# 買い物\n\n牛乳を 2 本買う\n\nおわり\n')
+      expect(git('-C', remote, 'show', 'main:a.md')).toContain('2 本')
+    } finally {
+      await rm(away, { recursive: true, force: true })
+    }
   })
 })

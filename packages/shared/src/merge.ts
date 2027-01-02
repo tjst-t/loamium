@@ -142,6 +142,19 @@ export function merge3(base: string, mine: string, theirs: string): MergePart[] 
   return parts
 }
 
+/** 両方にある行だけの文。元の文が無い 2 つを合わせるときに元とみなすと、片方にしか無い行はどれも残る */
+export function commonBase(mine: string, theirs: string): string {
+  const lines = linesOf(mine)
+  const shared: string[] = []
+  let at = 0
+  for (const { aFrom, aTo } of changesOf(lines, linesOf(theirs))) {
+    shared.push(...lines.slice(at, aFrom))
+    at = aTo
+  }
+  shared.push(...lines.slice(at))
+  return shared.length === 0 ? '' : `${shared.join('\n')}\n`
+}
+
 /** 続けて書いても、前の行とつながって 1 つの段落にならない行 */
 const STANDS_ALONE = /^\s*(?:[-*+]\s|\d+[.)]\s|\||>)/
 

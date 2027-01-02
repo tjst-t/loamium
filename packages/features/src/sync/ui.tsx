@@ -5,7 +5,8 @@ import { Dialog } from '@loamium/ui/src/components/Dialog'
 import { drafts } from '@loamium/ui/src/drafts'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { vaultEvents } from '@loamium/ui/src/vault-events'
-import { needsHand, syncApi, type SyncConfigRequest, type SyncProblem, type SyncResult, type SyncStatus } from './contract'
+import { needsHand, syncApi, type SyncConfigRequest, type SyncConflict, type SyncPick, type SyncProblem, type SyncResult, type SyncStatus } from './contract'
+import { PickDialog } from './PickDialog'
 
 interface State {
   open: boolean
@@ -14,6 +15,12 @@ interface State {
   busy: boolean
   /** サーバーに届かなかった・断られた */
   error: string | null
+  /** ぶつかったファイルの中身。選び始めたときに読む */
+  conflicts: readonly SyncConflict[]
+  /** 決めたもの。全部決まるまで送らない */
+  picks: readonly SyncPick[]
+  /** いま選んでいるファイル */
+  picking: string | null
 }
 
 /** これより前に同期していたら、画面に戻ったときに同期する */
@@ -23,9 +30,13 @@ const POLL_MS = 30_000
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
+/** 見たときの中身のままか。変わっていたら選び直す */
+const isFor = (pick: SyncPick, file: SyncConflict): boolean =>
+  pick.path === file.path && pick.mine === (file.mine?.oid ?? null) && pick.theirs === (file.theirs?.oid ?? null)
+
 /** 同期の様子。バーの印とダイアログが同じものを見る */
 export class SyncStore {
-  private state: State = { open: false, status: null, busy: false, error: null }
+  private state: State = { open: false, status: null, busy: false, error: null, conflicts: [], picks: [], picking: null }
   private listeners = new Set<() => void>()
   readonly get = (): State => this.state
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -41,7 +52,7 @@ export class SyncStore {
     this.set({ open: true, error: null })
     void this.load()
   }
-  close(): void { this.set({ open: false }) }
+  close(): void { this.set({ open: false, picking: null }) }
   /** ダイアログを開いて、できる状態ならそのまま同期する */
   async start(): Promise<void> {
     this.set({ open: true, error: null })
@@ -55,19 +66,80 @@ export class SyncStore {
     } catch { /* つながらないときは前の表示のまま。本文の側が知らせる */ }
   }
 
-  async now(): Promise<void> {
+  now(): Promise<void> {
+    return this.send(() => apiJson<SyncResult>(syncApi.now(), { method: 'POST' }))
+  }
+
+  private async send(request: () => Promise<SyncResult>): Promise<void> {
     if (this.state.busy) return
     this.set({ busy: true, error: null })
     try {
       // 打ったばかりの文も送る
       if (!await drafts.flushAll()) throw new Error('保存できていないノートがあります。先にそちらを直してから、もう一度同期してください')
-      const { pulled } = await apiJson<SyncResult>(syncApi.now(), { method: 'POST' })
+      const { pulled } = await request()
       for (const path of pulled) vaultEvents.touch(path)
     } catch (error: unknown) {
       this.set({ error: messageOf(error) })
     }
     await this.load()
     this.set({ busy: false })
+  }
+
+  /** ぶつかったものを選び始める。`path` を省くと、まだ決めていないものから */
+  async choose(path?: string): Promise<void> {
+    // このあとに書いたものも入れて比べる。それで合うようになることもある
+    const saved = await drafts.flushAll()
+    await this.load()
+    if (!saved || (this.state.status?.changed ?? 0) > 0) await this.now()
+    if (this.state.error !== null || this.state.status?.last?.problem?.code !== 'conflict') return
+    this.set({ busy: true })
+    try {
+      await this.loadConflicts()
+      if (this.state.open) this.next(path)
+    } catch (error: unknown) {
+      this.set({ error: messageOf(error) })
+    }
+    this.set({ busy: false })
+    if (!this.state.open || this.state.error !== null || this.state.picking !== null) return
+    // もう全部決めてある (前はつながらず送れなかった)。ぶつかるものが無くなっていれば、ふつうに同期する
+    await (this.state.picks.length > 0 ? this.sendPicks() : this.now())
+  }
+
+  private async loadConflicts(): Promise<void> {
+    const { conflicts } = await apiJson<{ conflicts: SyncConflict[] }>(syncApi.conflicts())
+    this.set({ conflicts, picks: this.state.picks.filter((pick) => conflicts.some((file) => isFor(pick, file))) })
+  }
+
+  private next(path?: string): void {
+    const { conflicts, picks } = this.state
+    const file = conflicts.find((item) => item.path === path) ?? conflicts.find((item) => !picks.some((pick) => isFor(pick, item)))
+    this.set({ picking: file?.path ?? null })
+  }
+
+  /** 1 つ決める。全部決まったら、直して同期する */
+  async pick(pick: SyncPick): Promise<void> {
+    this.set({ picks: [...this.state.picks.filter((item) => item.path !== pick.path), pick] })
+    this.next()
+    if (this.state.picking === null) await this.sendPicks()
+  }
+  /** 始めの状態に戻す (テスト用) */
+  reset(): void { this.set({ open: false, status: null, busy: false, error: null, conflicts: [], picks: [], picking: null }) }
+  stopPicking(): void { this.set({ picking: null }) }
+
+  async sendPicks(): Promise<void> {
+    const files = this.state.picks
+    await this.send(() => apiJson<SyncResult>(syncApi.resolve(), {
+      method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ files }),
+    }))
+    const problem = this.state.status?.last?.problem?.code
+    if (this.state.error !== null) return
+    if (problem !== 'conflict') { this.set({ conflicts: [], picks: [] }); return }
+    try {
+      await this.loadConflicts()
+      this.set({ error: '選んでいる間に変わったファイルがあります。もう一度選んでください' })
+    } catch (error: unknown) {
+      this.set({ error: messageOf(error) })
+    }
   }
 
   /** 画面に戻ってきたとき。自動なら、ほかの端末の変更を受け取っておく */
@@ -143,14 +215,16 @@ export function SyncButton(): JSX.Element {
 
 const when = (iso: string): string => new Date(iso).toLocaleString('ja-JP', { dateStyle: 'medium', timeStyle: 'short' })
 
-function Trouble({ problem, conflicts, onOpen }: { problem: SyncProblem; conflicts: readonly string[]; onOpen: (path: string) => void }): JSX.Element {
+function Trouble({ problem, conflicts, picked, onOpen, onRepick }: {
+  problem: SyncProblem; conflicts: readonly string[]; picked: readonly string[]; onOpen: (path: string) => void; onRepick: (path: string) => void
+}): JSX.Element {
   return (
     <div className="dialog-warn" role="alert">
       {problem.message}
       {conflicts.length > 0 && (
         <ul className="sync-files">
           {conflicts.map((path) => (
-            <li key={path}>{path.endsWith('.md') ? <button type="button" onClick={() => { onOpen(path) }}>{path}</button> : path}</li>
+            <li key={path}>{path.endsWith('.md') ? <button type="button" onClick={() => { onOpen(path) }}>{path}</button> : path}{picked.includes(path) && <> — 決めました <button type="button" aria-label={`${path} を選び直す`} onClick={() => { onRepick(path) }}>選び直す</button></>}</li>
           ))}
         </ul>
       )}
@@ -204,15 +278,28 @@ function ConfigForm({ status, onDone }: { status: SyncStatus; onDone: () => void
 }
 
 function SyncDialog(): JSX.Element | null {
-  const { open, status, busy, error } = useSync()
+  const { open, status, busy, error, conflicts, picks, picking } = useSync()
   const { openNote, dismiss, mode } = useShell()
   const [editing, setEditing] = useState(false)
   if (!open) return null
   const close = (): void => { setEditing(false); syncStore.close() }
+  const file = conflicts.find(({ path }) => path === picking)
+  if (file !== undefined) {
+    return (
+      <PickDialog
+        key={file.path}
+        file={file}
+        count={conflicts.length === 1 ? '' : `${String(conflicts.indexOf(file) + 1)} / ${String(conflicts.length)}`}
+        onPick={(pick) => { void syncStore.pick(pick) }}
+        onClose={() => { syncStore.stopPicking() }}
+      />
+    )
+  }
   const last = status?.last ?? null
   const problem = status?.problem ?? last?.problem
   // まだ始めていないだけなので、困りごととしては出さない
   const fresh = status?.problem?.code === 'no_remote'
+  const conflicted = status?.problem === undefined && last?.problem?.code === 'conflict' && mode === 'full'
   const canConfigure = status !== null && mode === 'full' && status.problem?.code !== 'no_git' && status.problem?.code !== 'no_repo'
 
   return (
@@ -232,12 +319,14 @@ function SyncDialog(): JSX.Element | null {
             <Trouble
               problem={problem}
               conflicts={status.problem === undefined ? last?.conflicts ?? [] : []}
+              picked={picks.map(({ path }) => path)}
+              onRepick={(path) => { void syncStore.choose(path) }}
               onOpen={(path) => { close(); openNote(path); dismiss() }}
             />
           )}
           {status.auto && status.problem === undefined && last?.problem !== undefined && !busy && (
             <p className="dialog-hint">
-              {last.problem.code === 'conflict' ? 'このノートを直すと、自動でもう一度同期します'
+              {last.problem.code === 'conflict' ? '決めるまで、自動の同期は休んでいます'
                 : needsHand(last.problem) ? '自動の同期は休んでいます。直したら「今すぐ同期」を押すと、また始まります' : '少したつと、自動でやり直します'}
             </p>
           )}
@@ -258,10 +347,11 @@ function SyncDialog(): JSX.Element | null {
           <div className="dialog-actions">
             {canConfigure && <button type="button" className="btn" disabled={busy} onClick={() => { setEditing(true) }}>{status.remoteUrl === '' ? '同期先を決める' : '同期先を変える'}</button>}
             {status.remoteUrl !== '' && (
-              <button type="button" className="btn is-primary" disabled={busy || !status.ready || mode !== 'full'} onClick={() => { void syncStore.now() }}>
+              <button type="button" className={conflicted ? 'btn' : 'btn is-primary'} disabled={busy || !status.ready || mode !== 'full'} onClick={() => { void syncStore.now() }}>
                 {busy ? '同期しています…' : '今すぐ同期'}
               </button>
             )}
+            {conflicted && !busy && <button type="button" className="btn is-primary" onClick={() => { void syncStore.choose() }}>違いを見て選ぶ</button>}
           </div>
         </>
       )}

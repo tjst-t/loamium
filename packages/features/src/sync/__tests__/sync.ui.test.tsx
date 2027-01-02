@@ -4,7 +4,7 @@ import { createRoot, type Root } from 'react-dom/client'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { drafts } from '@loamium/ui/src/drafts'
 import { ShellProvider, type Shell } from '@loamium/ui/src/feature'
-import type { SyncStatus } from '../contract'
+import type { SyncConflict, SyncStatus } from '../contract'
 import feature, { SyncButton, syncStore } from '../ui'
 
 const READY: SyncStatus = {
@@ -14,6 +14,8 @@ const READY: SyncStatus = {
 let status: SyncStatus
 let sent: { method: string; path: string; body: unknown }[]
 let root: Root
+let conflicts: SyncConflict[]
+let onResolve: () => void
 const openNote = vi.fn()
 
 const render = async (mode = 'full'): Promise<void> => {
@@ -22,7 +24,7 @@ const render = async (mode = 'full'): Promise<void> => {
   await act(async () => { root.render(<ShellProvider value={shell}><SyncButton /><Overlay /></ShellProvider>); await Promise.resolve() })
 }
 const button = (name: string): HTMLButtonElement => {
-  const found = [...document.querySelectorAll('button')].find((item) => item.textContent === name || item.getAttribute('aria-label')?.startsWith(name))
+  const found = [...document.querySelectorAll('button')].find((item) => item.textContent === name || item.getAttribute('aria-label')?.startsWith(name) || item.querySelector('strong')?.textContent === name)
   if (found === undefined) throw new Error(`ボタンがない: ${name}`)
   return found
 }
@@ -40,16 +42,21 @@ beforeEach(() => {
   vi.stubGlobal('IS_REACT_ACT_ENVIRONMENT', true)
   status = READY
   sent = []
+  conflicts = []
+  onResolve = () => { status = READY }
   vi.stubGlobal('fetch', (path: string, init?: RequestInit) => {
     const method = init?.method ?? 'GET'
     if (method !== 'GET') sent.push({ method, path, body: typeof init?.body === 'string' ? JSON.parse(init.body) as unknown : null })
-    return Promise.resolve(Response.json(path === '/api/sync/now' ? { ok: true, pulled: [], conflicts: [] } : status))
+    if (path === '/api/sync/conflicts') return Promise.resolve(Response.json({ conflicts }))
+    if (path === '/api/sync/resolve') onResolve()
+    return Promise.resolve(Response.json(path === '/api/sync/now' || path === '/api/sync/resolve' ? { ok: true, pulled: [], conflicts: [] } : status))
   })
   document.body.innerHTML = '<div id="app"></div>'
   root = createRoot(document.querySelector('#app') as HTMLElement)
 })
 afterEach(() => {
   act(() => { syncStore.close(); root.unmount() })
+  syncStore.reset()
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   openNote.mockReset()
@@ -85,6 +92,73 @@ describe('同期の画面', () => {
     await press('a.md')
     expect(openNote).toHaveBeenCalledWith('a.md')
     expect(document.querySelector('[role="dialog"]')).toBeNull()
+  })
+
+  describe('ぶつかったものを選ぶ', () => {
+    const CONFLICT: SyncStatus = { ...READY, changed: 0, last: { ok: false, committed: true, pulled: [], pushed: false, conflicts: ['a.md', 'b.png'], problem: { code: 'conflict', message: 'ぶつかりました' } } }
+    const NOTE: SyncConflict = { path: 'a.md', base: '1\n', mine: { oid: 'm1', size: 5, text: '自分\n' }, theirs: { oid: 't1', size: 5, text: '相手\n' } }
+    const IMAGE: SyncConflict = { path: 'b.png', mine: { oid: 'm2', size: 2048 }, theirs: { oid: 't2', size: 10 } }
+    const begin = async (): Promise<void> => {
+      await render()
+      await press('同期できていません')
+      await press('違いを見て選ぶ')
+    }
+
+    it('1 つずつ決め、全部決まったらまとめて送る', async () => {
+      status = CONFLICT
+      conflicts = [NOTE, IMAGE]
+      await begin()
+      expect(document.querySelector('.dialog-sub')?.textContent).toBe('1 / 2  a.md')
+      await press('両方残す')
+      await press('これに決める')
+      expect(document.querySelector('.dialog-sub')?.textContent).toBe('2 / 2  b.png')
+      expect(document.body.textContent).toContain('2 KB')
+      expect(sent).toEqual([])
+      await press('両方残す (同期先のものは別の名前にする)')
+      await press('これに決める')
+      expect(sent).toEqual([{ method: 'POST', path: '/api/sync/resolve', body: { files: [
+        { path: 'a.md', mine: 'm1', theirs: 't1', text: '自分\n\n相手\n' }, { path: 'b.png', mine: 'm2', theirs: 't2', take: 'both' },
+      ] } }])
+      expect(document.body.textContent).not.toContain('ぶつかりました')
+    })
+
+    it('途中でやめても決めたものは残り、選び直せる', async () => {
+      status = CONFLICT
+      conflicts = [NOTE, IMAGE]
+      await begin()
+      await press('両方残す')
+      await press('これに決める')
+      await press('あとで決める')
+      expect(document.querySelector('.sync-files')?.textContent).toContain('a.md — 決めました')
+      await press('違いを見て選ぶ')
+      expect(document.querySelector('.dialog-sub')?.textContent).toContain('b.png')
+      await press('あとで決める')
+      await press('a.md を選び直す')
+      expect(document.querySelector('.dialog-sub')?.textContent).toContain('a.md')
+      expect(sent).toEqual([])
+    })
+
+    it('選んでいる間に変わったものだけ、もう一度聞く', async () => {
+      status = CONFLICT
+      conflicts = [{ ...NOTE, theirs: null, base: undefined } as unknown as SyncConflict, IMAGE]
+      onResolve = () => { conflicts = [conflicts[0] as SyncConflict, { ...IMAGE, theirs: { oid: 't3', size: 11 } }] }
+      await begin()
+      expect(document.querySelector('[role="dialog"]')?.textContent).toContain('このファイルを消す')
+      await press('この端末')
+      await press('これに決める')
+      await press('同期先')
+      await press('これに決める')
+      expect(document.querySelector('.dialog-error')?.textContent).toContain('もう一度選んで')
+      expect(document.querySelector('.sync-files')?.textContent).toMatch(/a\.md — 決めました.*b\.png$/)
+    })
+
+    it('まだ記録していない変更があれば、先に同期して比べ直す', async () => {
+      status = { ...CONFLICT, changed: 1 }
+      conflicts = [IMAGE]
+      await begin()
+      expect(sent.map(({ path }) => path)).toEqual(['/api/sync/now'])
+      expect(document.querySelector('.dialog-sub')?.textContent).toBe('b.png')
+    })
   })
 
   it('同期先を決める。変えていない欄は送らない', async () => {

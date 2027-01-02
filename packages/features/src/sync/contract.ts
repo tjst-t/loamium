@@ -61,6 +61,33 @@ export interface SyncResult {
   conflicts: string[]
 }
 
+/** ぶつかったファイルの、片方の中身 */
+export interface SyncSide {
+  /** git の blob。**選んでいる間に変わっていないか**をこれで確かめる */
+  oid: string
+  size: number
+  /** 見せられる文のときだけ */
+  text?: string
+}
+
+export interface SyncConflict {
+  path: string
+  /** この端末の中身。消していれば null */
+  mine: SyncSide | null
+  theirs: SyncSide | null
+  /** 別々に変える前の文。あれば、行ごとに選んで合わせられる (`merge3`) */
+  base?: string
+}
+
+/**
+ * ぶつかったファイルの直し方。`mine` と `theirs` は見て選んだものの `oid` で、変わっていたら使わない。
+ * `both` は、同期先のものを別の名前で残す
+ */
+export type SyncPick = { path: string; mine: string | null; theirs: string | null } & (
+  | { take: 'mine' | 'theirs' | 'both'; text?: undefined }
+  | { text: string; take?: undefined }
+)
+
 export interface SyncConfigRequest {
   remoteUrl?: string
   /** アクセストークン。空なら消す */
@@ -71,5 +98,7 @@ export interface SyncConfigRequest {
 export const syncApi = {
   status: (): string => '/api/sync/status',
   now: (): string => '/api/sync/now',
+  conflicts: (): string => '/api/sync/conflicts',
+  resolve: (): string => '/api/sync/resolve',
   config: (): string => '/api/sync/config',
 }

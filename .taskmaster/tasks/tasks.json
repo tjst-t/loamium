@@ -495,7 +495,7 @@
         "id": "38",
         "title": "同期の初回リンク (セットアップウィザード)",
         "description": "既存 vault とリモートを安全に初回接続する。空/片側/両側データありを判別し、競合はダイアログで解決する。",
-        "details": "旧実装: ADR-0034 / sync/link probe・preview・apply / SyncSetupWizard / LinkConflictDialog (per-file 選択 + 残り全部に適用) / keep-both 命名 / backup ref / NFC・大文字小文字のエッジガード。 【2027-01-02】両側にデータがあるときの選び方は #82 の画面 (MergeDialog) を使い回せるので、#82 を先にやるとよい。",
+        "details": "旧実装: ADR-0034 / sync/link probe・preview・apply / SyncSetupWizard / LinkConflictDialog (per-file 選択 + 残り全部に適用) / keep-both 命名 / backup ref / NFC・大文字小文字のエッジガード。 【2027-01-02】両側にデータがあるときの選び方は #82 の画面 (MergeDialog) を使い回せるので、#82 を先にやるとよい。\n\n#82 は済み。選ぶ画面は packages/features/src/sync/PickDialog.tsx、片付けは conflicts.ts の settle()。元の文が無いものは commonBase() で合わせられる。",
         "testStrategy": "空リモート / 既存リモート / 両側データありの 3 経路が壊れずに完了する。",
         "priority": "medium",
         "dependencies": [
@@ -523,14 +523,14 @@
         "id": "82",
         "title": "同期でぶつかったノートを、画面で選んで直す",
         "description": "git の同期で conflict になったノートを、#39 と同じ画面で 1 か所ずつ選び、そのまま同期を終えられるようにする。",
-        "details": "#39 から分けた。base は merge-base、相手は refs/remotes/origin/<ブランチ>、どちらも git show で読める。MergeDialog (ui/components) と merge3 (shared) を使う。片方が消したノート・添付・バイナリは丸ごと選ぶ。解決は merge コミットとして一時 worktree で作り、vault は最後に一度だけ変える (engine.ts の rebased と同じ守り方)。解決する操作はエージェントのツールにするか要検討。REST と CLI は 1:1。",
+        "details": "#39 から分けた。base は merge-base、相手は refs/remotes/origin/<ブランチ>、どちらも git show で読める。MergeDialog (ui/components) と merge3 (shared) を使う。片方が消したノート・添付・バイナリは丸ごと選ぶ。解決は merge コミットとして一時 worktree で作り、vault は最後に一度だけ変える (engine.ts の rebased と同じ守り方)。解決する操作はエージェントのツールにするか要検討。REST と CLI は 1:1。\n\n【結果】同期の画面の「違いを見て選ぶ」で 1 件ずつ決め、最後の 1 つを決めるとそのまま送る。GET /api/sync/conflicts・POST /api/sync/resolve、CLI は sync conflicts / sync resolve。隣り合う行の変更と、両方で作った同じ日のノートは聞かずに合わせる。片方が消したもの・画像は丸ごと選ぶ (両方残すと同期先のものに別名)。エージェントのツールにはしない (選ばなかったほうの文が消えるため)。",
         "testStrategy": "2 つの clone で同じ行を変え、画面で選ぶと両方に同じ中身が届く。途中でさらに変わっても失わない。",
         "priority": "medium",
         "dependencies": [
           "37",
           "39"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
         "updatedAt": "2027-01-02T06:30:00.000Z"
       },

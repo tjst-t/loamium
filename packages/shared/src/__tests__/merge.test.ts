@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { merge3, mergedText, movedOffset, type MergePart } from '../merge'
+import { commonBase, merge3, mergedText, movedOffset, type MergePart } from '../merge'
 
 const conflicts = (parts: readonly MergePart[]): unknown[] =>
   parts.flatMap((part) => (part.kind === 'conflict' ? [{ mine: part.mine, theirs: part.theirs }] : []))
@@ -102,5 +102,13 @@ describe('movedOffset', () => {
   it('いた行が変わったら同じ桁、消えたらその場所', () => {
     expect(at('あ\nいう|え\nお\n', 'あ\nい\nお\n')).toBe('あ\nい|\nお\n')
     expect(at('あ\nいう|え\nお\n', 'あ\nお\n')).toBe('あ\n|お\n')
+  })
+})
+
+describe('commonBase', () => {
+  it('元が無い 2 つは、片方にしか無い行がどれも残るように合わさる', () => {
+    const [mine, theirs] = ['# 日\n\n- 自分\n\n## 予定\n', '# 日\n\n## 予定\n\n- 相手\n']
+    expect(mergedText(merge3(commonBase(mine, theirs), mine, theirs))).toBe('# 日\n\n- 自分\n\n## 予定\n\n- 相手\n')
+    expect(commonBase('a\n', 'b\n')).toBe('')
   })
 })

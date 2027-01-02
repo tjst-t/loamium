@@ -4,7 +4,8 @@ import { hostname, tmpdir } from 'node:os'
 import { dirname, join, resolve } from 'node:path'
 import { InputError } from '@loamium/server/src/errors'
 import type { Context } from 'cordis'
-import type { SyncCode, SyncConfigRequest, SyncProblem, SyncResult, SyncStatus } from './contract'
+import { picksOf, settle } from './conflicts'
+import type { SyncCode, SyncConfigRequest, SyncConflict, SyncPick, SyncProblem, SyncResult, SyncStatus } from './contract'
 import { git, GitMissingError, redact, TIMED_OUT, type GitResult } from './git'
 
 /**
@@ -186,10 +187,35 @@ export class Sync {
     return this.running
   }
 
-  private async run(): Promise<SyncResult> {
+  /** 選んだとおりに直して同期する (task #82) */
+  async resolve(raw: unknown): Promise<SyncResult> {
+    await this.ctx.vault.assertMode('sync', '', 'change')
+    const picks = picksOf(raw)
+    // 走っているものは、この選び方を知らない
+    while (this.running !== null) await this.running
+    this.running = this.run(picks).finally(() => { this.running = null })
+    return this.running
+  }
+
+  /** いま取り込もうとすると、ぶつかるファイル。vault は変えず、通信もしない */
+  async conflicts(): Promise<SyncConflict[]> {
+    const repo = await this.repo().catch(() => null)
+    if (repo === null) return [] // 取り込める状態でない。理由は status と同期の結果に出る
+    try {
+      const { upstream } = repo
+      const [mine, theirs] = [await this.commitOf('HEAD'), await this.commitOf(upstream)]
+      if (mine === null || theirs === null) return []
+      return await this.scratch(mine, async (dir) => (await this.merge(dir, theirs, [])).left)
+    } catch (error: unknown) {
+      const { code, message } = problemOf(error)
+      throw new InputError(code, message)
+    }
+  }
+
+  private async run(picks: readonly SyncPick[] = []): Promise<SyncResult> {
     const result: SyncResult = { ok: false, committed: false, pulled: [], pushed: false, conflicts: [] }
     try {
-      await this.steps(await this.repo(), result)
+      await this.steps(await this.repo(), result, picks)
       result.ok = true
       await this.writeHome(STATE_FILE, { lastSyncAt: new Date().toISOString() })
     } catch (error: unknown) {
@@ -202,6 +228,7 @@ export class Sync {
     if (!idle || this.last === null || result.problem?.code !== this.last.problem?.code) {
       await this.ctx.vault.audit('sync', '', {
         committed: result.committed, pulled: result.pulled.length, pushed: result.pushed,
+        ...(picks.length === 0 ? {} : { picked: picks.map(({ path }) => path) }),
         ...(result.problem === undefined ? {} : { failed: result.problem.code }),
       })
     }
@@ -210,7 +237,7 @@ export class Sync {
     return result
   }
 
-  private async steps(repo: Repo, result: SyncResult): Promise<void> {
+  private async steps(repo: Repo, result: SyncResult, picks: readonly SyncPick[]): Promise<void> {
     await this.ignorePrivate()
     const auth = await this.authEnv(repo.remoteUrl)
     for (let tries = 1; ; tries += 1) {
@@ -220,7 +247,7 @@ export class Sync {
       await this.ctx.vault.exclusive(async () => {
         if (await this.commit()) result.committed = true
         if (fetched !== null) throw fetched
-        const changes = await this.integrate(repo.upstream)
+        const changes = await this.integrate(repo.upstream, picks)
         for (const { path, op } of changes) {
           if (!result.pulled.includes(path)) result.pulled.push(path)
           if (!path.split('/').some((name) => name.startsWith('.'))) this.ctx.emit('vault/change', path, op)
@@ -280,7 +307,7 @@ export class Sync {
   }
 
   /** 同期先の変更を取り込む。変わったファイルを返す */
-  private async integrate(upstream: string): Promise<{ path: string; op: 'upsert' | 'remove' }[]> {
+  private async integrate(upstream: string, picks: readonly SyncPick[]): Promise<{ path: string; op: 'upsert' | 'remove' }[]> {
     const theirs = await this.commitOf(upstream)
     if (theirs === null) return []
     // 受け取ると、こちらの鍵やエージェントの権限が上書きされる
@@ -295,7 +322,7 @@ export class Sync {
       throw new SyncError('unrelated', '同期先に、この vault とつながりのない別の履歴があります。空のリポジトリを同期先にするか、同期先を clone したフォルダを vault にしてください')
     }
     if (base.stdout.trim() === theirs) return []
-    const after = base.stdout.trim() === before ? theirs : await this.rebased(before, theirs)
+    const after = base.stdout.trim() === before ? theirs : await this.rebased(before, theirs, picks)
     // ⚠️ `--keep` は、記録していない変更のあるファイルを変えるくらいなら失敗する (`--hard` は黙って消す)
     const applied = await this.git(['reset', '--quiet', '--keep', after])
     if (applied.code !== 0) {
@@ -305,26 +332,45 @@ export class Sync {
     return fields.flatMap((path, index) => (index % 2 === 0 ? [] : [{ path, op: fields[index - 1] === 'D' ? 'remove' as const : 'upsert' as const }]))
   }
 
-  /** 手元の記録を同期先の後ろに積み直したもの。**一時フォルダで作る**ので、失敗しても vault はそのまま */
-  private async rebased(mine: string, theirs: string): Promise<string> {
-    const dir = await mkdtemp(join(tmpdir(), 'loamium-sync-'))
-    try {
-      await this.must(['worktree', 'prune'])
-      await this.must([...NO_HOOKS, 'worktree', 'add', '--quiet', '--detach', dir, mine])
-      const as = [...NO_HOOKS, ...await this.identity()]
-      if ((await this.git([...as, 'rebase', '--quiet', theirs], { cwd: dir })).code !== 0) {
+  /** 手元の記録と同期先を合わせたもの。**一時フォルダで作る**ので、失敗しても vault はそのまま */
+  private async rebased(mine: string, theirs: string, picks: readonly SyncPick[]): Promise<string> {
+    return this.scratch(mine, async (dir) => {
+      const done = async (): Promise<string> => (await this.must(['rev-parse', 'HEAD'], { cwd: dir })).trim()
+      // ⚠️ rebase は merge の記録を捨てるので、前に選んで直した結果が黙って消えることがある
+      const resolved = await this.must(['rev-list', '--merges', '--count', `${theirs}..${mine}`])
+      if (Number(resolved) === 0) {
+        if ((await this.git([...NO_HOOKS, ...await this.identity(), 'rebase', '--quiet', theirs], { cwd: dir })).code === 0) return done()
         // rebase は記録を 1 つずつ積み直すので、あとの記録で直してあっても途中でぶつかる。
         // 最後の形どうしなら合うことがある (合わなければ、本当に同じ場所を変えている)
         await this.git(['rebase', '--abort'], { cwd: dir })
         await this.must(['reset', '--quiet', '--hard', mine], { cwd: dir })
-        const merged = await this.git([...as, 'merge', '--quiet', '--no-edit', theirs], { cwd: dir })
-        if (merged.code !== 0) {
-          const conflicts = split0(await this.must(['diff', '--name-only', '--diff-filter=U', '-z'], { cwd: dir }))
-          if (conflicts.length === 0) throw new SyncError('failed', '同期先の変更を取り込めませんでした', redact(merged.stderr.trim()))
-          throw new SyncError('conflict', 'ほかの端末と同じ場所を変えていたので、取り込めませんでした。手元のノートはそのままです', '', conflicts)
-        }
       }
-      return (await this.must(['rev-parse', 'HEAD'], { cwd: dir })).trim()
+      const { left } = await this.merge(dir, theirs, picks)
+      if (left.length > 0) {
+        throw new SyncError('conflict', 'ほかの端末と同じ場所を変えていたので、取り込めませんでした。手元のノートはそのままです', '', left.map(({ path }) => path))
+      }
+      return done()
+    })
+  }
+
+  /** 一時フォルダの中で合流する。決まらないものが残ったら、記録せずに返す */
+  private async merge(dir: string, theirs: string, picks: readonly SyncPick[]): Promise<{ left: SyncConflict[] }> {
+    const as = [...NO_HOOKS, ...await this.identity(), '-c', 'rerere.enabled=false']
+    const merged = await this.git([...as, 'merge', '--quiet', '--no-edit', theirs], { cwd: dir })
+    if (merged.code === 0) return { left: [] }
+    const { found, left } = await settle((args) => this.must(args, { cwd: dir }), picks)
+    if (found === 0) throw new SyncError('failed', '同期先の変更を取り込めませんでした', redact(merged.stderr.trim()))
+    if (left.length === 0) await this.must([...as, 'commit', '--quiet', '-m', `sync: merge ${hostname()} ${new Date().toISOString()}`], { cwd: dir })
+    return { left }
+  }
+
+  /** `at` の中身を一時フォルダに広げて使い、終わったら消す */
+  private async scratch<T>(at: string, work: (dir: string) => Promise<T>): Promise<T> {
+    const dir = await mkdtemp(join(tmpdir(), 'loamium-sync-'))
+    try {
+      await this.must(['worktree', 'prune'])
+      await this.must([...NO_HOOKS, 'worktree', 'add', '--quiet', '--detach', dir, at])
+      return await work(dir)
     } finally {
       await rm(dir, { recursive: true, force: true })
       await this.git(['worktree', 'prune'])
