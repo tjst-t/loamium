@@ -44,7 +44,7 @@ function useBookmarks(): Bookmark[] {
 }
 
 function StarButton({ path }: { path: string }): JSX.Element | null {
-  const { content, patchContent } = useShell()
+  const { content, patchContent, mode } = useShell()
   const on = content !== null && readProperties(content).find((p) => p.key === BOOKMARK_KEY)?.value === true
 
   const toggle = useCallback(() => {
@@ -66,6 +66,7 @@ function StarButton({ path }: { path: string }): JSX.Element | null {
       type="button"
       className={`icon-button star-button${on ? ' is-on' : ''}`}
       aria-pressed={on}
+      disabled={mode !== 'full'}
       title={on ? 'ブックマークを外す' : 'ブックマークに入れる'}
       aria-label={on ? 'ブックマークを外す' : 'ブックマークに入れる'}
       onClick={toggle}

@@ -4,7 +4,7 @@ import {
 import {
   ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, EyeOff, FileText, LoaderCircle, Pencil, Plug, Plus, ShieldCheck, Sparkles, Square, Trash2, X,
 } from 'lucide-react'
-import { CAPABILITIES, PRESETS, privacyMatcher, sortGrants, type Capability } from '@loamium/shared'
+import { CAPABILITIES, grantsInMode, PRESETS, privacyMatcher, sortGrants, type Capability } from '@loamium/shared'
 import { ConfirmDialog, Dialog } from '@loamium/ui/src/components/Dialog'
 import { Markdown } from '@loamium/ui/src/components/Markdown'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
@@ -245,6 +245,8 @@ const same = (a: readonly Capability[], b: readonly Capability[]): boolean =>
 
 function Permissions({ granted, locked, onClose }: { granted: readonly Capability[]; locked: boolean; onClose: () => void }): JSX.Element {
   const { config, privacy } = useChat()
+  const { mode } = useShell()
+  const usable = grantsInMode(CAPABILITIES.map((item) => item.id), mode)
   const change = (next: readonly Capability[]): void => { void chat.setPermissions(sortGrants(next)) }
   const isDefault = config !== null && same(config.permissions, granted)
   return (
@@ -257,13 +259,16 @@ function Permissions({ granted, locked, onClose }: { granted: readonly Capabilit
           </button>
         ))}
       </div>
+      {mode !== 'full' && (
+        <p className="agent-popover-note">サーバーが{mode === 'read-only' ? '読み取り専用' : '追記のみ'}で動いているので、選べない権限は付けても使えません</p>
+      )}
       <div className="agent-grants">
         {CAPABILITIES.map((item) => (
           <label key={item.id}>
             <input
               type="checkbox"
-              disabled={locked}
-              checked={granted.includes(item.id)}
+              disabled={locked || !usable.includes(item.id)}
+              checked={granted.includes(item.id) && usable.includes(item.id)}
               onChange={(event) => { change(event.target.checked ? [...granted, item.id] : granted.filter((id) => id !== item.id)) }}
             />
             <span>{item.label}<small>{item.hint}</small></span>
@@ -274,7 +279,7 @@ function Permissions({ granted, locked, onClose }: { granted: readonly Capabilit
       <button
         type="button"
         className="btn"
-        disabled={isDefault}
+        disabled={isDefault || mode !== 'full'}
         onClick={() => { chat.configure({ permissions: [...granted] }).catch(() => { /* つながらないだけ。ボタンは押せるまま残る */ }) }}
       >
         {isDefault ? '新しい会話の既定です' : '新しい会話の既定にする'}
@@ -288,9 +293,11 @@ function Permissions({ granted, locked, onClose }: { granted: readonly Capabilit
 
 function Bar(): JSX.Element {
   const { session, config, grants } = useChat()
+  const { mode } = useShell()
   const [open, setOpen] = useState<'sessions' | 'permissions' | null>(null)
   const close = (): void => { setOpen(null) }
   const granted = session?.permissions ?? grants ?? config?.permissions ?? []
+  const usable = grantsInMode(granted, mode)
   return (
     <div className="agent-bar">
       <button type="button" className="agent-bar-title" aria-haspopup="dialog" aria-expanded={open === 'sessions'} title="会話の一覧" onClick={() => { setOpen('sessions') }}>
@@ -301,11 +308,11 @@ function Bar(): JSX.Element {
         className="agent-bar-grants"
         aria-haspopup="dialog"
         aria-expanded={open === 'permissions'}
-        aria-label={`権限 (${String(granted.length)} / ${String(CAPABILITIES.length)})`}
+        aria-label={`権限 (${String(usable.length)} / ${String(CAPABILITIES.length)})`}
         title="エージェントの権限"
         onClick={() => { setOpen('permissions') }}
       >
-        <ShieldCheck size={15} /><span>{granted.length}</span>
+        <ShieldCheck size={15} /><span>{usable.length}</span>
       </button>
       <button type="button" className="icon-button" aria-label="接続先" title="接続先" onClick={() => { showModal({ kind: 'connection' }) }}><Plug size={15} /></button>
       <button type="button" className="icon-button" aria-label="新しい会話" title="新しい会話" disabled={session === null} onClick={chat.newChat}><Plus size={16} /></button>

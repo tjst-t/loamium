@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import {
   Calendar, CheckSquare, ChevronDown, ChevronRight, Hash, List, Plus, SlidersHorizontal, Tags, Type, X, type LucideIcon,
 } from 'lucide-react'
-import { apiJson } from '@loamium/ui/src/api'
+import { ApiError, apiJson } from '@loamium/ui/src/api'
 import { PanelSection } from '@loamium/ui/src/components/PanelSection'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import {
@@ -232,13 +232,14 @@ function Summary({ properties }: { properties: Property[] }): JSX.Element {
 
 /** 本文の上の編集欄 */
 function PropertyEditor({ path }: { path: string }): JSX.Element | null {
-  const { content, patchContent } = useShell()
+  const { content, patchContent, mode } = useShell()
+  const locked = mode !== 'full'
   const [open, setOpen] = useState(() => window.localStorage.getItem(OPEN_KEY) === 'true')
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const rows = useRef<HTMLDivElement>(null)
   const properties = useMemo(() => (content === null ? [] : readProperties(content)), [content])
-  if (content === null) return null
+  if (content === null || (locked && properties.length === 0)) return null
 
   const edit = (change: PropertyEdit): void => {
     // 画面はローカルで先に合わせる (読み直すとエディタが作り直される)
@@ -248,7 +249,7 @@ function PropertyEditor({ path }: { path: string }): JSX.Element | null {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ path, ...change, ...(change.value ? { type: change.value.type, value: change.value.value } : {}) }),
-    }).catch(() => { setError('プロパティを保存できませんでした') })
+    }).catch((reason: unknown) => { setError(`プロパティを保存できませんでした${reason instanceof ApiError ? `: ${reason.message}` : ''}`) })
   }
   const toggle = (): void => {
     setOpen(!open)
@@ -291,16 +292,16 @@ function PropertyEditor({ path }: { path: string }): JSX.Element | null {
             <span className="property-summary">{open ? 'プロパティ' : <Summary properties={properties} />}</span>
           </button>
           {open && (
-            <div className="property-body">
+            <fieldset className="property-body" disabled={locked}>
               <div ref={rows}>
                 {properties.map((property) => <Row key={property.key} property={property} onEdit={edit} />)}
               </div>
-              {adding ? addRow : (
+              {locked ? null : adding ? addRow : (
                 <button type="button" className="property-more" onClick={() => { setAdding(true) }}>
                   <Plus size={12} /> プロパティを追加
                 </button>
               )}
-            </div>
+            </fieldset>
           )}
         </>
       )}

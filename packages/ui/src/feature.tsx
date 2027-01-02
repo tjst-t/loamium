@@ -1,5 +1,6 @@
 import { createContext, useContext, type JSX, type ReactNode } from 'react'
 import type { MilkdownPlugin } from '@milkdown/kit/ctx'
+import type { ServerMode } from '@loamium/shared'
 import type { TreeNode } from './api'
 import type { SearchParams } from './route'
 
@@ -132,6 +133,8 @@ export function defineUiFeature(feature: UiFeature): UiFeature {
  * 機能を外しても他が壊れない (props のバケツリレーもここで止まる)。
  */
 export interface Shell {
+  /** サーバーが許している操作。`full` でなければ、今あるノートは変えられない (最後に断るのはサーバー) */
+  mode: ServerMode
   notes: readonly string[]
   tags: readonly string[]
   tree: TreeNode[]

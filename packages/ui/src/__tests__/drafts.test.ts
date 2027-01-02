@@ -3,6 +3,7 @@
  * **編集が黙って消えない / 他人の変更を黙って消さない**の 2 つを固定する。
  */
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
+import { ApiError } from '../api'
 import { AUTOSAVE_DELAY_MS, DraftStore, type DraftIo } from '../drafts'
 
 let files: Map<string, string>
@@ -313,5 +314,20 @@ describe('移動と削除', () => {
     await wait(60_000)
     expect(files.has('a.md')).toBe(false)
     expect(window.localStorage.length).toBe(0)
+  })
+})
+
+describe('サーバーが書き込みを許していないとき', () => {
+  it('何度も送り直さない。編集は手元に残る', async () => {
+    let tries = 0
+    store = new DraftStore({
+      ...io, write: () => { tries += 1; return Promise.reject(new ApiError('読み取り専用です', 403)) },
+    }, window.localStorage, 'tab-1')
+    open()
+    store.edit('a.md', '直した')
+    await wait(AUTOSAVE_DELAY_MS + 120_000)
+    expect(tries).toBe(1)
+    expect(store.get('a.md')).toMatchObject({ status: 'error', body: '直した' })
+    expect(store.unsavedText('a.md')).toBe('直した')
   })
 })

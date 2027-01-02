@@ -138,11 +138,13 @@ export function viewMessages(messages: readonly Message[], running: boolean): Ch
 
 /** 対話 (`AgentRunner`) とスマートコマンド (`task.ts`) で同じものを使う */
 export function createAgent(
-  ctx: Context, connection: Connection, granted: readonly Capability[], prompt: string, messages: Message[] = [],
+  ctx: Context, connection: Connection, given: readonly Capability[], use: 'chat' | 'command', messages: Message[] = [],
 ): Agent {
+  // サーバーのモードで使えないものは、道具としても見せない
+  const granted = ctx.tools.effective(given)
   return new Agent({
     initialState: {
-      systemPrompt: prompt,
+      systemPrompt: systemPrompt(granted, resolveJournalDate(undefined), use, ctx.vault.config.mode),
       model: modelOf(connection),
       tools: ctx.tools.list(granted).map((tool) => loopTool(ctx, tool, granted)),
       messages,
@@ -218,7 +220,7 @@ export class AgentRunner {
       }
       delete session.notice
       if (session.messages.length === 0) session.title = request.text.replace(/\s+/g, ' ').trim().slice(0, 60)
-      const agent = createAgent(this.ctx, connection, session.permissions, systemPrompt(session.permissions, resolveJournalDate(undefined)), session.messages)
+      const agent = createAgent(this.ctx, connection, session.permissions, 'chat', session.messages)
       entry.agent = agent
       const current = request.currentPath === undefined ? null : normalizeVaultPath(request.currentPath)
       // 見せない場所なら、名前も送らない

@@ -10,7 +10,7 @@ const command: CommandSummary = {
   id: 'sum', name: '要約', path: 'system/commands/sum.yaml', agent: true,
   params: [{ name: 'topic', type: 'string', label: '話題', required: true }],
 }
-const shell = { notes: ['定例.md'], currentPath: null, openNote: vi.fn(), dismiss: vi.fn() } as unknown as Shell
+const shell = { mode: 'full', notes: ['定例.md'], currentPath: null, openNote: vi.fn(), dismiss: vi.fn() } as unknown as Shell
 
 let host: HTMLDivElement
 let root: Root

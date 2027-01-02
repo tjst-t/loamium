@@ -109,7 +109,7 @@ describe('skill/SKILL.md', () => {
   })
 
   it('文の中で名前だけ出したコマンドも、全部ある', () => {
-    const notCommands = ['loamium', 'and', 'or', 'contains', 'usage', 'unreachable', 'conflict', 'today', 'yesterday']
+    const notCommands = ['loamium', 'and', 'or', 'contains', 'usage', 'unreachable', 'conflict', 'today', 'yesterday', 'forbidden']
     const names = [...body.matchAll(/`([a-z][a-z-]*)`/g)].map(([, name = '']) => name).filter((name) => !notCommands.includes(name))
     expect(names).toContain('journal-append')
     expect(names.filter((name) => findCommand(name) === undefined)).toEqual([])
@@ -123,12 +123,14 @@ describe('skill/SKILL.md', () => {
       invalid_path: ['cat', '../秘密.md'],
       invalid_date: ['journal', '2026-99-99'],
       invalid_query: ['query', 'LIST WHERE a = 1 OR b = 2'],
+      forbidden: ['rm', '買い物.md'],
       usage: ['cat'],
     }
     const listed = [...body.matchAll(/^\| `([a-z_]+)` \|/gm)].map(([, code = '']) => code)
     expect(listed).toEqual(Object.keys(causes))
     for (const [code, args] of Object.entries(causes)) {
       if (code === 'unreachable') vi.stubGlobal('fetch', () => Promise.reject(new TypeError('fetch failed')))
+      ctx.vault.config.mode = code === 'forbidden' ? 'read-only' : 'full'
       const { err } = await cli({ args: [...args, '--json'], stdin: '' })
       expect(JSON.parse(err)).toMatchObject({ error: code })
       online()

@@ -24,7 +24,7 @@ const call = (path: string): Promise<Response> =>
 async function boot(extra: ((c: Context) => void)[]): Promise<void> {
   ctx = new Context()
   ctx.plugin(logging, { level: 0 })
-  ctx.plugin(VaultService, { root })
+  ctx.plugin(VaultService, { root, mode: 'full' })
   ctx.plugin(NoteIndexService)
   ctx.plugin(SseService)
   ctx.plugin(ToolsService)

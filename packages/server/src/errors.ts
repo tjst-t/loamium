@@ -16,6 +16,11 @@ export class InputError extends Error {
   constructor(readonly code: string, message: string, readonly vars: readonly string[] = []) { super(message) }
 }
 
+/** サーバーのモード (`LOAMIUM_MODE`) が許していない操作。相手が人でも断る */
+export class ModeError extends Error {
+  override readonly name = 'ModeError'
+}
+
 /** エージェントに許していない操作。**人がその権限を付ければできる**ことは `message` で伝える */
 export class CapabilityError extends Error {
   override readonly name = 'CapabilityError'

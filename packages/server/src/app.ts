@@ -1,5 +1,6 @@
 import './types'
 import { Context } from 'cordis'
+import type { ServerMode } from '@loamium/shared'
 import { logging } from './plugins/logging'
 import { VaultService } from './plugins/vault'
 import { NoteIndexService } from './plugins/note-index'
@@ -30,6 +31,8 @@ export interface AppConfig {
   port: number
   hostname: string
   logLevel?: number
+  /** 許す操作の範囲。省くと制限なし */
+  mode?: ServerMode
 }
 
 /**
@@ -43,7 +46,7 @@ export async function createApp(config: AppConfig): Promise<Context> {
   const ctx = new Context()
 
   ctx.plugin(logging, { level: config.logLevel ?? 3 })
-  ctx.plugin(VaultService, { root: config.vaultRoot })
+  ctx.plugin(VaultService, { root: config.vaultRoot, mode: config.mode ?? 'full' })
   ctx.plugin(NoteIndexService)
   ctx.plugin(SseService)
   ctx.plugin(WatcherService)

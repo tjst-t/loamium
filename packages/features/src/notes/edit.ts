@@ -20,7 +20,7 @@ export async function appendToNote(
 ): Promise<string> {
   assertNote(path)
   const initial = options.create === true ? { initial: '' } : {}
-  return (await ctx.vault.update(path, (content) => insertMarkdown(content, text, position), initial)).path
+  return (await ctx.vault.update(path, (content) => insertMarkdown(content, text, position), { ...initial, adds: true })).path
 }
 
 /** `old` がちょうど 1 か所にあるときだけ置き換える。あいまいなら何も変えない */

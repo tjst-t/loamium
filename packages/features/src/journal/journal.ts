@@ -23,12 +23,18 @@ async function initialContent(ctx: Context, date: string): Promise<string> {
 /**
  * ジャーナルを取得する。**無ければその場で作る (遅延生成)。**
  * 「今日のページを開く」がワークフローの起点なので、開いた時点で存在させる。
+ * `add` は足すだけの変更 (今ある行は変えない)。
  */
 export async function openJournal(
-  ctx: Context, date: string, edit: (content: string) => string = (content) => content,
+  ctx: Context, date: string, add?: (content: string) => string,
 ): Promise<{ date: string; path: string; content: string; created: boolean }> {
-  const { path, content, created } =
-    await ctx.vault.update(await locate(ctx, date), edit, { initial: await initialContent(ctx, date) })
+  const file = await locate(ctx, date)
+  const initial = await initialContent(ctx, date)
+  // 読み取り専用なら、見るだけで済ませる (作らない)
+  if (add === undefined && ctx.vault.config.mode === 'read-only' && !(await ctx.vault.exists(file))) {
+    return { date, path: file, content: initial, created: false }
+  }
+  const { path, content, created } = await ctx.vault.update(file, add ?? ((text) => text), { initial, adds: true })
   return { date, path, content, created }
 }
 

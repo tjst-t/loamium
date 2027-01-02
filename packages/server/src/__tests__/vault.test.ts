@@ -14,7 +14,7 @@ let ctx: Context
 beforeEach(async () => {
   root = await mkdtemp(join(tmpdir(), 'loamium-vault-'))
   ctx = new Context()
-  ctx.plugin(VaultService, { root })
+  ctx.plugin(VaultService, { root, mode: 'full' })
   await ctx.inject(['vault'], () => {})
 })
 afterEach(async () => {

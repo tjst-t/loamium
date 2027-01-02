@@ -12,6 +12,7 @@ import { $prose } from '@milkdown/kit/utils'
 import { Plugin, TextSelection } from '@milkdown/kit/prose/state'
 import { undo } from '@milkdown/kit/prose/history'
 import type { EditorView } from '@milkdown/kit/prose/view'
+import type { ServerMode } from '@loamium/shared'
 import { Editor } from '../Editor'
 import { drafts } from '../../drafts'
 
@@ -23,10 +24,11 @@ let disk: string
 const spy = [$prose(() => new Plugin({ view: (v) => { view = v; return {} } }))].flat()
 const noop = (): void => {}
 
-async function render(tags: string[] = []): Promise<void> {
+async function render(tags: string[] = [], serverMode: ServerMode = 'full'): Promise<void> {
   await act(async () => {
     root.render(
       <Editor
+        key={serverMode} serverMode={serverMode}
         path="a.md" notes={[]} tags={tags} beforePreset={[]} afterPreset={spy}
         onOpenLink={noop} onCreateLink={noop} onOpenTag={noop} onDiscard={noop}
       />,
@@ -129,5 +131,42 @@ describe('エディタと下書き', () => {
     expect(host.querySelector('.save-status')?.textContent).toBe('保存済み')
     expect(current()).toBe(before)
     expect([before.state.selection.from, before.state.selection.to]).toEqual([1, 4])
+  })
+})
+
+describe('サーバーが書き込みを許していないとき', () => {
+  beforeEach(async () => {
+    await render([], 'read-only')
+    await act(async () => { await new Promise((r) => { setTimeout(r, 50) }) })
+  })
+
+  it('部品からの変更も本文に入らず、保存も走らない', async () => {
+    expect(current().editable).toBe(false)
+    const { state } = current()
+    current().dispatch(state.tr.insertText('追記', 3))
+    expect(current().state.doc.textContent).toBe('最初')
+    await act(async () => { await drafts.flush('a.md') })
+    expect(disk).toBe('最初\n')
+    expect(host.querySelector('.server-mode')?.textContent).toBe('読み取り専用')
+    expect(host.querySelector('.save-status')).toBeNull()
+  })
+
+  it('チェックボックスは、見た目も切り替わらない', () => {
+    const box = document.createElement('input')
+    box.type = 'checkbox'
+    current().dom.append(box)
+    box.click()
+    expect(box.checked).toBe(false)
+  })
+
+  it('外で変わった中身は取り込む', async () => {
+    disk = '外で直した\n'
+    await act(async () => { await drafts.sync('a.md') })
+    expect(current().state.doc.textContent).toBe('外で直した')
+  })
+
+  it('.md の表示も直せない', async () => {
+    await act(async () => { [...host.querySelectorAll('button')].find((item) => item.textContent === '.md')?.click() })
+    expect(host.querySelector('textarea')?.readOnly).toBe(true)
   })
 })

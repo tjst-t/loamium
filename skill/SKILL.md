@@ -121,6 +121,7 @@ loamium append 買い物.md '![[assets/図.png]]'
 | `invalid_path` | vault の外を指している | vault からの相対パスに直す |
 | `invalid_date` | 日付が正しくない | `YYYY-MM-DD`・`today`・`yesterday`・`-3d` で書く |
 | `invalid_query` | クエリの書き方が違う | message を読んで直す。書き方は `loamium help dataview` |
+| `forbidden` | サーバーが書き込みを制限している (読み取り専用・追記のみ) | 別の方法で書こうとせず、message を人に伝える。変えられるのはサーバーを動かしている人だけ |
 | `usage` | 引数が違う | `--help` を見る。`--` で始まる文を渡すときは、前に `--` を置く |
 
 同じ失敗が続くときは、message をそのまま人に見せて相談する。**コマンドが使えないからといって、vault のファイルを直接書き換えない。**

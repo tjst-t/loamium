@@ -10,6 +10,8 @@ import { gfm } from '@milkdown/kit/preset/gfm'
 import { history } from '@milkdown/kit/plugin/history'
 import { listener, listenerCtx } from '@milkdown/kit/plugin/listener'
 import { Milkdown, MilkdownProvider, useEditor } from '@milkdown/react'
+import type { ServerMode } from '@loamium/shared'
+import { Lock } from 'lucide-react'
 import { drafts, type SaveStatus } from '../drafts'
 import { applyLoamiumStringifyOptions } from './markdown-config'
 import { replaceDoc } from './replace-doc'
@@ -17,6 +19,7 @@ import { exitNodeKeymap } from './exit-node'
 import { tightListItem } from './tight-list'
 import { pasteMarkdown } from './paste-markdown'
 import { setEditorEnv } from './editor-env'
+import { ALLOW_LOCKED, lockDoc } from './lock-doc'
 import type { MilkdownPlugin } from '@milkdown/kit/ctx'
 import { getNoteViewState, saveNoteViewState, type NoteViewState } from './view-state'
 
@@ -54,11 +57,12 @@ interface MilkdownHostProps {
   /** 有効な機能が持ち込む Milkdown プラグイン (preset の前/後) */
   beforePreset: MilkdownPlugin[]
   afterPreset: MilkdownPlugin[]
+  locked: boolean
 }
 
 function MilkdownHost({
   path, initialBody, notes, tags, onOpenLink, onCreateLink, onOpenTag,
-  beforePreset, afterPreset,
+  beforePreset, afterPreset, locked,
 }: MilkdownHostProps): JSX.Element {
   // 最新の表示状態。アンマウント時にこれをそのまま保存する
   const viewState = useRef<NoteViewState>({ cursor: 0, scrollTop: 0 })
@@ -93,7 +97,8 @@ function MilkdownHost({
       .use(exitNodeKeymap)
       .use(afterPreset)
       // 添付の貼り付け (files) が先に拾えるよう、貼り付けは最後
-      .use(pasteMarkdown),
+      .use(pasteMarkdown)
+      .use(locked ? lockDoc : []),
   )
   // ⚠️ Milkdown の `get` は描画のたびに別の関数になる。そのまま依存に入れると下の effect が
   //    毎回走り、まだ渡していない編集を「渡し終えた」と数えて落とし、選択も解いてしまう
@@ -127,7 +132,7 @@ function MilkdownHost({
       get()?.action((ctx) => {
         const view = ctx.get(editorViewCtx)
         const tr = replaceDoc(view.state, ctx.get(parserCtx)(body))
-        if (tr !== null) view.dispatch(tr)
+        if (tr !== null) view.dispatch(tr.setMeta(ALLOW_LOCKED, true))
         pushedDoc.current = view.state.doc
       })
     },
@@ -206,6 +211,8 @@ export interface EditorProps {
   header?: ReactNode
   /** 機能が差し込むノート操作 (★ など)。シェルが集めて渡す */
   actions?: ReactNode
+  /** `full` でなければ、読むだけにする */
+  serverMode?: ServerMode
   /** 自分の編集を捨てて、ファイルの中身を読み直す (保存が競合したとき) */
   onDiscard: () => void
 }
@@ -231,7 +238,9 @@ const SAVE_LABEL: Record<SaveStatus, string> = {
  */
 export function Editor({
   path, notes, tags, onDiscard, onOpenLink, onCreateLink, onOpenTag, beforePreset, afterPreset, actions, lead, header,
+  serverMode = 'full',
 }: EditorProps): JSX.Element {
+  const locked = serverMode !== 'full'
   const [mode, setMode] = useState<Mode>('wysiwyg')
   const { body, status } = useSyncExternalStore(drafts.subscribe, () => drafts.get(path) ?? EMPTY_DRAFT)
 
@@ -263,7 +272,7 @@ export function Editor({
             aria-pressed={mode === 'wysiwyg'}
             onClick={() => setMode('wysiwyg')}
           >
-            編集
+            {locked ? '表示' : '編集'}
           </button>
           <button
             type="button"
@@ -278,15 +287,21 @@ export function Editor({
           出していたが、★ を押した瞬間にバッジが現れて右のものが動いた。
           frontmatter があるかどうかは、右のプロパティパネルを見れば分かる。
         */}
-        <button
-          type="button"
-          className={`save-status is-${status}`}
-          title={status === 'pending' ? '今すぐ保存 (Ctrl+S)' : undefined}
-          onClick={save}
-          disabled={status !== 'pending' && status !== 'error'}
-        >
-          {SAVE_LABEL[status]}
-        </button>
+        {locked ? (
+          <span className="server-mode" title={`サーバーが LOAMIUM_MODE=${serverMode} で動いているので、ここでは直せません`}>
+            <Lock size={12} />{serverMode === 'read-only' ? '読み取り専用' : '追記のみ'}
+          </span>
+        ) : (
+          <button
+            type="button"
+            className={`save-status is-${status}`}
+            title={status === 'pending' ? '今すぐ保存 (Ctrl+S)' : undefined}
+            onClick={save}
+            disabled={status !== 'pending' && status !== 'error'}
+          >
+            {SAVE_LABEL[status]}
+          </button>
+        )}
         {actions}
         </div>
         {/* 上に貼り付くバーの中に置く。本文側だとスクロール中に見えない */}
@@ -323,6 +338,7 @@ export function Editor({
             onOpenTag={onOpenTag}
             beforePreset={beforePreset}
             afterPreset={afterPreset}
+            locked={locked}
           />
         </MilkdownProvider>
         ) : (
@@ -331,6 +347,7 @@ export function Editor({
             className="source-view"
             value={body}
             spellCheck={false}
+            readOnly={locked}
             onChange={(e) => { drafts.edit(path, e.target.value) }}
           />
         )}

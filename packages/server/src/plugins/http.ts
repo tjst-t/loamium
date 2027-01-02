@@ -2,7 +2,7 @@ import { Service, type Context } from 'cordis'
 import { Hono } from 'hono'
 import { serve } from '@hono/node-server'
 import { JournalDateError, VaultPathError } from '@loamium/shared'
-import { CapabilityError, InputError, VaultConflictError, VaultNotFoundError } from '../errors'
+import { CapabilityError, InputError, ModeError, VaultConflictError, VaultNotFoundError } from '../errors'
 
 export interface HttpConfig { port: number; hostname: string }
 
@@ -27,7 +27,7 @@ export class HttpService extends Service {
       if (err instanceof InputError) {
         return c.json({ error: err.code, message: err.message, vars: err.vars }, 400)
       }
-      if (err instanceof CapabilityError) {
+      if (err instanceof CapabilityError || err instanceof ModeError) {
         return c.json({ error: 'forbidden', message: err.message }, 403)
       }
       if (err instanceof VaultNotFoundError) {

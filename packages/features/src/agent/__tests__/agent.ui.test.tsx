@@ -20,7 +20,7 @@ let host: HTMLDivElement
 let root: Root
 const openNote = vi.fn()
 
-const shell = { notes: ['仕事/会議.md'], currentPath: 'メモ.md', openNote } as unknown as Shell
+const shell = { mode: 'full', notes: ['仕事/会議.md'], currentPath: 'メモ.md', openNote } as unknown as Shell
 const settle = (): Promise<void> => act(async () => { await new Promise((resolve) => { setTimeout(resolve, 5) }) })
 const button = (label: string): HTMLButtonElement | undefined => [...host.querySelectorAll('button')]
   .find((item) => item.getAttribute('aria-label') === label || item.textContent === label)

@@ -152,7 +152,8 @@ export const smartFoldersFeature = defineFeature({
         return c.json(await saveFolder(ctx, folder))
       } catch (error: unknown) {
         // 壊れたクエリは保存しない (あとで「なぜか 0 件」になるより、いま断る)
-        return c.json({ error: error instanceof Error ? error.message : 'invalid_query' }, 400)
+        if (!(error instanceof QueryError)) throw error
+        return c.json({ error: error.message }, 400)
       }
     })
 

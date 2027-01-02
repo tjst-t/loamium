@@ -1,4 +1,4 @@
-import { encodePath, normalizeVaultPath, type Property, type PropertyType } from '@loamium/shared'
+import { encodePath, normalizeVaultPath, type Property, type PropertyType, type ServerMode } from '@loamium/shared'
 import { bookmarksApi, type Bookmark } from '@loamium/features/bookmarks/contract'
 import { dataviewApi, type QueryResponse } from '@loamium/features/dataview/contract'
 import { embedApi, type EmbedResult } from '@loamium/features/embed/contract'
@@ -140,7 +140,7 @@ async function* dataLines(response: Response): AsyncGenerator<unknown> {
 interface Options { options: string[]; truncated: boolean }
 
 export const api = {
-  health: () => call<{ ok: boolean; notes: number; sseClients: number }>('/api/health'),
+  health: () => call<{ ok: boolean; mode: ServerMode; notes: number; sseClients: number }>('/api/health'),
 
   // ノート
   listNotes: async () => (await call<{ paths: string[] }>('/api/notes')).paths,

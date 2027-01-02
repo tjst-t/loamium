@@ -579,13 +579,13 @@
         "id": "45",
         "title": "監査ログと権限モード",
         "description": "書き込み系の操作をすべて `.loamium/audit.log` に記録し、`LOAMIUM_MODE` (read-only / append-only / full) で操作を制限する。",
-        "details": "旧実装: audit.ts + permissions.ts。監査の失敗で書き込み自体は落とさない。 【2026-12-31 追記】vault サービス経由の書き込みの監査ログは実装済み。残りは権限モード (LOAMIUM_MODE) と、拒否した操作の記録。\n\n#30 で残したもの: サーバー全体のモード (read-only / append-only) を足すとき、エージェントの権限にも AND で効かせる (ADR-0015)。",
+        "details": "旧実装: audit.ts + permissions.ts。監査の失敗で書き込み自体は落とさない。 【2026-12-31 追記】vault サービス経由の書き込みの監査ログは実装済み。残りは権限モード (LOAMIUM_MODE) と、拒否した操作の記録。\n\n#30 で残したもの: サーバー全体のモード (read-only / append-only) を足すとき、エージェントの権限にも AND で効かせる (ADR-0015)。\n\n実装 (2027-01-02): shared/server-mode.ts (parseServerMode・grantsInMode)、確認は VaultService.assertMode の 1 か所 (add = 作る・足す / change = 今あるものの変更)。断った操作は audit.log に denied と理由つきで残す (権限の無いエージェントの操作も)。エージェントは ToolsService.effective で AND。スマートコマンドは始める前に全手順を確かめ、agent-run は append-only でも断る (ADR-0028)。接続先と見せない場所の設定は full のときだけ。会話はどのモードでもできる。UI は lock-doc.ts で本文の変更そのものを断る。",
         "testStrategy": "各書き込み経路が JSONL に記録される。read-only で書き込みが拒否される。",
         "priority": "high",
         "dependencies": [],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2027-01-02T00:10:00.000Z"
       },
       {
         "id": "46",

@@ -1,6 +1,5 @@
-import { resolveJournalDate, type Capability } from '@loamium/shared'
+import type { Capability } from '@loamium/shared'
 import type { Context } from 'cordis'
-import { systemPrompt } from './prompt'
 import { createAgent, errorOf } from './runner'
 import { connectionOf } from './store'
 
@@ -32,7 +31,7 @@ const pathOf = (result: unknown): string | undefined => {
 export async function runTask(ctx: Context, task: Task, signal: AbortSignal): Promise<{ path?: string; message?: string }> {
   const connection = await connectionOf(ctx)
   signal.throwIfAborted()
-  const agent = createAgent(ctx, connection, task.permissions, systemPrompt(task.permissions, resolveJournalDate(undefined), 'command'))
+  const agent = createAgent(ctx, connection, task.permissions, 'command')
 
   let stopped: string | undefined
   const stop = (reason: string): void => { stopped ??= reason; agent.abort() }

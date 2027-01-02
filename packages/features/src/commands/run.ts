@@ -3,7 +3,7 @@ import {
   type Command, type CommandAction, type PropertyInput,
 } from '@loamium/shared'
 import { isAgent } from '@loamium/server/src/agent-scope'
-import { InputError, VaultNotFoundError } from '@loamium/server/src/errors'
+import { InputError, ModeError, VaultNotFoundError } from '@loamium/server/src/errors'
 import { checkOptions, optionsOf } from '@loamium/server/src/field-options'
 import type { Context } from 'cordis'
 import { readConfig } from '../agent/store'
@@ -31,8 +31,22 @@ async function filesOf(ctx: Context): Promise<{ id: string; path: string }[]> {
 
 const usesAgent = (command: Command): boolean => command.steps.some(({ action }) => action.kind === 'agent-run')
 
+/** 足すだけの手順。AI に任せる手順は何を変えるか決まっていないので入れない (ADR-0028) */
+const ADDS: readonly CommandAction['kind'][] = ['journal-append', 'note-append', 'note-create', 'template-instantiate']
+
+/** サーバーのモードで実行できない理由。**途中まで書いて止まらないように、始める前に全部の手順を見る** */
+function modeProblemOf(ctx: Context, command: Command): string | undefined {
+  const { mode } = ctx.vault.config
+  if (mode === 'full') return undefined
+  if (mode === 'read-only') return 'サーバーが読み取り専用 (LOAMIUM_MODE=read-only) なので実行できません'
+  const blocked = command.steps.find(({ action }) => !ADDS.includes(action.kind))
+  return blocked === undefined ? undefined : `サーバーが追記のみ (LOAMIUM_MODE=append-only) なので、${blocked.action.kind} の手順があるコマンドは実行できません`
+}
+
 /** 定義は正しいのに、いまは実行できない理由 */
 async function problemOf(ctx: Context, command: Command): Promise<string | undefined> {
+  const blocked = modeProblemOf(ctx, command)
+  if (blocked !== undefined) return blocked
   if (!usesAgent(command)) return undefined
   // 手順に書いた権限は人が実行するためのもの。エージェントが呼ぶと自分より強い権限で動かせて、入れ子にもなる
   if (isAgent()) return 'AI に任せる手順 (agent-run) があるので、エージェントからは実行できません。人に実行してもらってください'
@@ -133,6 +147,8 @@ export interface Prepared {
 /** 何も書かないうちに、分かっていることを全部確かめる。**受けられないものはここで投げる** */
 export async function prepare(ctx: Context, id: string, given: Readonly<Record<string, string>>): Promise<Prepared> {
   const command = await load(ctx, id)
+  const blocked = modeProblemOf(ctx, command)
+  if (blocked !== undefined) await ctx.vault.refuse('command_run', `${COMMAND_DIR}/${command.id}`, new ModeError(blocked))
   const problem = await problemOf(ctx, command)
   if (problem !== undefined) throw new InputError('unsupported_step', problem)
   const now = new Date()

@@ -38,7 +38,7 @@ loamium mv old.md new.md            # vault 内の [[old]] も全部書き換わ
 ### 🔒 データ安全性
 
 - **書き込みはすべて監査ログに記録**(`.loamium/audit.log`、JSONL)
-- **権限モード**: `LOAMIUM_MODE=read-only / append-only / full` でエージェントの操作を制限
+- **権限モード**: `LOAMIUM_MODE=read-only`(何も書かない)/ `append-only`(作る・足すだけ)/ `full`(既定)。画面・CLI・エージェントの全部に効き、断った操作も監査ログに残る
 - **vault 外へのパス脱出は二重に遮断**。patch(部分置換)は対象が曖昧なら拒否
 - **インデックスは使い捨て**: 検索・バックリンクのインデックスはインメモリで、常にファイルから再構築可能。壊れてもファイルは無傷
 

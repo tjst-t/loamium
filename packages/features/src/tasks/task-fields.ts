@@ -102,6 +102,7 @@ let closeMenu: (() => void) | null = null
 
 /** ピルを押したときに出す小さな選択肢 */
 function openMenu(view: EditorView, anchor: HTMLElement, found: Found): void {
+  if (!view.editable) return
   closeMenu?.()
   document.querySelector('.task-menu')?.remove()
   const menu = document.createElement('div')

@@ -61,6 +61,8 @@ interface Entry {
   stale: boolean
   /** 控えを localStorage に残せているか */
   journaled: boolean
+  /** 最後の保存を、サーバーが許さなかった */
+  refused: boolean
 }
 
 interface JournalRecord { frontmatter: string | null; base: string; draft: string; tab: string; at: number }
@@ -326,7 +328,8 @@ export class DraftStore {
         this.outcome.set(entry, 'saved')
         return
       }
-    } catch {
+    } catch (error: unknown) {
+      entry.refused = error instanceof ApiError && error.status === 403
       this.outcome.set(entry, 'error')
     }
   }
@@ -340,7 +343,8 @@ export class DraftStore {
       const delay = RETRY_DELAYS_MS[Math.min(entry.retries, RETRY_DELAYS_MS.length - 1)] ?? AUTOSAVE_DELAY_MS
       entry.retries += 1
       this.publish(entry, 'error')
-      this.schedule(entry, delay)
+      // サーバーが書き込みを許していないときは、待っても通らない
+      if (!entry.refused) this.schedule(entry, delay)
       return
     }
     entry.retries = 0
@@ -454,7 +458,7 @@ export class DraftStore {
     const entry: Entry = {
       path, frontmatter, base, draft,
       snapshot: { body: draft, status: 'saved' },
-      timer: null, inFlight: null, retries: 0, composing: false, stale: false, journaled: false,
+      timer: null, inFlight: null, retries: 0, composing: false, stale: false, journaled: false, refused: false,
     }
     this.entries.set(path, entry)
     return entry

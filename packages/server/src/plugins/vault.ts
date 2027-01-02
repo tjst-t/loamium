@@ -4,14 +4,14 @@ import { mkdir, readFile, writeFile, readdir, appendFile, rename, rm, stat } fro
 import { join, relative, dirname } from 'node:path'
 import {
   normalizeForSave, normalizeVaultPath, preferredWikiTarget, resolveWikiLink, rewriteWikiLinks,
-  VaultPathError,
+  VaultPathError, type ServerMode,
 } from '@loamium/shared'
 import { resolveVaultPath } from '@loamium/shared/src/vault-path.node'
 import { assertAgentMayWrite, isAgent, isHidden, seeingAll } from '../agent-scope'
-import { CapabilityError, VaultConflictError, VaultNotFoundError } from '../errors'
+import { CapabilityError, ModeError, VaultConflictError, VaultNotFoundError } from '../errors'
 import { PathLock } from '../path-lock'
 
-export interface VaultConfig { root: string }
+export interface VaultConfig { root: string; mode: ServerMode }
 
 /**
  * ノートとして数えるもの: `.md` で、どの階層も `.` で始まらない。
@@ -41,6 +41,35 @@ export class VaultService extends Service {
 
   constructor(ctx: Context, public config: VaultConfig) {
     super(ctx, 'vault')
+  }
+
+  /**
+   * 書いてよいかを確かめる。**書き込みは必ずここを通す。** だめなら記録して投げる。
+   *
+   * - エージェントなら、書ける場所 (`agent-scope.ts`)
+   * - 誰であっても、サーバーのモード。`add` は新しく作る・足す、`change` は今あるものを変える・消す
+   */
+  private async assertMayWrite(op: string, rel: string, kind: 'file' | 'folder', effect?: 'add' | 'change'): Promise<void> {
+    try {
+      assertAgentMayWrite(rel, kind)
+    } catch (error: unknown) {
+      return this.refuse(op, rel, error)
+    }
+    if (effect !== undefined) await this.assertMode(op, rel, effect)
+  }
+
+  async assertMode(op: string, path: string, effect: 'add' | 'change'): Promise<void> {
+    const { mode } = this.config
+    if (mode === 'full' || (mode === 'append-only' && effect === 'add')) return
+    await this.refuse(op, path, new ModeError(mode === 'read-only'
+      ? 'このサーバーは読み取り専用 (LOAMIUM_MODE=read-only) で動いているので、書き込めません'
+      : 'このサーバーは追記のみ (LOAMIUM_MODE=append-only) で動いているので、今あるものの変更・移動・削除はできません'))
+  }
+
+  /** 断ったことを監査ログに残してから投げる */
+  async refuse(op: string, path: string, error: unknown): Promise<never> {
+    await this.audit(op, path, { denied: error instanceof Error ? error.message : String(error) })
+    throw error
   }
 
   /**
@@ -163,7 +192,7 @@ export class VaultService extends Service {
   /** 新規作成。**既存を黙って壊さない** ため、あれば VaultConflictError */
   async create(path: string, body = ''): Promise<string> {
     const rel = this.relOf(path)
-    assertAgentMayWrite(rel, 'file')
+    await this.assertMayWrite('write', rel, 'file', 'add')
     return this.lock.run([rel], async () => {
       if (await this.exists(rel)) throw new VaultConflictError(`すでに存在します: ${rel}`)
       await this.put(rel, body)
@@ -191,7 +220,7 @@ export class VaultService extends Service {
     const full = this.fullOf(rel)
     const info = await this.statOrNull(full)
     if (info === null) throw new VaultNotFoundError(`存在しません: ${rel}`)
-    assertAgentMayWrite(rel, info.isDirectory() ? 'folder' : 'file')
+    await this.assertMayWrite(info.isDirectory() ? 'remove_folder' : 'remove', rel, info.isDirectory() ? 'folder' : 'file', 'change')
     if (info.isDirectory()) await this.assertNothingHidden(rel)
     // フォルダは中身ごと消す。消えたノートはすべてイベントで撒く (index / SSE がそれで畳む)
     const gone = info.isDirectory() ? await this.notesUnder(rel) : [rel]
@@ -218,7 +247,7 @@ export class VaultService extends Service {
     const fullTo = this.fullOf(relTo)
     const info = await this.statOrNull(fullFrom)
     if (info === null) throw new VaultNotFoundError(`存在しません: ${relFrom}`)
-    for (const rel of [relFrom, relTo]) assertAgentMayWrite(rel, info.isDirectory() ? 'folder' : 'file')
+    for (const rel of [relFrom, relTo]) await this.assertMayWrite('move', rel, info.isDirectory() ? 'folder' : 'file', 'change')
     if (relFrom === relTo) return new Map()
     if (info.isDirectory()) await this.assertNothingHidden(relFrom)
     if (await this.exists(relTo)) throw new VaultConflictError(`すでに存在します: ${relTo}`)
@@ -281,7 +310,7 @@ export class VaultService extends Service {
 
   async createFolder(path: string): Promise<string> {
     const rel = this.relOf(path)
-    assertAgentMayWrite(rel, 'folder')
+    await this.assertMayWrite('create_folder', rel, 'folder', 'add')
     return this.lock.run([rel], async () => {
       if (await this.exists(rel)) throw new VaultConflictError(`すでに存在します: ${rel}`)
       await this.ensureDir(this.fullOf(rel))
@@ -331,12 +360,12 @@ export class VaultService extends Service {
   async writeBytes(path: string, data: Uint8Array, options: { createOnly?: boolean } = {}): Promise<string> {
     const rel = this.relOf(path)
     if (rel.endsWith('.md')) throw new VaultPathError('添付として .md は書けません')
-    assertAgentMayWrite(rel, 'file')
+    await this.assertMayWrite('upload', rel, 'file')
     const full = this.fullOf(rel)
     return this.lock.run([rel], async () => {
-      if (options.createOnly === true && await this.exists(rel)) {
-        throw new VaultConflictError(`すでに存在します: ${rel}`)
-      }
+      const exists = await this.exists(rel)
+      if (options.createOnly === true && exists) throw new VaultConflictError(`すでに存在します: ${rel}`)
+      await this.assertMode('upload', rel, exists ? 'change' : 'add')
       await this.ensureDir(dirname(full))
       await writeFile(full, data)
       await this.audit('upload', rel, { bytes: data.byteLength })
@@ -353,8 +382,11 @@ export class VaultService extends Service {
   /** 全文を書く。**今の中身をもとに直すなら `update` を使う** (`read` → `write` は間の変更を消す) */
   async write(path: string, body: string): Promise<void> {
     const rel = this.relOf(path)
-    assertAgentMayWrite(rel, 'file')
-    await this.lock.run([rel], () => this.put(rel, body))
+    await this.assertMayWrite('write', rel, 'file')
+    await this.lock.run([rel], async () => {
+      await this.assertMode('write', rel, await this.exists(rel) ? 'change' : 'add')
+      await this.put(rel, body)
+    })
   }
 
   /**
@@ -362,19 +394,20 @@ export class VaultService extends Service {
    *
    * `edit` が同じ中身を返したら書かない。投げたら何も変えずにそのまま伝える。
    * 無いファイルは VaultNotFoundError。`initial` を渡せば、それを元に作る。
+   * `adds` は、`edit` が**今ある行を変えずに足すだけ**のときに渡す (追記のみのモードでも通る)。
    * `edit` を同期関数に限っているのは、中からほかの書き込みを待って固まるのを防ぐため。
    */
   async update(
-    path: string, edit: (current: string) => string, options: { initial?: string } = {},
+    path: string, edit: (current: string) => string, options: { initial?: string; adds?: boolean } = {},
   ): Promise<{ path: string; content: string; created: boolean; changed: boolean }> {
     const rel = this.relOf(path)
-    assertAgentMayWrite(rel, 'file')
+    await this.assertMayWrite('write', rel, 'file')
     return this.edit(rel, edit, options)
   }
 
   /** `update` の中身。**権限は見ない** (移動に付いてくるリンクの書き換えは、移動の一部として通す) */
   private async edit(
-    rel: string, edit: (current: string) => string, options: { initial?: string } = {},
+    rel: string, edit: (current: string) => string, options: { initial?: string; adds?: boolean } = {},
   ): Promise<{ path: string; content: string; created: boolean; changed: boolean }> {
     return this.lock.run([rel], async () => {
       const created = !(await this.exists(rel))
@@ -382,6 +415,7 @@ export class VaultService extends Service {
       const current = created ? options.initial ?? '' : await this.read(rel)
       const next = edit(current)
       if (!created && next === current) return { path: rel, content: current, created, changed: false }
+      await this.assertMode('write', rel, created || options.adds === true ? 'add' : 'change')
       return { path: rel, content: await this.put(rel, next), created, changed: true }
     })
   }
@@ -404,6 +438,7 @@ export class VaultService extends Service {
    * これを一度通しておけば、以後 1 文字編集の diff は 1 行で済む。
    */
   async fmt(options: { dryRun?: boolean } = {}): Promise<{ scanned: number; changed: string[] }> {
+    if (options.dryRun !== true) await this.assertMode('fmt', '', 'change')
     const changed: string[] = []
     const paths = await this.list()
     for (const rel of paths) {
@@ -419,7 +454,7 @@ export class VaultService extends Service {
     return { scanned: paths.length, changed }
   }
 
-  /** 書き込み系 API は監査ログに記録する */
+  /** 書き込みと、断った書き込み (`denied`) を監査ログに残す */
   private async audit(op: string, path: string, extra: Record<string, unknown> = {}): Promise<void> {
     const dir = join(this.config.root, '.loamium')
     const line = JSON.stringify({ ts: new Date().toISOString(), op, path, ...(isAgent() ? { by: 'agent' } : {}), ...extra }) + '\n'

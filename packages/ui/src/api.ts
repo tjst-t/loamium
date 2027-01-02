@@ -1,4 +1,4 @@
-import { encodePath } from '@loamium/shared'
+import { encodePath, type ServerMode } from '@loamium/shared'
 
 const BASE = import.meta.env['VITE_API_BASE'] ?? ''
 
@@ -39,10 +39,9 @@ export async function apiResponse(path: string, init?: RequestInit): Promise<Res
   return request(path, init)
 }
 
-/** サーバーに登録されている機能の名前 (UI 機能の有効・無効に使う) */
-export async function fetchServerFeatures(): Promise<string[]> {
-  const r = await request('/api/features')
-  return ((await r.json()) as { features: string[] }).features
+/** サーバーに登録されている機能の名前 (UI 機能の有効・無効に使う) と、許されている操作 */
+export async function fetchServerInfo(): Promise<{ features: string[]; mode: ServerMode }> {
+  return (await request('/api/features')).json() as Promise<{ features: string[]; mode: ServerMode }>
 }
 
 export async function listNotes(): Promise<string[]> {

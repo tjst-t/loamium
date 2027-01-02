@@ -1,9 +1,18 @@
+import { parseServerMode, SERVER_MODES } from '@loamium/shared'
 import { createApp } from './app'
+
+const mode = parseServerMode(process.env['LOAMIUM_MODE'])
+if (mode === null) {
+  // 制限したつもりで制限なしのまま動かさない
+  console.error(`LOAMIUM_MODE が正しくありません: ${process.env['LOAMIUM_MODE'] ?? ''} (${SERVER_MODES.join(' / ')} のどれか)`)
+  process.exit(1)
+}
 
 const ctx = await createApp({
   vaultRoot: process.env['LOAMIUM_VAULT'] ?? './dev-vault',
   port: Number(process.env['PORT'] ?? 3000),
   hostname: process.env['LOAMIUM_HOST'] ?? '127.0.0.1',
+  mode,
 })
 
 const shutdown = (): void => {

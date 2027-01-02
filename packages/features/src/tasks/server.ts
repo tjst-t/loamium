@@ -1,4 +1,5 @@
 import { isBlankTask, parseTasks, setTaskChecked, setTaskField } from '@loamium/shared'
+import { VaultNotFoundError } from '@loamium/server/src/errors'
 import { defineFeature } from '@loamium/server/src/feature'
 import type { Context } from 'cordis'
 import { parse as parseYaml } from 'yaml'
@@ -89,7 +90,8 @@ async function patchTask(ctx: Context, patch: Patch): Promise<{ path: string; li
   const vocab = await vocabOf(ctx)
   await ctx.vault.update(patch.path, (content) => {
     const task = parseTasks(content).find((t) => t.line === patch.line)
-    if (task === undefined) throw new Error(`タスクが見つかりません: ${patch.path}:${String(patch.line)}`)
+    // 行番号がずれている (外部から書き換わった) ときもここに来る
+    if (task === undefined) throw new VaultNotFoundError(`タスクが見つかりません: ${patch.path}:${String(patch.line)}`)
 
     let next = content
     if (patch.key !== undefined) {
@@ -135,12 +137,7 @@ export const tasksFeature = defineFeature({
         patch.key = body['key']
         patch.value = typeof body['value'] === 'string' ? body['value'] : null
       }
-      try {
-        return c.json(await patchTask(ctx, patch))
-      } catch (error: unknown) {
-        // 行番号がずれている (外部から書き換わった) ときは 404。500 にしない
-        return c.json({ error: 'not_found', message: error instanceof Error ? error.message : String(error) }, 404)
-      }
+      return c.json(await patchTask(ctx, patch))
     })
   },
 

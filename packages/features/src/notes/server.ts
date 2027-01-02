@@ -23,7 +23,7 @@ export const notesFeature = defineFeature({
 
   routes: (app, ctx) => {
     app.get('/api/health', (c) =>
-      c.json({ ok: true, notes: ctx.noteIndex.size, sseClients: ctx.sse.clientCount }))
+      c.json({ ok: true, mode: ctx.vault.config.mode, notes: ctx.noteIndex.size, sseClients: ctx.sse.clientCount }))
 
     /** vault の変更の知らせ。画面が開いている間つなぎっぱなしにする */
     app.get('/api/events', (c) => {

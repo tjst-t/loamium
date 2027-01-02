@@ -2,7 +2,7 @@ import {
   Fragment, useCallback, useEffect, useRef, useState, useSyncExternalStore, type CSSProperties, type JSX,
 } from 'react'
 import { FileText } from 'lucide-react'
-import { joinFrontmatter, splitFrontmatter } from '@loamium/shared'
+import { joinFrontmatter, splitFrontmatter, type ServerMode } from '@loamium/shared'
 import { Editor } from './editor/Editor'
 import { InfoPanel } from './components/InfoPanel'
 import { Resizer } from './components/Resizer'
@@ -19,7 +19,7 @@ import { scrollToTextWhenReady } from './scroll-to-text'
 import { pathFromSearch, searchParamsFromSearch, useRoute } from './route'
 import { forgetNoteViewState, renameNoteViewState } from './editor/view-state'
 import {
-  ApiError, createFolder, createNote, fetchJournal, fetchServerFeatures, fetchTags, fetchTree,
+  ApiError, createFolder, createNote, fetchJournal, fetchServerInfo, fetchTags, fetchTree,
   fileUrl, listNotes, movePath, readNote, removePath, type TreeNode,
 } from './api'
 
@@ -48,6 +48,7 @@ export function App(): JSX.Element {
    * `app.ts` から機能を外すと、リロードで UI 側も消える
    */
   const [serverFeatures, setServerFeatures] = useState<string[] | null>(null)
+  const [mode, setMode] = useState<ServerMode>('full')
   const [content, setContent] = useState<string | null>(null)
   /** 開こうとしたノートが無い (外で消された・名前が変わった) */
   const [missing, setMissing] = useState(false)
@@ -153,7 +154,8 @@ export function App(): JSX.Element {
   // 起動時: URL にノートが載っていればそれを開く。無ければ今日のジャーナルへ着地する
   // (VISION: ジャーナル中心のワークフロー)。着地は履歴に積まない
   useEffect(() => {
-    fetchServerFeatures().then(setServerFeatures).catch(() => { setServerFeatures(null) })
+    fetchServerInfo().then((info) => { setServerFeatures(info.features); setMode(info.mode) })
+      .catch(() => { setServerFeatures(null) })
     void run(refresh)
     if (pathFromSearch(window.location.search) === null && searchParamsFromSearch(window.location.search) === null) {
       openJournal(undefined, { replace: true })
@@ -342,6 +344,7 @@ export function App(): JSX.Element {
 
   const features = enabledFeatures(serverFeatures)
   const shell: Shell = {
+    mode,
     notes,
     tags,
     tree,
@@ -470,11 +473,13 @@ export function App(): JSX.Element {
             </div>
           </div>
         ) : content === null ? (
-          <p className="empty">{missing ? 'このノートは見つかりません。消されたか、名前が変わっています' : '読み込んでいます'}</p>
+          <p className="empty">{missing ? (mode === 'read-only' ? 'このノートはありません。サーバーが読み取り専用なので、新しくは作れません' : 'このノートは見つかりません。消されたか、名前が変わっています') : '読み込んでいます'}</p>
         ) : (
           <Editor
-            key={current}
+            // 編集できるかは、作るときに決まる
+            key={`${mode}:${current}`}
             path={current}
+            serverMode={mode}
             notes={notes}
             tags={tags}
             onDiscard={discardDraft}

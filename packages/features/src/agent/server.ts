@@ -61,7 +61,7 @@ export const agentFeature = defineFeature({
      * 登録されている機能の一覧。**UI 側の機能の有効・無効はこれで決まる。**
      * `app.ts` から `ctx.plugin(tagsFeature)` を消すと、UI のタグ機能もリロードで消える。
      */
-    app.get('/api/features', (c) => c.json({ features: ctx.tools.features() }))
+    app.get('/api/features', (c) => c.json({ features: ctx.tools.features(), mode: ctx.vault.config.mode }))
 
     app.get('/api/agent/tools', (c) => {
       const cap = c.req.query('capability')
@@ -84,12 +84,24 @@ export const agentFeature = defineFeature({
     const runner = new AgentRunner(ctx)
     ctx.effect(() => () => runner.abortAll())
 
+    /**
+     * 設定を変えるのは「今あるものの変更」。**会話はどのモードでもできる** — ノートには触れず、
+     * 実際に使える権限はサーバーのモードで絞られる
+     */
+    const assertSettings = (op: string): Promise<void> => ctx.vault.assertMode(op, '.loamium', 'change')
+
     app.get('/api/agent/config', async (c) => c.json(await readConfig(ctx)))
-    app.put('/api/agent/config', async (c) => c.json(await writeConfig(ctx, await bodyOf(c) as AgentConfigRequest)))
+    app.put('/api/agent/config', async (c) => {
+      await assertSettings('agent_config')
+      return c.json(await writeConfig(ctx, await bodyOf(c) as AgentConfigRequest))
+    })
 
     /** 見せない場所。次にツールを呼んだときから効く */
     app.get('/api/agent/privacy', async (c) => c.json(await privacyOf(ctx)))
-    app.put('/api/agent/privacy', async (c) => c.json(await writePrivacy(ctx, (await bodyOf(c))['deny'])))
+    app.put('/api/agent/privacy', async (c) => {
+      await assertSettings('agent_privacy')
+      return c.json(await writePrivacy(ctx, (await bodyOf(c))['deny']))
+    })
 
     app.get('/api/agent/sessions', async (c) => c.json({ sessions: await listSessions(ctx) }))
 
