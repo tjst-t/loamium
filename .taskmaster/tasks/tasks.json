@@ -472,11 +472,11 @@
         "id": "36",
         "title": "ノートのエクスポート (PDF / HTML)",
         "description": "ノートを PDF または HTML として書き出す。",
-        "details": "旧実装: ADR-0006 (サーバーサイド生成) / export.ts。図・数式・ハイライトも反映される。 【2027-01-02】ツリーの行のメニュー (notes/ui.tsx の TreeOverlay) にも書き出しの項目を足す (#22 から移した)。",
+        "details": "旧実装: ADR-0006 (サーバーサイド生成) / export.ts。図・数式・ハイライトも反映される。 【2027-01-02】ツリーの行のメニュー (notes/ui.tsx の TreeOverlay) にも書き出しの項目を足す (#22 から移した)。 【2027-01-02 完了】features/src/export。ADR-0006 のとおりサーバーで作り、REST (GET /api/export・/api/export/check) と CLI (export) と画面で同じもの。HTML は画像・KaTeX の字形・Mermaid まで中に入れた 1 ファイル (部品は server/src/export-assets.ts の bun マクロで同梱)。PDF は入っている Chrome / Chromium (LOAMIUM_CHROME で指定) を起こして作り、playwright には依存しない。無いサーバーでは画面がブラウザの印刷へ渡す。PDF は外のサイトの画像を取りに行かない (サーバーから社内の機器を叩かせないため)。エージェントは check_export で調べるだけ。",
         "testStrategy": "PDF/HTML を書き出し、Mermaid/KaTeX/コードが描画されていること。",
         "priority": "low",
         "dependencies": [],
-        "status": "pending",
+        "status": "done",
         "subtasks": []
       },
       {

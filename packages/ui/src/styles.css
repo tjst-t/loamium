@@ -979,6 +979,9 @@ button.property-chip-label:hover { text-decoration: underline; }
 .dialog-field > span { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
 :is(.dialog, .settings-page) :is(.dialog-warn, .dialog-note) { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; font-size: 12.5px; }
 .dialog-warn { background: var(--warn-soft); color: color-mix(in srgb, var(--warn) 70%, var(--ink)); }
+/* 書き出すと抜けるもの。長いパスや URL で横にはみ出さない */
+.export-lost ul { max-height: 30vh; margin: 4px 0 0; padding-left: 18px; overflow-y: auto; overflow-wrap: anywhere; }
+.export-frame { position: fixed; right: 0; bottom: 0; width: 1px; height: 1px; border: 0; opacity: 0; pointer-events: none; }
 .dialog-note { background: var(--accent-soft); color: var(--accent-strong); }
 .dialog-error { margin: 10px 0 0; font-size: 12.5px; color: var(--flag); }
 :is(.dialog, .settings-page) :is(input[type='date'], input[type='number'], select) { padding: 7px 10px; border: 1.5px solid var(--rule-strong); border-radius: 8px; background: var(--paper); font: inherit; color: inherit; }

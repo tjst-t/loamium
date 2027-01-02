@@ -229,7 +229,7 @@ describe('REST: agent', () => {
     const body = (await (await call('/api/agent/tools')).json()) as { tools: { name: string }[] }
     expect(body.tools.map((t) => t.name).sort()).toEqual(
       [
-        'command_options', 'command_run', 'commands_list', 'delete_command', 'delete_file', 'delete_smart_folder', 'delete_template', 'find_broken_links', 'fmt_vault', 'folder_create',
+        'check_export', 'command_options', 'command_run', 'commands_list', 'delete_command', 'delete_file', 'delete_smart_folder', 'delete_template', 'find_broken_links', 'fmt_vault', 'folder_create',
         'get_properties', 'help', 'journal_append', 'journal_read', 'list_backlinks',
         'list_bookmarks', 'list_files', 'list_links', 'list_notes', 'list_property_keys',
         'list_smart_folders', 'list_tags', 'list_tasks', 'list_tree', 'new_note_folder',
@@ -245,7 +245,7 @@ describe('REST: agent', () => {
     const body = (await (await call('/api/agent/tools?capability=read')).json()) as { tools: { name: string }[] }
     expect(body.tools.map((t) => t.name).sort()).toEqual(
       [
-        'command_options', 'commands_list', 'find_broken_links', 'get_properties', 'help', 'journal_read', 'list_backlinks',
+        'check_export', 'command_options', 'commands_list', 'find_broken_links', 'get_properties', 'help', 'journal_read', 'list_backlinks',
         'list_bookmarks', 'list_files', 'list_links', 'list_notes', 'list_property_keys',
         'list_smart_folders', 'list_tags', 'list_tasks', 'list_tree', 'new_note_folder', 'notes_by_tag', 'read_embed',
         'read_file', 'read_note', 'run_query', 'run_smart_folder', 'search', 'sync_status', 'task_vocab',
@@ -256,7 +256,7 @@ describe('REST: agent', () => {
   it('help トピックが機能ごとに登録されている (ADR-0014)', async () => {
     const body = (await (await call('/api/agent/help')).json()) as { topics: string[] }
     expect(body.topics.sort()).toEqual([
-      'bookmarks', 'commands', 'dataview', 'embed', 'files', 'fmt', 'help', 'journal', 'links', 'notes',
+      'bookmarks', 'commands', 'dataview', 'embed', 'export', 'files', 'fmt', 'help', 'journal', 'links', 'notes',
       'permissions', 'properties', 'samples', 'search', 'settings', 'smart-folders', 'sync', 'tags', 'tasks', 'templates',
     ])
   })

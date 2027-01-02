@@ -25,7 +25,7 @@ beforeEach(async () => {
   ctx = await createApp({ vaultRoot: root, port: 0, hostname: '127.0.0.1', logLevel: 0 })
   await ctx.vault.write('a.md', '# a\n\n公開の本文 #公開\n')
   await ctx.vault.write('案件/公開.md', '# 公開\n')
-  await ctx.vault.write('案件/社外秘/極秘計画.md', '---\nbookmark: true\nstatus: 極秘値\n極秘キー: 1\n---\n\n極秘本文 [[a]] [[a|極秘別名]] #極秘タグ\n\n- [ ] 極秘タスク\n')
+  await ctx.vault.write('案件/社外秘/極秘計画.md', '---\nbookmark: true\nstatus: 極秘値\n極秘キー: 1\n---\n\n極秘本文 [[a]] [[a|極秘別名]] #極秘タグ\n\n- [ ] 極秘タスク\n\n![[極秘図.png]]\n')
   await ctx.vault.write('案件/社外秘/極秘表.csv', '極秘列\n')
   await ctx.vault.write('system/templates/極秘雛形.md', '# 極秘\n')
   await mkdir(join(root, '.loamium'), { recursive: true })
@@ -41,7 +41,7 @@ const QUERIES = ['LIST', 'TABLE status', 'TASK', 'LIST FROM "案件"', 'LIST FRO
 const READS: Record<string, Record<string, unknown>[]> = {
   list_notes: [{}], list_tree: [{}], list_files: [{}], list_tags: [{}], list_bookmarks: [{}], list_property_keys: [{}],
   list_tasks: [{}], templates_list: [{}], find_broken_links: [{}],
-  read_note: [{ path: SECRET }], read_file: [{ path: '案件/社外秘/極秘表.csv' }], get_properties: [{ path: SECRET }],
+  read_note: [{ path: SECRET }], check_export: [{ path: SECRET }], read_file: [{ path: '案件/社外秘/極秘表.csv' }], get_properties: [{ path: SECRET }],
   list_backlinks: [{ path: 'a.md' }], list_links: [{ path: SECRET }], journal_read: [{ date: '2026-01-02' }],
   search: [{ query: '極秘' }, { query: '', folder: '案件' }, { query: '', tag: '極秘タグ' }],
   notes_by_tag: [{ tag: '極秘タグ' }],

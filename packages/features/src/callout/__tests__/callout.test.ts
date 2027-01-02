@@ -12,7 +12,8 @@ import { TextSelection } from '@milkdown/kit/prose/state'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { normalizeForSave } from '@loamium/shared'
 import { applyLoamiumStringifyOptions } from '@loamium/ui/src/editor/markdown-config'
-import { callout, parseCalloutHead, toggleCallout } from '../callout'
+import { callout, toggleCallout } from '../callout'
+import { parseCalloutHead } from '../head'
 
 let editor: Editor
 let view: EditorView

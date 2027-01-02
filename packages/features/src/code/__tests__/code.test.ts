@@ -9,7 +9,8 @@ import { gfm } from '@milkdown/kit/preset/gfm'
 import type { EditorView } from '@milkdown/kit/prose/view'
 import { normalizeForSave } from '@loamium/shared'
 import { applyLoamiumStringifyOptions } from '@loamium/ui/src/editor/markdown-config'
-import { code, grammarFor, tokenize } from '../code'
+import { code } from '../code'
+import { grammarFor, tokenize } from '../tokens'
 
 let editor: Editor
 let view: EditorView

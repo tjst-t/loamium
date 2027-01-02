@@ -24,7 +24,8 @@ async function notesOf(ctx: Context): Promise<QueryNote[]> {
   return notes.filter((note): note is QueryNote => note !== null)
 }
 
-async function run(ctx: Context, source: string): Promise<QueryResponse> {
+/** クエリを走らせる。書き方が違えば理由を返す (書き出しも使う) */
+export async function runVaultQuery(ctx: Context, source: string): Promise<QueryResponse> {
   try {
     return { result: runQuery(parseQuery(source), await notesOf(ctx)) }
   } catch (error: unknown) {
@@ -43,7 +44,7 @@ export const dataviewFeature = defineFeature({
       const body = (typeof raw === 'object' && raw !== null ? raw : {}) as Record<string, unknown>
       const source = typeof body['query'] === 'string' ? body['query'] : null
       if (source === null) return c.json({ error: 'query_required' }, 400)
-      return c.json(await run(ctx, source))
+      return c.json(await runVaultQuery(ctx, source))
     })
   },
 
@@ -55,7 +56,7 @@ export const dataviewFeature = defineFeature({
       parameters: {
         query: { type: 'string', description: 'クエリ本文 (例: LIST FROM #仕事 WHERE status = "進行中")', required: true },
       },
-      run: async (ctx, args) => run(ctx, String(args['query'])),
+      run: async (ctx, args) => runVaultQuery(ctx, String(args['query'])),
     },
   ],
 

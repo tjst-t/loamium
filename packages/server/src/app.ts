@@ -26,6 +26,7 @@ import { templatesFeature } from '@loamium/features/templates/server'
 import { commandsFeature } from '@loamium/features/commands/server'
 import { syncFeature } from '@loamium/features/sync/server'
 import { samplesFeature } from '@loamium/features/samples/server'
+import { exportFeature } from '@loamium/features/export/server'
 import { agentFeature } from '@loamium/features/agent/server'
 
 export interface AppConfig {
@@ -74,6 +75,7 @@ export async function createApp(config: AppConfig): Promise<Context> {
   ctx.plugin(fmtFeature)
   ctx.plugin(syncFeature)
   ctx.plugin(samplesFeature)
+  ctx.plugin(exportFeature)
   ctx.plugin(agentFeature)
 
   // インデックスは使い捨て・ファイルが正。全走査が終わってから受け付ける。

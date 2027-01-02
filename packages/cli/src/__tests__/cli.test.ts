@@ -65,7 +65,7 @@ describe('REST と 1:1', () => {
       ['search', 'A'], ['query', 'LIST'], ['backlinks', 'b.md'], ['links', 'a.md'], ['broken-links'], ['tags'], ['tag', '仕事'], ['embed', 'b'],
       ['props'], ['props', 'a.md'], ['prop', 'set', 'a.md', 'k', 'v'], ['prop', 'types'], ['prop', 'type', 'k', 'select'], ['bookmarks'], ['bookmark', 'a.md'],
       ['tasks'], ['task', 'vocab'], ['task', 'vocab', 'status', 'todo'], ['task', 'done', 'b.md', '0'],
-      ['settings'], ['settings', 'theme', 'dark'], ['samples'], ['init-samples'],
+      ['settings'], ['settings', 'theme', 'dark'], ['samples'], ['init-samples'], ['export', 'a.md', '--out', join(root, 'a.html')],
       ['smart-folders'], ['smart-folder', 'run', 'work'], ['smart-folder', 'save', 'x', 'LIST'], ['smart-folder', 'order', 'x'], ['smart-folder', 'rm', 'x'],
       ['templates'], ['template-options', 'memo', 'x'], ['new', '--template', 'memo'],
       ['commands'], ['command', 'run', 'x'], ['command', 'options', 'x', 'y'],
@@ -107,6 +107,7 @@ describe('REST と 1:1', () => {
     [['smart-folder', 'run', 'work'], '/api/smart-folders/work/run'],
     [['files'], '/api/files'],
     [['samples'], '/api/vault/samples'],
+    [['export', 'a.md', '--check'], '/api/export/check?path=a.md'],
     [['templates'], '/api/templates'],
     [['sync', 'status'], '/api/sync/status'],
     [['tools'], '/api/agent/tools'],
@@ -348,6 +349,32 @@ describe('sync', () => {
     } finally {
       await rm(remote, { recursive: true, force: true })
     }
+  })
+})
+
+describe('export', () => {
+  it('名前を書けばそこへ、書き出したものと抜けたものを伝える', async () => {
+    await cli(['write', 'e.md', '# 題\n\n![[無い.png]]\n'])
+    const out = join(root, 'out.html')
+    const done = await cli(['export', 'e.md', '--out', out])
+    expect([done.code, done.out, done.err]).toEqual([0, `書き出しました: ${out}\n`, '見つかりません: 無い.png\n'])
+    expect(await readFile(out, 'utf8')).toContain('題</h1>')
+    expect((await cli(['export', 'e.md', '--check'])).out).toContain('見つかりません: 無い.png')
+  })
+
+  it('名前を書かないときは、もうあるファイルを消さない', async () => {
+    await cli(['write', 'package.md', 'x'])
+    const spot = join(process.cwd(), 'package.html')
+    await writeFile(spot, 'たいせつ')
+    try {
+      expect((await cli(['export', 'package.md'])).code).toBe(2)
+      expect(await readFile(spot, 'utf8')).toBe('たいせつ')
+    } finally { await rm(spot, { force: true }) }
+  })
+
+  it('知らない形式と、ノートでないものは断る', async () => {
+    expect((await cli(['export', 'a.md', '--format', 'docx'])).code).toBe(2)
+    expect((await cli(['export', 'x.png'])).code).toBe(1)
   })
 })
 

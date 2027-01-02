@@ -3,6 +3,7 @@ import { bookmarksApi, type Bookmark } from '@loamium/features/bookmarks/contrac
 import { commandsApi } from '@loamium/features/commands/contract'
 import { dataviewApi, type QueryResponse } from '@loamium/features/dataview/contract'
 import { embedApi, type EmbedResult } from '@loamium/features/embed/contract'
+import { exportApi, type ExportCheck, type ExportFormat } from '@loamium/features/export/contract'
 import { filesApi, type VaultFile } from '@loamium/features/files/contract'
 import { generalApi, type GeneralChange, type GeneralSettings } from '@loamium/features/general/contract'
 import { linksApi, type Backlink, type OutgoingLink } from '@loamium/features/links/contract'
@@ -160,6 +161,8 @@ export const api = {
     call<{ date: string; path: string }>('/api/journal/append', json('POST', { text, date, section })),
   fmt: (dryRun: boolean) =>
     call<{ scanned: number; changed: string[] }>(`/api/vault/fmt${dryRun ? '?dry-run=1' : ''}`, { method: 'POST' }),
+  checkExport: (path: string) => call<ExportCheck>(exportApi.check(path)),
+  exportNote: async (path: string, format: ExportFormat) => new Uint8Array(await (await request(exportApi.file(path, format))).arrayBuffer()),
   samples: () => call<SamplesStatus>(samplesApi.status()),
   seedSamples: (force: boolean) => call<SeedResult>(samplesApi.seed(), json('POST', { force })),
 

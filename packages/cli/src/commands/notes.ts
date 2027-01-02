@@ -1,5 +1,6 @@
 import { readFile, writeFile } from 'node:fs/promises'
 import { basename } from 'node:path'
+import { EXPORT_FORMATS, exportName } from '@loamium/features/export/contract'
 import { api, type TreeNode } from '../client'
 import { need, pairsOf, textOf, UsageError, type Command } from '../command'
 
@@ -155,6 +156,40 @@ export const noteCommands: Record<string, Command> = {
       await writeFile(out, bytes)
       io.out(`保存しました: ${out}\n`)
       return { json: { path, out, size: bytes.byteLength } }
+    },
+  },
+  export: {
+    usage: [
+      ['export <path> [--format html|pdf]', 'ノートを 1 つのファイルに書き出す (--out ファイル。省くと今のフォルダに、同じ名前で)'],
+      ['export <path> --check', '書き出すと抜けるもの (見つからない画像など) を調べる'],
+    ],
+    options: ['format', 'out'],
+    flags: ['check'],
+    async run(args, io) {
+      const path = need(args.rest[0], 'パス')
+      const wanted = args.value('format') ?? (/\.pdf$/i.test(args.value('out') ?? '') ? 'pdf' : 'html')
+      const format = EXPORT_FORMATS.find((item) => item === wanted)
+      if (format === undefined) throw new UsageError(`--format は ${EXPORT_FORMATS.join(' か ')} です: ${wanted}`)
+      const { pdf, missing, remote } = await api.checkExport(path)
+      const lost = [
+        ...missing.map((item) => `見つかりません: ${item}\n`),
+        ...remote.map((item) => `ほかのサイトの画像 (PDF には入りません): ${item}\n`),
+      ]
+      if (args.has('check')) {
+        io.out(`pdf\t${pdf ? '作れます' : '作れません (サーバーに Chrome がありません)'}\n${lost.join('')}`)
+        return
+      }
+      const chosen = args.value('out')
+      const out = chosen ?? exportName(path, format)
+      const bytes = await api.exportNote(path, format)
+      // 名前を書いていないのに、たまたまあった同じ名前のファイルを消さない
+      await writeFile(out, bytes, { flag: chosen === undefined ? 'wx' : 'w' }).catch((error: unknown) => {
+        if ((error as NodeJS.ErrnoException).code === 'EEXIST') throw new UsageError(`もうあるファイルです: ${out} (上書きするなら --out で指定してください)`)
+        throw error
+      })
+      io.out(`書き出しました: ${out}\n`)
+      for (const line of format === 'pdf' ? lost : lost.slice(0, missing.length)) io.note(line)
+      return { json: { path, out, format, size: bytes.byteLength, missing, remote } }
     },
   },
   upload: {

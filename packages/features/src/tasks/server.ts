@@ -43,7 +43,7 @@ function toItems(raw: unknown, fallback: VocabItem[]): VocabItem[] {
   return items.length === 0 ? fallback : items
 }
 
-async function vocabOf(ctx: Context): Promise<TaskVocab> {
+export async function vocabOf(ctx: Context): Promise<TaskVocab> {
   try {
     const raw: unknown = parseYaml(await ctx.vault.read(SETTINGS_PATH))
     const tasks = (raw as { tasks?: Record<string, unknown> } | null)?.tasks
