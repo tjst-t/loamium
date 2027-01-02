@@ -5,6 +5,7 @@ import type { Node as ProseNode } from '@milkdown/kit/prose/model'
 import { applyLoamiumStringifyOptions } from './markdown-config'
 import { exitNodeKeymap } from './exit-node'
 import { tightListItem } from './tight-list'
+import { lineBreaks } from './line-break'
 import { editorPlugins, uiFeatures } from '../features'
 
 /**
@@ -34,6 +35,7 @@ export async function createMilkdownTransform(root: HTMLElement): Promise<Milkdo
     .use(commonmark)
     .use(gfm)
     .use(tightListItem)
+    .use(lineBreaks)
     .use(exitNodeKeymap)
     .use(editorPlugins(uiFeatures, 'after-preset'))
     .create()

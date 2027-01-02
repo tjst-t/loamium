@@ -1,4 +1,4 @@
-import type { Node as ProseNode } from '@milkdown/kit/prose/model'
+import { Fragment, type Node as ProseNode } from '@milkdown/kit/prose/model'
 import type { EditorState, Transaction } from '@milkdown/kit/prose/state'
 
 /**
@@ -7,7 +7,17 @@ import type { EditorState, Transaction } from '@milkdown/kit/prose/state'
  *    そのまま比べると全部の見出しが「変わった」になり、差し替える範囲がカーソルを巻き込む
  */
 const keyOf = (node: ProseNode): string =>
-  JSON.stringify(node.toJSON(), (key, value: unknown) => (key === 'id' ? undefined : value))
+  JSON.stringify(node.toJSON(), (key, value: unknown) => {
+    if (key === 'id') return undefined
+    return key === 'content' && Array.isArray(value) ? withoutTail(value, (item) => (item as { type?: string }).type) : value
+  })
+
+/** 末尾の改行を除く。Markdown に残らないので、Enter を押したばかりの行は「変わった」と数えない */
+function withoutTail<T>(items: readonly T[], typeOf: (item: T) => string | undefined): readonly T[] {
+  let end = items.length
+  while (end > 0 && typeOf(items[end - 1] as T) === 'hardbreak') end -= 1
+  return end === items.length ? items : items.slice(0, end)
+}
 
 /** 差し替える 1 か所。前の `[aFrom, aTo)` を後の `[bFrom, bTo)` に (ブロックの番号) */
 interface Hunk { aFrom: number; aTo: number; bFrom: number; bTo: number }
@@ -91,12 +101,15 @@ export function replaceDoc(state: EditorState, next: ProseNode, keepCaretLine = 
 }
 
 /** `pos` にあるブロック a を b にする。同じ種類の段落なら、文字の単位まで狭める */
-function replaceBlock(tr: Transaction, pos: number, a: ProseNode, b: ProseNode): void {
+function replaceBlock(tr: Transaction, pos: number, whole: ProseNode, b: ProseNode): void {
+  const kept = withoutTail(whole.children, (node) => node.type.name)
+  // 末尾の改行は差し替える範囲に入れない (続きを打とうとしている行が消える)
+  const a = kept.length === whole.childCount ? whole : whole.copy(Fragment.fromArray([...kept]))
   const sameShell = a.isTextblock && b.isTextblock && keyOf(a.type.create(a.attrs)) === keyOf(b.type.create(b.attrs))
   const start = sameShell ? a.content.findDiffStart(b.content) : null
   const end = sameShell ? a.content.findDiffEnd(b.content) : null
   if (start === null || end === null) {
-    tr.replaceWith(pos, pos + a.nodeSize, b)
+    tr.replaceWith(pos, pos + whole.nodeSize, b)
     return
   }
   const overlap = Math.max(0, start - Math.min(end.a, end.b))

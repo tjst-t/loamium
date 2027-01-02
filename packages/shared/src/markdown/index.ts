@@ -4,6 +4,7 @@ export {
   serializeMarkdown,
   roundTrip,
   stringifyOptions,
+  markBreaks,
 } from './processor'
 export { splitFrontmatter, joinFrontmatter, type SplitDocument } from './frontmatter'
 export { normalizeForSave } from './normalize'

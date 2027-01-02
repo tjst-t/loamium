@@ -515,11 +515,11 @@ button.property-chip-label:hover { text-decoration: underline; }
  * --- 余白 ---
  * 決めるのはこの変数だけ。**近いものほど続いて見え、離すほど区切れて見える**ように、
  * 文 < 枠のあるもの < 見出しの前 の順に広げる。隣り合う余白は重なって広いほうだけが効く (margin の相殺)。
- * 文の間は「改行より少し広いが、空行には見えない」幅。空けたいときは空の段落が 1 行ぶんを取る。
+ * 文の間は、段落の中の改行 (余白 0) と見分けがつく最小の幅。空けたいときは空の段落が 1 行ぶんを取る。
  * セレクタは :where で弱くしてある (ウィジェットの中の margin: 0 に勝たない)
  */
 .milkdown {
-  --gap-text: 8px;             /* 段落・リスト */
+  --gap-text: 4px;             /* 段落・リスト */
   --gap-item: 2px;             /* リストの項目 */
   --gap-block: 16px;           /* 枠や面のあるもの (コード・表・callout・引用・図・埋め込み…) */
   --gap-rule: 24px;            /* 水平線 */
@@ -533,7 +533,7 @@ button.property-chip-label:hover { text-decoration: underline; }
 }
 /* 面の中は字も小さいので、同じ並びのまま詰める (面そのものの外側には効かせないよう、子に決める) */
 .milkdown :is(.callout, .embed-body) > * {
-  --gap-text: 6px; --gap-item: 1px; --gap-block: 10px; --gap-rule: 14px;
+  --gap-text: 3px; --gap-item: 1px; --gap-block: 10px; --gap-rule: 14px;
   --gap-h1: 18px; --gap-h2: 16px; --gap-h3: 14px; --gap-h4: 12px; --gap-heading-after: 4px; --gap-h1-after: 6px; --gap-heading-block: 8px;
 }
 .milkdown :where(.ProseMirror) :where(p, blockquote, pre, table, ul, ol, hr, h1, h2, h3, h4, h5, h6) { margin: 0; }
@@ -695,8 +695,6 @@ button.property-chip-label:hover { text-decoration: underline; }
 }
 .milkdown .ProseMirror .callout-quote { --tone: var(--slate); }
 .milkdown .ProseMirror .callout-title { font-weight: 700; color: var(--tone); }
-/* 題は 1 行目だけ。続きの本文との間の改行を、高さの無い段にする (ソフト改行は空白として描かれるため) */
-.milkdown .ProseMirror .callout-break { display: block; height: 0; font-size: 0; }
 /* `[!note]` の記法そのものは畳んで見せる */
 .milkdown .ProseMirror .callout-marker { display: none; }
 /* 打っている間 (カーソルが触れている間) は記法を出す。開いただけのノートでは出さない */
@@ -704,7 +702,7 @@ button.property-chip-label:hover { text-decoration: underline; }
 .milkdown .ProseMirror .callout > [data-untitled]::before { content: attr(data-untitled); display: block; font-weight: 700; color: var(--tone); }
 .milkdown .ProseMirror .callout > [data-untitled] > .callout-break { display: none; }
 .milkdown .ProseMirror.ProseMirror-focused .callout > [data-untitled]:has(> .is-touched)::before { display: none; }
-.milkdown .ProseMirror.ProseMirror-focused .callout:not([data-folded]) > [data-untitled]:has(> .is-touched) > .callout-break { display: block; }
+.milkdown .ProseMirror.ProseMirror-focused .callout:not([data-folded]) > [data-untitled]:has(> .is-touched) > .callout-break { display: inline; }
 /* 折りたたみ (`[!note]-` / `[!note]+`)。つまみは右上、題に重ねない */
 .milkdown .ProseMirror .callout:has(> p:first-child > .callout-fold-toggle) > p:first-child { padding-right: 22px; }
 .milkdown .ProseMirror .callout-fold-toggle {

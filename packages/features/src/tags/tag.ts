@@ -3,6 +3,7 @@ import { Plugin, PluginKey, TextSelection, type EditorState } from '@milkdown/ki
 import { Decoration, DecorationSet } from '@milkdown/kit/prose/view'
 import { foldTag, parseInlineTags } from '@loamium/shared'
 import { createSuggest } from '@loamium/ui/src/editor/suggest'
+import { lineBefore } from '@loamium/ui/src/editor/line-break'
 import { getEditorEnv } from '@loamium/ui/src/editor/editor-env'
 
 /**
@@ -63,11 +64,11 @@ function activeTagQuery(state: EditorState): { from: number; to: number; query: 
   const { $from, empty } = state.selection
   if (!empty) return null
   if ($from.parent.type.spec.code === true) return null
-  const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '￼')
+  const before = lineBefore($from)
   const match = /(?<![\p{L}\p{N}_/-])#([^\s#[\]{}()（）「」『』、。,.!?！？"'`|]*)$/u.exec(before)
   if (match === null) return null
   // 見出し記法の途中 (`##`) では出さない
-  if (/^#+$/.test(before.trim()) && $from.parentOffset === before.length && before.trim().length > 1) return null
+  if (/^#+$/.test(before.trim()) && before.trim().length > 1) return null
   const query = match[1] ?? ''
   return { from: $from.pos - query.length, to: $from.pos, query }
 }

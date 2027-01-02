@@ -126,7 +126,7 @@ function quote(children: readonly RootContent[], scope: Scope): HTMLElement {
   const more = inline(body, scope)
   const lines = el('p', '', [
     ...(named.length > 0 ? [el('span', 'callout-title', named)] : []),
-    ...(more.length > 0 ? [el('span', 'callout-break'), el('span', 'callout-rest', more)] : []),
+    ...(more.length > 0 ? [el('br', 'callout-break'), el('span', 'callout-rest', more)] : []),
   ])
   const box = el('blockquote', `callout callout-${head.type}`, [lines, ...blocks(rest, scope)])
   if (named.length === 0) lines.dataset['untitled'] = head.label
@@ -170,7 +170,7 @@ const inline = (nodes: readonly PhrasingContent[], scope: Scope, inLink = false)
 
 function phrase(node: PhrasingContent, scope: Scope, inLink: boolean): Node[] {
   switch (node.type) {
-    case 'text': return inLink ? [document.createTextNode(node.value)] : text(node.value, scope)
+    case 'text': return inLink ? lines(node.value) : text(node.value, scope)
     case 'strong': return [el('strong', '', inline(node.children, scope, inLink))]
     case 'emphasis': return [el('em', '', inline(node.children, scope, inLink))]
     case 'delete': return [el('del', '', inline(node.children, scope, inLink))]
@@ -252,13 +252,17 @@ function text(value: string, scope: Scope): Node[] {
   let at = 0
   for (const piece of pieces) {
     if (piece.start < at) continue // 先に始まった記法の中身
-    if (piece.start > at) out.push(document.createTextNode(value.slice(at, piece.start)))
+    if (piece.start > at) out.push(...lines(value.slice(at, piece.start)))
     out.push(piece.draw())
     at = piece.end
   }
-  if (at < value.length) out.push(document.createTextNode(value.slice(at)))
+  if (at < value.length) out.push(...lines(value.slice(at)))
   return out
 }
+
+/** 段落の中の改行は、本文と同じく改行として見せる */
+const lines = (value: string): Node[] =>
+  value.split(/\r?\n/).flatMap((line, index) => [...(index > 0 ? [el('br', '')] : []), ...(line === '' ? [] : [document.createTextNode(line)])])
 
 function wikiLink(found: WikiLink, scope: Scope): HTMLElement {
   const { target, heading, alias } = found

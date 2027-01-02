@@ -4,11 +4,23 @@ import remarkStringify from 'remark-stringify'
 import remarkGfm from 'remark-gfm'
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkMath from 'remark-math'
-import type { Root, RootContent, Text, Break, ListItem } from 'mdast'
+import type { Parent, Root, RootContent, Text, Break, ListItem } from 'mdast'
 import { gfmTaskListItemToMarkdown } from 'mdast-util-gfm-task-list-item'
 import { defaultHandlers, type Handle, type Options as ToMarkdownOptions } from 'mdast-util-to-markdown'
 
 const gfmListItem: Handle = gfmTaskListItemToMarkdown().handlers?.listItem ?? defaultHandlers.listItem
+
+const isBackslash = (node: Break): boolean => (node.data as { backslash?: boolean } | undefined)?.backslash === true
+
+/** 行末の `\` で書いた改行に印を付ける。mdast は 2 つの書き方を区別しない */
+export function markBreaks(node: unknown, src: string): void {
+  if (typeof node !== 'object' || node === null) return
+  const { type, position, children } = node as Partial<Parent> & { type?: string }
+  if (type === 'break' && position?.start.offset !== undefined && src.charAt(position.start.offset) === '\\') {
+    Object.assign(node, { data: { backslash: true } })
+  }
+  for (const child of children ?? []) markBreaks(child, src)
+}
 
 /**
  * Loamium の Markdown プロセッサ。不変条件 2 (round-trip 差分ゼロ) の実装点。
@@ -80,7 +92,12 @@ export const stringifyOptions: ToMarkdownOptions = {
     },
 
     // 対策 3: hard break を `\` ではなく行末 2 スペースで出す (原文の書き方)
-    break: (_node: Break): string => '  \n',
+    // `\` で書いてあったものは `\` のまま (読むときに markBreaks が印を付ける)
+    // 表のセルに改行は書けないので空白にする (そのまま書くと行が割れる)
+    break: (node: Break, _parent, state): string => {
+      if (state.stack.includes('tableCell')) return ' '
+      return isBackslash(node) ? '\\\n' : '  \n'
+    },
 
     // 対策 5: 何も書いていないチェックボックスを `- [ ]` のまま残す。
     // 既定は後ろに文が無いと印を落とし、ただの `-` にしてしまう (エディタで作って保存すると消えた)。
@@ -114,7 +131,9 @@ export function createProcessor(): Processor<Root, undefined, undefined, Root, s
 const processor = createProcessor()
 
 export function parseMarkdown(src: string): Root {
-  return processor.parse(src)
+  const tree = processor.parse(src)
+  markBreaks(tree, src)
+  return tree
 }
 
 export function serializeMarkdown(tree: Root): string {

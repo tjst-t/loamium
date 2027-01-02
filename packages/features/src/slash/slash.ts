@@ -4,6 +4,7 @@ import { setBlockType, wrapIn } from '@milkdown/kit/prose/commands'
 import { wrapInList } from '@milkdown/kit/prose/schema-list'
 import type { NodeType } from '@milkdown/kit/prose/model'
 import { createSuggest, type SuggestItem } from '@loamium/ui/src/editor/suggest'
+import { lineBefore, lineText, onLine } from '@loamium/ui/src/editor/line-break'
 
 /**
  * スラッシュメニュー (task #12)。
@@ -193,21 +194,21 @@ export interface SlashItem extends SuggestItem {
   run: Command
 }
 
-/** 候補。**標準 Markdown に落ちるものだけ** */
+/** 候補。**標準 Markdown に落ちるものだけ**。ブロックに変えるものは、段落の中のその行だけを変える (`onLine`) */
 export const SLASH_ITEMS: SlashItem[] = [
-  { value: 'h1', icon: 'H1', contexts: ['empty'], title: '見出し 1', subtitle: '#', keywords: ['みだし', 'midashi', 'heading', 'h1'], run: toBlock('heading', { level: 1 }) },
-  { value: 'h2', icon: 'H2', contexts: ['empty'], title: '見出し 2', subtitle: '##', keywords: ['みだし', 'midashi', 'heading', 'h2'], run: toBlock('heading', { level: 2 }) },
-  { value: 'h3', icon: 'H3', contexts: ['empty'], title: '見出し 3', subtitle: '###', keywords: ['みだし', 'midashi', 'heading', 'h3'], run: toBlock('heading', { level: 3 }) },
-  { value: 'bullet', icon: '•', contexts: ['empty', 'list'], title: '箇条書き', subtitle: '- ', keywords: ['かじょうがき', 'list', 'ul', 'kajogaki'], run: toList('bullet_list') },
-  { value: 'ordered', icon: '1.', contexts: ['empty', 'list'], title: '番号付きリスト', subtitle: '1. ', keywords: ['ばんごう', 'list', 'ol', 'bangou'], run: toList('ordered_list') },
-  { value: 'task', icon: '☑', contexts: ['empty', 'list'], title: 'チェックボックス', subtitle: '- [ ] ', keywords: ['ちぇっく', 'todo', 'task', 'check'], run: toList('bullet_list', true) },
+  { value: 'h1', icon: 'H1', contexts: ['empty'], title: '見出し 1', subtitle: '#', keywords: ['みだし', 'midashi', 'heading', 'h1'], run: onLine(toBlock('heading', { level: 1 })) },
+  { value: 'h2', icon: 'H2', contexts: ['empty'], title: '見出し 2', subtitle: '##', keywords: ['みだし', 'midashi', 'heading', 'h2'], run: onLine(toBlock('heading', { level: 2 })) },
+  { value: 'h3', icon: 'H3', contexts: ['empty'], title: '見出し 3', subtitle: '###', keywords: ['みだし', 'midashi', 'heading', 'h3'], run: onLine(toBlock('heading', { level: 3 })) },
+  { value: 'bullet', icon: '•', contexts: ['empty', 'list'], title: '箇条書き', subtitle: '- ', keywords: ['かじょうがき', 'list', 'ul', 'kajogaki'], run: onLine(toList('bullet_list')) },
+  { value: 'ordered', icon: '1.', contexts: ['empty', 'list'], title: '番号付きリスト', subtitle: '1. ', keywords: ['ばんごう', 'list', 'ol', 'bangou'], run: onLine(toList('ordered_list')) },
+  { value: 'task', icon: '☑', contexts: ['empty', 'list'], title: 'チェックボックス', subtitle: '- [ ] ', keywords: ['ちぇっく', 'todo', 'task', 'check'], run: onLine(toList('bullet_list', true)) },
   { value: 'status', icon: '◐', contexts: ['task'], title: 'タスクの状態', subtitle: '[status:: todo]', keywords: ['じょうたい', 'status', 'task', 'joutai'], run: insertField('status', 'todo') },
   { value: 'priority', icon: '⚑', contexts: ['task'], title: 'タスクの優先度', subtitle: '[priority:: medium]', keywords: ['ゆうせん', 'priority', 'task', 'yusen'], run: insertField('priority', 'medium') },
   { value: 'due', icon: '⏱', contexts: ['task'], title: 'タスクの期限', subtitle: '[due:: 2026-01-01]', keywords: ['きげん', 'due', 'task', 'kigen'], run: (state, dispatch) => insertField('due', todayIso())(state, dispatch) },
-  { value: 'quote', icon: '❝', contexts: ['empty'], title: '引用', subtitle: '> ', keywords: ['いんよう', 'quote', 'inyou'], run: toQuote },
-  { value: 'code', icon: '{ }', contexts: ['empty'], title: 'コードブロック', subtitle: '```', keywords: ['こーど', 'code', 'fence'], run: toBlock('code_block') },
-  { value: 'table', icon: '▦', contexts: ['empty'], title: '表', subtitle: '| a | b |', keywords: ['ひょう', 'table', 'hyou'], run: insertTable },
-  { value: 'hr', icon: '—', contexts: ['empty'], title: '区切り線', subtitle: '---', keywords: ['くぎり', 'hr', 'divider', 'kugiri'], run: insertHr },
+  { value: 'quote', icon: '❝', contexts: ['empty'], title: '引用', subtitle: '> ', keywords: ['いんよう', 'quote', 'inyou'], run: onLine(toQuote) },
+  { value: 'code', icon: '{ }', contexts: ['empty'], title: 'コードブロック', subtitle: '```', keywords: ['こーど', 'code', 'fence'], run: onLine(toBlock('code_block')) },
+  { value: 'table', icon: '▦', contexts: ['empty'], title: '表', subtitle: '| a | b |', keywords: ['ひょう', 'table', 'hyou'], run: onLine(insertTable) },
+  { value: 'hr', icon: '—', contexts: ['empty'], title: '区切り線', subtitle: '---', keywords: ['くぎり', 'hr', 'divider', 'kugiri'], run: onLine(insertHr) },
   { value: 'link', icon: '[[', title: 'ノートへのリンク', subtitle: '[[', keywords: ['りんく', 'link', 'wikilink', 'rinku'], run: insertText('[[') },
   { value: 'tag', icon: '#', title: 'タグ', subtitle: '#tag', keywords: ['たぐ', 'tag', 'tagu'], run: insertText('#') },
   // --- ここからインライン (task #51)。数式とハイライトは記法が通ってから (#13 / #14) ---
@@ -215,8 +216,8 @@ export const SLASH_ITEMS: SlashItem[] = [
   { value: 'today', icon: '31', title: '今日の日付', subtitle: '2026-01-01', keywords: ['ひづけ', 'date', 'today', 'kyou'], run: insertToday },
   { value: 'highlight', icon: '✎', title: 'ハイライト', subtitle: '==…==', keywords: ['はいらいと', 'highlight', 'mark'], run: insertWrapped('==', '==', 'ハイライト') },
   { value: 'math', icon: '∑', title: '数式', subtitle: '$…$', keywords: ['すうしき', 'math', 'katex', 'tex'], run: insertWrapped('$', '$', 'x^2') },
-  { value: 'diagram', icon: '◇', contexts: ['empty'], title: 'Mermaid 図', subtitle: '```mermaid', keywords: ['ず', 'diagram', 'mermaid', 'graph'], run: insertMermaid },
-  { value: 'callout', icon: '!', contexts: ['empty'], title: 'callout (注記)', subtitle: '> [!note]', keywords: ['ちゅうき', 'callout', 'note', 'admonition'], run: insertCallout },
+  { value: 'diagram', icon: '◇', contexts: ['empty'], title: 'Mermaid 図', subtitle: '```mermaid', keywords: ['ず', 'diagram', 'mermaid', 'graph'], run: onLine(insertMermaid) },
+  { value: 'callout', icon: '!', contexts: ['empty'], title: 'callout (注記)', subtitle: '> [!note]', keywords: ['ちゅうき', 'callout', 'note', 'admonition'], run: onLine(insertCallout) },
 ]
 
 /**
@@ -242,7 +243,7 @@ export function contextsAt(state: EditorState): Set<SlashContext> {
     if (name === 'heading') out.add('heading')
   }
   // 「まだ何も書いていない行」= ブロックを差し替える候補が主役
-  const text = $from.parent.textBetween(0, $from.parent.content.size)
+  const text = lineText($from)
   if (text.replace(/\/[^\s/]*$/, '').trim() === '') out.add('empty')
   return out
 }
@@ -294,7 +295,7 @@ function activeQuery(state: EditorState): { from: number; to: number; query: str
   const { $from, empty } = state.selection
   if (!empty) return null
   if ($from.parent.type.spec.code === true) return null
-  const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '￼')
+  const before = lineBefore($from)
   const match = /(?:^|\s)\/([^\s/]*)$/.exec(before)
   if (match === null) return null
   const query = match[1] ?? ''

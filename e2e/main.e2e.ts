@@ -18,6 +18,7 @@ test.describe('編集と保存', () => {
     await page.keyboard.press('End')
     await page.keyboard.type('に続き')
     await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
     await page.keyboard.type('次の段落')
 
     await expect.poll(() => vault.read('メモ.md')).toBe('# 見出し\n\nはじめの段落に続き\n\n次の段落\n')
@@ -39,10 +40,59 @@ test.describe('編集と保存', () => {
     await expect.poll(() => vault.read('メモ.md')).toBe('# 見出し\n\nABはじめの段落\n')
   })
 
+  test('Enter 1 回で改行、2 回で段落。改行のあとの行頭でもリストになり、読み直しても同じに見える', async ({ page, vault, openNote }) => {
+    const body = await openNote('メモ.md')
+    await body.getByText('はじめの段落').click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    // 押しただけで、カーソルは次の行に見える
+    const lines = await body.getByText('はじめの段落').evaluate((p) => p.getBoundingClientRect().height / parseFloat(getComputedStyle(p).lineHeight))
+    expect(Math.round(lines)).toBe(2)
+    await expect.poll(() => vault.read('メモ.md')).toBe('# 見出し\n\nはじめの段落\n')
+    await page.keyboard.type('次の行')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('次の段落')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('- 項目')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Enter')
+    await page.keyboard.type('おわりx')
+    await page.keyboard.press('Enter')
+    await page.keyboard.press('Backspace')
+    await page.keyboard.press('Backspace')
+    const saved = '# 見出し\n\nはじめの段落\n次の行\n\n次の段落\n\n- 項目\n\nおわり\n'
+    await expect.poll(() => vault.read('メモ.md')).toBe(saved)
+    const shown = await body.innerText()
+
+    await page.getByRole('button', { name: '.md' }).click()
+    await expect(page.locator('.source-view')).toHaveValue(saved)
+    await page.getByRole('button', { name: '編集' }).click()
+    await page.reload()
+    await expect(body).toContainText('おわり')
+    expect(await body.innerText()).toBe(shown)
+    expect(await vault.read('メモ.md')).toBe(saved)
+  })
+
+  test('変換を確定する Enter では改行しない', async ({ page, vault, openNote }) => {
+    const body = await openNote('メモ.md')
+    await body.getByText('はじめの段落').click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    const cdp = await page.context().newCDPSession(page)
+    await cdp.send('Input.imeSetComposition', { text: 'にほん', selectionStart: 3, selectionEnd: 3 })
+    await cdp.send('Input.dispatchKeyEvent', { type: 'rawKeyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 229 })
+    await cdp.send('Input.insertText', { text: '日本' })
+    await cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13 })
+    await page.keyboard.type('!')
+    await expect.poll(() => vault.read('メモ.md')).toBe('# 見出し\n\nはじめの段落\n日本!\n')
+  })
+
   test('段落の間は 1 行空いて見えない', async ({ page, openNote }) => {
     const body = await openNote('メモ.md')
     await body.getByText('はじめの段落').click()
     await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
     await page.keyboard.press('Enter')
     await page.keyboard.type('次の段落')
     const first = await body.getByText('はじめの段落').boundingBox()
@@ -95,7 +145,7 @@ test.describe('callout の折りたたみ', () => {
     await page.keyboard.press('Enter')
     await page.keyboard.type('中身')
     await expect(body.getByText('中身')).toBeVisible()
-    await expect.poll(() => vault.read('空.md')).toBe('はじめ\n\n> [!note]- 題\n>\n> 中身\n')
+    await expect.poll(() => vault.read('空.md')).toBe('はじめ\n\n> [!note]- 題\n> 中身\n')
   })
 })
 
@@ -107,6 +157,7 @@ test.describe('編集中の外からの変更', () => {
     await body.getByText('まんなか').click()
     await page.keyboard.press('End')
     await page.keyboard.type('を直した')
+    await page.keyboard.press('Enter')
     await page.keyboard.press('Enter')
     await vault.write('メモ.md', '前に足した\n\nはじめ\n\nまんなか\n\nおわりも変えた\n')
     await expect(body).toContainText('前に足した')
@@ -123,6 +174,18 @@ test.describe('編集中の外からの変更', () => {
     await expect.poll(() => vault.read('メモ.md')).toContain('次の行は私\n\n次の行は別の人\n\nおわり')
     await expect(body).toContainText('次の行は別の人')
     await expect(page.getByRole('button', { name: '保存済み' })).toBeVisible()
+  })
+
+  test('段落の中で改行したばかりのときも、外の変更でその行が消えない', async ({ page, vault, openNote }) => {
+    const body = await openNote('メモ.md')
+    await body.getByText('まんなか').click()
+    await page.keyboard.press('End')
+    await page.keyboard.press('Enter')
+    await vault.write('メモ.md', '前に足した\n\nはじめ\n\nまんなか\n\nおわりも変えた\n')
+    await expect(body).toContainText('前に足した')
+    await expect(body).toContainText('おわりも変えた')
+    await page.keyboard.type('次の行')
+    await expect.poll(() => vault.read('メモ.md')).toBe('前に足した\n\nはじめ\n\nまんなか\n次の行\n\nおわりも変えた\n')
   })
 
   test('.md の表示でも、外の変更でカーソルが飛ばない', async ({ page, vault, openNote }) => {

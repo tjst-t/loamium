@@ -19,6 +19,7 @@ import { applyLoamiumStringifyOptions } from './markdown-config'
 import { replaceDoc } from './replace-doc'
 import { exitNodeKeymap } from './exit-node'
 import { tightListItem } from './tight-list'
+import { lineBreaks } from './line-break'
 import { pasteMarkdown } from './paste-markdown'
 import { setEditorEnv } from './editor-env'
 import { ALLOW_LOCKED, lockDoc } from './lock-doc'
@@ -94,6 +95,7 @@ function MilkdownHost({
       .use(commonmark)
       .use(gfm)
       .use(tightListItem)
+      .use(lineBreaks)
       .use(history)
       .use(listener)
       .use(exitNodeKeymap)

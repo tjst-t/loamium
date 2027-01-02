@@ -1,6 +1,7 @@
 import { $prose } from '@milkdown/kit/utils'
 import { Plugin, PluginKey, type Command, type EditorState } from '@milkdown/kit/prose/state'
 import { createSuggest } from '@loamium/ui/src/editor/suggest'
+import { lineBefore } from '@loamium/ui/src/editor/line-break'
 
 /**
  * 絵文字の補完 (task #52)。
@@ -111,7 +112,7 @@ function activeQuery(state: EditorState): { from: number; to: number; query: str
   const { $from, empty } = state.selection
   if (!empty) return null
   if ($from.parent.type.spec.code === true) return null
-  const before = $from.parent.textBetween(0, $from.parentOffset, undefined, '￼')
+  const before = lineBefore($from)
   const match = /(?:^|\s):([a-zA-Z0-9_+-]*)$/.exec(before)
   if (match === null) return null
   const query = match[1] ?? ''
