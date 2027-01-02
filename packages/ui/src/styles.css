@@ -1080,6 +1080,8 @@ button.property-chip-label:hover { text-decoration: underline; }
 
 /* ============================================================ 右の情報パネル */
 
+/* 閉じているときは手前のつまみが無い。詰めて幅 0 の列に入ると、開くボタンが画面の外に出る */
+.app > :is(.panel, .panel-rail) { grid-column: 5; }
 .panel-rail { width: 40px; padding: 11px 6px; border-left: 1px solid var(--rule); background: var(--panel); }
 .panel { display: flex; flex-direction: column; width: var(--panel-w, 300px); min-width: 0; overflow: hidden; border-left: 1px solid var(--rule); background: var(--panel); }
 .panel-header { display: flex; align-items: center; gap: 4px; flex: none; min-height: 48px; padding: 6px 12px 4px 14px; }
@@ -1725,6 +1727,38 @@ body.is-drawer-open { overflow: hidden; }
   .palette-input input { min-height: 52px; font-size: 16px; }
   .palette-list { flex: 1; max-height: none; }
   .palette-footer { padding-bottom: max(7px, env(safe-area-inset-bottom)); }
+}
+
+/* ============================================================ 枠なしの窓 (デスクトップ版)
+   印は window-frame.ts が付ける。窓のボタンは OS が右上に重ねて描くので、その大きさだけ場所を空ける。
+   全画面ではボタンが無くなり、どちらも 0 になる */
+:root[data-frameless] {
+  --win-bar: env(titlebar-area-height, 0px);
+  --win-buttons: calc(100vw - env(titlebar-area-x, 0px) - env(titlebar-area-width, 100vw));
+}
+[data-frameless] .sidebar-header { min-height: 48px; padding-block: 6px; }
+.app-menu-button { display: flex; align-items: center; gap: 8px; flex: none; padding: 3px 6px 3px 4px; margin-left: -4px; border-radius: var(--radius); }
+.app-menu-button:hover { background: var(--hover); }
+.drawer-head .app-menu-button { padding: 10px; margin: 0; }
+/* 上の帯の、何も無い所をつかんで動かす。重なって出ているものがある間は、そちらを押せるように止める */
+[data-frameless]:not(:has(:is(.dialog-backdrop, .palette-backdrop, .menu-backdrop, .drawer-scrim))) {
+  :is(.sidebar-header, .editor-toolbar, .panel-header, .panel-rail, .appbar) { -webkit-app-region: drag; user-select: none; }
+}
+[data-frameless] :is(button, a, input, select, textarea, [role='menu'], [role='listbox'], [role='toolbar'], [role='alert'], .resizer) { -webkit-app-region: no-drag; }
+/* 右パネルは、ボタンの下の段から始める */
+[data-frameless] .panel-header { min-height: calc(48px + var(--win-bar)); padding-top: calc(var(--win-bar) + 2px); }
+[data-frameless] .panel-rail { padding-top: calc(var(--win-bar) + 8px); }
+/* 本文のバーは、ボタンがパネルの幅に収まらないぶんだけ空ける */
+[data-frameless] .toolbar-inner { padding-right: max(20px, calc(var(--win-buttons) - 40px + 8px)); }
+[data-frameless] .panel-open .toolbar-inner { padding-right: max(20px, calc(var(--win-buttons) - min(var(--panel-w, 300px), 40vw) + 8px)); }
+[data-frameless] .appbar { padding-right: calc(var(--win-buttons) + 3px); }
+[data-frameless] .drawer-right .drawer-head { padding-right: calc(var(--win-buttons) + 4px); }
+[data-frameless] .drawer-left .drawer-head { padding-right: max(4px, calc(var(--win-buttons) - 100vw + min(86vw, 360px) + 4px)); }
+[data-frameless] .dialog-backdrop { padding-top: max(6vh, calc(var(--win-bar) + 12px)); }
+@media (max-width: 680px) {
+  [data-frameless] .toolbar-inner { padding-right: 14px; }
+  [data-frameless] .palette { padding-top: var(--win-bar); }
+  [data-frameless] .drawer .panel-header { min-height: 48px; padding-top: 6px; }
 }
 
 /* 選択肢の並びは、画面ではなく中身の幅で折り返す。タブレットでは、画面が広くても項目の欄は狭い */

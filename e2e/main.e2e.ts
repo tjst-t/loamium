@@ -29,6 +29,14 @@ test.describe('編集と保存', () => {
     await expect(page.locator('.ProseMirror')).toContainText('次の段落')
   })
 
+  test('右パネルを閉じても、開き直すボタンが画面の中に残る', async ({ page, openNote }) => {
+    await openNote('メモ.md')
+    await page.getByRole('button', { name: '情報パネルを閉じる' }).click()
+    await expect(page.getByRole('button', { name: '情報パネルを開く' })).toBeInViewport({ ratio: 1 })
+    await page.getByRole('button', { name: '情報パネルを開く' }).click()
+    await expect(page.getByRole('button', { name: '情報パネルを閉じる' })).toBeInViewport({ ratio: 1 })
+  })
+
   test('保存が済んでもカーソルは動かず、続けて打てる', async ({ page, vault, openNote }) => {
     const body = await openNote('メモ.md')
     await body.getByText('はじめの段落').click()
