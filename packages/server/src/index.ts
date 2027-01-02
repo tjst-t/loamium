@@ -18,7 +18,8 @@ const ctx = await createApp({
 const shutdown = (): void => {
   // 逆順チェーンを手書きしない。fiber.dispose() が effect を全部畳む
   void ctx.fiber.dispose().then(() => process.exit(0))
-  setTimeout(() => process.exit(0), 2000).unref()
+  // 終わる前に残りを同期することがある (task #75)。つながらないときは待たない
+  setTimeout(() => process.exit(0), 8000).unref()
 }
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)

@@ -1,12 +1,13 @@
 import type { Context } from 'cordis'
 import { isHidden } from '@loamium/server/src/agent-scope'
 import { defineFeature } from '@loamium/server/src/feature'
+import { AutoSync } from './auto'
 import type { SyncConfigRequest, SyncResult, SyncStatus } from './contract'
 import { Sync } from './engine'
 
-/** 走っているかどうかを、REST とツールで共有する */
+/** 走っているかどうかを、REST・ツール・自動の同期で共有する */
 const engines = new WeakMap<Context, Sync>()
-function syncOf(ctx: Context): Sync {
+export function syncOf(ctx: Context): Sync {
   const engine = engines.get(ctx.root) ?? new Sync(ctx)
   engines.set(ctx.root, engine)
   return engine
@@ -20,9 +21,9 @@ function resultForAgent({ problem, pulled, conflicts, ...rest }: SyncResult): un
     ...(problem === undefined ? {} : { problem: { code: problem.code, message: problem.message } }),
   }
 }
-function statusForAgent({ ready, problem, branch, running, changed, unsent, lastSyncAt, last }: SyncStatus): unknown {
+function statusForAgent({ ready, problem, branch, auto, running, changed, unsent, lastSyncAt, last }: SyncStatus): unknown {
   return {
-    ready, branch, running, changed, unsent, lastSyncAt, last: last === null ? null : resultForAgent(last),
+    ready, branch, auto, running, changed, unsent, lastSyncAt, last: last === null ? null : resultForAgent(last),
     ...(problem === undefined ? {} : { problem: { code: problem.code, message: problem.message } }),
   }
 }
@@ -32,6 +33,8 @@ export const syncFeature = defineFeature({
   inject: ['vault'],
 
   routes: (app, ctx) => {
+    new AutoSync(ctx, syncOf(ctx)).start()
+
     app.get('/api/sync/status', async (c) => c.json(await syncOf(ctx).status()))
 
     /** 同期できなかったときも 200。どこまで済んだかと理由を返す */
@@ -74,7 +77,9 @@ vault を、人が決めた git の同期先 (GitHub の非公開リポジトリ
   繰り返しても直らないので、\`conflicts\` のノートを人に見てもらいます
 - \`offline\` は、変更は手元に記録済みです。つながったときにもう一度同期すれば送られます
 
-同期先やアクセストークンは、人が画面かコマンドで決めます。エージェントからは変えられません。
+\`sync_status\` の \`auto\` が true なら、頼まれなくても同期しています。急がないなら \`sync_now\` は要りません。
+
+同期先・アクセストークン・自動で同期するかは、人が画面かコマンドで決めます。エージェントからは変えられません。
 
 ## ツール
 

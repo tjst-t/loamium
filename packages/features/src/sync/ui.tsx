@@ -5,7 +5,7 @@ import { Dialog } from '@loamium/ui/src/components/Dialog'
 import { drafts } from '@loamium/ui/src/drafts'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { vaultEvents } from '@loamium/ui/src/vault-events'
-import { syncApi, type SyncConfigRequest, type SyncProblem, type SyncResult, type SyncStatus } from './contract'
+import { needsHand, syncApi, type SyncConfigRequest, type SyncProblem, type SyncResult, type SyncStatus } from './contract'
 
 interface State {
   open: boolean
@@ -15,6 +15,11 @@ interface State {
   /** サーバーに届かなかった・断られた */
   error: string | null
 }
+
+/** これより前に同期していたら、画面に戻ったときに同期する */
+const RESUME_MS = 60_000
+/** 自動の同期はサーバーが進めるので、印が古くならないように見にいく */
+const POLL_MS = 30_000
 
 const messageOf = (error: unknown): string => (error instanceof Error ? error.message : String(error))
 
@@ -65,6 +70,16 @@ export class SyncStore {
     this.set({ busy: false })
   }
 
+  /** 画面に戻ってきたとき。自動なら、ほかの端末の変更を受け取っておく */
+  async resume(): Promise<void> {
+    await this.load()
+    const { status } = this.state
+    if (status === null || !status.auto || !status.ready || status.running) return
+    if (status.last?.problem !== undefined && needsHand(status.last.problem)) return
+    if (status.lastSyncAt !== null && Date.now() - Date.parse(status.lastSyncAt) < RESUME_MS) return
+    await this.now()
+  }
+
   /** 保存できたら true */
   async configure(change: SyncConfigRequest): Promise<boolean> {
     this.set({ error: null })
@@ -90,6 +105,20 @@ const troubleOf = ({ status }: State): SyncProblem | null => status?.last?.probl
 
 export function SyncButton(): JSX.Element {
   const state = useSync()
+  const { mode } = useShell()
+  const auto = state.status?.auto === true && mode === 'full'
+  useEffect(() => {
+    if (!auto) return
+    const visible = (): boolean => document.visibilityState === 'visible'
+    const onVisibility = (): void => { if (visible()) void syncStore.resume() }
+    const timer = setInterval(() => { if (visible()) void syncStore.load() }, POLL_MS)
+    document.addEventListener('visibilitychange', onVisibility)
+    onVisibility()
+    return () => {
+      clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisibility)
+    }
+  }, [auto])
   // 保存・外からの変更・同期の終わりのどれでも、ここで数え直す
   useEffect(() => {
     void syncStore.load()
@@ -206,10 +235,24 @@ function SyncDialog(): JSX.Element | null {
               onOpen={(path) => { close(); openNote(path); dismiss() }}
             />
           )}
+          {status.auto && status.problem === undefined && last?.problem !== undefined && !busy && (
+            <p className="dialog-hint">
+              {last.problem.code === 'conflict' ? 'このノートを直すと、自動でもう一度同期します'
+                : needsHand(last.problem) ? '自動の同期は休んでいます。直したら「今すぐ同期」を押すと、また始まります' : '少したつと、自動でやり直します'}
+            </p>
+          )}
           {last?.ok === true && !busy && (
             <p className="dialog-note" role="status">
               {last.pulled.length > 0 ? `${String(last.pulled.length)} ファイルを受け取りました` : last.pushed ? '変更を送りました' : 'そろっています'}
             </p>
+          )}
+          {mode === 'full' && (status.ready || status.auto) && (
+            <>
+              <div className="dialog-field dialog-choices">
+                <label><input type="checkbox" checked={status.auto} onChange={(event) => { void syncStore.configure({ auto: event.target.checked }) }} />自動で同期する</label>
+              </div>
+              <p className="dialog-hint">編集が止まると少したってから送ります。ほかの端末の変更は、10 分ごとと、この画面に戻ったときに受け取ります</p>
+            </>
           )}
           {mode !== 'full' && <p className="dialog-hint">このサーバーは書き込みを制限して動いているので、同期できません</p>}
           <div className="dialog-actions">

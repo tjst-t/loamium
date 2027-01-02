@@ -5,6 +5,7 @@ import { FailedError, UsageError, type Command, type Io } from '../command'
 function printStatus(now: SyncStatus, io: Io): void {
   io.out(`同期先: ${now.remoteUrl === '' ? '(未設定)' : now.remoteUrl}${now.branch === '' ? '' : ` (${now.branch})`}\n`)
   io.out(`トークン: ${now.hasToken ? `あり${now.tokenFromEnv ? ' (環境変数)' : ''}` : 'なし'}\n`)
+  io.out(`自動: ${now.auto ? 'する' : 'しない'}\n`)
   io.out(`最後の同期: ${now.lastSyncAt ?? 'まだ'}\n送っていない変更: ${String(now.changed)} ファイル、記録 ${String(now.unsent)} 回ぶん\n`)
   const problem = now.problem ?? now.last?.problem
   if (problem !== undefined) io.note(`⚠ ${problem.message}\n`)
@@ -26,9 +27,9 @@ export const syncCommands: Record<string, Command> = {
     usage: [
       ['sync', '今すぐ同期する (記録 → 受け取り → 送る)'],
       ['sync status', '同期先と、まだ送っていない変更'],
-      ['sync config [--remote <url>] [--token -] [--no-token]', '同期先を決める。トークンは標準入力から渡す'],
+      ['sync config [--remote <url>] [--token -] [--no-token] [--auto on|off]', '同期先と、自動で同期するかを決める。トークンは標準入力から渡す'],
     ],
-    options: ['remote', 'token'],
+    options: ['remote', 'token', 'auto'],
     flags: ['no-token'],
     async run(args, io) {
       const [action = 'now'] = args.rest
@@ -37,11 +38,13 @@ export const syncCommands: Record<string, Command> = {
       if (action !== 'config') throw new UsageError('sync / sync status / sync config のどれかを指定してください')
       const remoteUrl = args.value('remote')
       const token = args.value('token')
+      const auto = args.value('auto')
+      if (auto !== undefined && auto !== 'on' && auto !== 'off') throw new UsageError('--auto は on か off です')
       // 引数に書いたトークンは、シェルの履歴と ps に残る
       if (token !== undefined && token !== '-') throw new UsageError('トークンは標準入力から渡してください: loamium sync config --token - < ファイル')
       const secret = args.has('no-token') ? '' : token === undefined ? undefined : (await io.stdin()).trim()
       if (token !== undefined && secret === '') throw new UsageError('標準入力にトークンがありません')
-      const change = { ...(remoteUrl === undefined ? {} : { remoteUrl }), ...(secret === undefined ? {} : { token: secret }) }
+      const change = { ...(remoteUrl === undefined ? {} : { remoteUrl }), ...(secret === undefined ? {} : { token: secret }), ...(auto === undefined ? {} : { auto: auto === 'on' }) }
       printStatus(Object.keys(change).length === 0 ? await api.syncStatus() : await api.setSync(change), io)
     },
   },

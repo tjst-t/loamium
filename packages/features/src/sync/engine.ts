@@ -21,6 +21,7 @@ import { git, GitMissingError, redact, TIMED_OUT, type GitResult } from './git'
 const TOKEN_ENV = 'LOAMIUM_SYNC_TOKEN'
 const TOKEN_FILE = 'sync-credentials.json'
 const STATE_FILE = 'sync.json'
+const AUTO_FILE = 'sync-auto.json'
 /** 送る直前に、ほかの端末が先に送っていることがある */
 const PUSH_TRIES = 3
 const NO_HOOKS = ['-c', 'core.hooksPath=/dev/null']
@@ -71,10 +72,15 @@ interface Repo { branch: string; remoteUrl: string; upstream: string }
 
 export class Sync {
   private running: Promise<SyncResult> | null = null
-  private last: SyncResult | null = null
+  private autoOn: boolean | null = null
+  /** 最後の同期の結果 */
+  last: SyncResult | null = null
+  /** 最後の同期が終わった時刻 (ミリ秒)。起動してからまだなら 0 */
+  lastRunAt = 0
 
   constructor(private ctx: Context) {}
 
+  get isRunning(): boolean { return this.running !== null }
   private get root(): string { return this.ctx.vault.config.root }
   private get home(): string { return join(this.root, '.loamium') }
 
@@ -137,7 +143,7 @@ export class Sync {
     const token = await this.token()
     const status: SyncStatus = {
       ready: false, remoteUrl: '', branch: '', hasToken: token !== '', tokenFromEnv: (process.env[TOKEN_ENV] ?? '') !== '',
-      running: this.running !== null, changed: 0, unsent: 0, lastSyncAt: await this.lastSyncAt(), last: this.last,
+      auto: await this.auto(), running: this.isRunning, changed: 0, unsent: 0, lastSyncAt: await this.lastSyncAt(), last: this.last,
     }
     try {
       await this.assertRepo()
@@ -151,6 +157,12 @@ export class Sync {
       status.problem = problemOf(error)
     }
     return status
+  }
+
+  /** まだ送っていないものがあるか。通信はしない */
+  async hasUnsent(): Promise<boolean> {
+    const { upstream } = await this.repo()
+    return await this.changed() > 0 || await this.unsent(upstream) > 0
   }
 
   private async changed(): Promise<number> {
@@ -185,11 +197,16 @@ export class Sync {
       if (error instanceof SyncError) result.conflicts = error.conflicts
     }
     // git は vault のサービスを通らずにファイルを変えるので、したことをここで残す (ADR-0032)
-    await this.ctx.vault.audit('sync', '', {
-      committed: result.committed, pulled: result.pulled.length, pushed: result.pushed,
-      ...(result.problem === undefined ? {} : { failed: result.problem.code }),
-    })
+    // 自動の同期は何度も来るので、何もせず、前と同じ結果だったものは書かない
+    const idle = !result.committed && !result.pushed && result.pulled.length === 0
+    if (!idle || this.last === null || result.problem?.code !== this.last.problem?.code) {
+      await this.ctx.vault.audit('sync', '', {
+        committed: result.committed, pulled: result.pulled.length, pushed: result.pushed,
+        ...(result.problem === undefined ? {} : { failed: result.problem.code }),
+      })
+    }
     this.last = result
+    this.lastRunAt = Date.now()
     return result
   }
 
@@ -321,6 +338,7 @@ export class Sync {
     for (const key of ['remoteUrl', 'token'] as const) {
       if (request[key] !== undefined && typeof request[key] !== 'string') throw new InputError('invalid_config', `${key} は文字で書いてください`)
     }
+    if (request.auto !== undefined && typeof request.auto !== 'boolean') throw new InputError('invalid_config', 'auto は true か false で書いてください')
     const url = request.remoteUrl?.trim()
     const token = request.token?.trim()
     if (token !== undefined && /[\s\p{Cc}]/u.test(token)) throw new InputError('invalid_config', 'アクセストークンの書き方が違います')
@@ -349,8 +367,31 @@ export class Sync {
     }
     if (token === '') await rm(join(this.home, TOKEN_FILE), { force: true })
     else if (token !== undefined) await this.writeHome(TOKEN_FILE, { token })
-    await this.ctx.vault.audit('sync_config', '.loamium')
+    // 直したかもしれないので、休んでいた自動の同期をまた始める
+    if (token !== undefined) this.last = null
+    if (request.auto !== undefined) await this.setAuto(request.auto)
+    await this.ctx.vault.audit('sync_config', '.loamium', request.auto === undefined ? {} : { auto: request.auto })
     return this.status()
+  }
+
+  async auto(): Promise<boolean> {
+    this.autoOn ??= await this.readHome(AUTO_FILE, 'auto') === true
+    return this.autoOn
+  }
+
+  private async setAuto(on: boolean): Promise<void> {
+    if (on) {
+      try {
+        await this.repo()
+      } catch (error: unknown) {
+        const { code, message } = problemOf(error)
+        throw new InputError(code, message)
+      }
+      // 入れたらすぐ 1 回目を始める
+      if (!await this.auto()) this.lastRunAt = 0
+    }
+    await this.writeHome(AUTO_FILE, { auto: on })
+    this.autoOn = on
   }
 
   /** 途中で落ちても壊れたファイルを残さない。本人だけが読める */
@@ -362,19 +403,22 @@ export class Sync {
     await rename(temporary, join(this.home, name))
   }
 
-  private async readHome(name: string, key: string): Promise<string> {
+  private async readHome(name: string, key: string): Promise<unknown> {
     try {
       const value: unknown = JSON.parse(await readFile(join(this.home, name), 'utf8'))
-      const found = typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined
-      return typeof found === 'string' ? found : ''
+      return typeof value === 'object' && value !== null ? (value as Record<string, unknown>)[key] : undefined
     } catch {
-      return '' // 無い・壊れている
+      return undefined // 無い・壊れている
     }
   }
+  private async readText(name: string, key: string): Promise<string> {
+    const value = await this.readHome(name, key)
+    return typeof value === 'string' ? value : ''
+  }
 
-  private savedToken(): Promise<string> { return this.readHome(TOKEN_FILE, 'token') }
+  private savedToken(): Promise<string> { return this.readText(TOKEN_FILE, 'token') }
   private async token(): Promise<string> { return process.env[TOKEN_ENV] || await this.savedToken() }
-  private async lastSyncAt(): Promise<string | null> { return await this.readHome(STATE_FILE, 'lastSyncAt') || null }
+  private async lastSyncAt(): Promise<string | null> { return await this.readText(STATE_FILE, 'lastSyncAt') || null }
 
   /**
    * トークンの渡し方。**引数にも `.git/config` にも書かない** (引数は `ps` で、設定はほかの道具から見える)。

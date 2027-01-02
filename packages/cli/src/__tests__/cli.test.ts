@@ -284,6 +284,8 @@ describe('sync', () => {
     expect(JSON.parse((await cli(['sync', '--json'])).err)).toMatchObject({ error: 'no_repo' })
     expect((await cli(['sync', 'config', '--token', 'secret'])).code).toBe(2)
     expect((await cli(['sync', 'config', '--token', '-'], '\n')).code).toBe(2)
+    expect((await cli(['sync', 'config', '--auto', 'yes'])).code).toBe(2)
+    expect((await cli(['sync', 'config', '--auto', 'on'])).code).toBe(1)
     expect(await cli(['sync', 'config', '--token', '-'], 'secret\n')).toMatchObject({ code: 0, out: expect.stringContaining('トークン: あり') as unknown })
   })
 
@@ -294,6 +296,8 @@ describe('sync', () => {
       git('init', '-q', '--bare', '-b', 'main', remote)
       expect((await cli(['sync', 'config', '--remote', remote])).out).toContain(`同期先: ${remote} (main)`)
       expect(await cli(['sync'])).toMatchObject({ code: 0, out: '送りました\n' })
+      expect((await cli(['sync', 'config', '--auto', 'on'])).out).toContain('自動: する')
+      expect((await cli(['sync', 'config', '--auto', 'off'])).out).toContain('自動: しない')
       expect(await cli(['sync'])).toMatchObject({ code: 0, out: '変わったものはありません\n' })
       expect(git('-C', remote, 'show', 'main:b.md')).toContain('ほんぶん')
     } finally {

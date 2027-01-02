@@ -20,6 +20,11 @@ export interface SyncProblem {
   detail?: string
 }
 
+const NEEDS_HAND: readonly SyncCode[] = ['conflict', 'auth', 'not_found', 'unrelated', 'private_tracked']
+
+/** 人が直すまで、何度やっても同じ結果になるか。自動の同期はこのとき休む */
+export const needsHand = ({ code }: SyncProblem): boolean => NEEDS_HAND.includes(code)
+
 export interface SyncStatus {
   /** すぐ同期できるか。できないときは `problem` に足りないもの */
   ready: boolean
@@ -30,6 +35,8 @@ export interface SyncStatus {
   hasToken: boolean
   /** トークンが環境変数から来ている (画面からは変えられない) */
   tokenFromEnv: boolean
+  /** 自動で同期する */
+  auto: boolean
   running: boolean
   /** まだ記録していない、変えたファイルの数 */
   changed: number
@@ -58,6 +65,7 @@ export interface SyncConfigRequest {
   remoteUrl?: string
   /** アクセストークン。空なら消す */
   token?: string
+  auto?: boolean
 }
 
 export const syncApi = {

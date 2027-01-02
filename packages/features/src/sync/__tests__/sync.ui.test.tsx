@@ -9,7 +9,7 @@ import feature, { SyncButton, syncStore } from '../ui'
 
 const READY: SyncStatus = {
   ready: true, remoteUrl: 'https://example.com/v.git', branch: 'main', hasToken: true, tokenFromEnv: false,
-  running: false, changed: 2, unsent: 0, lastSyncAt: null, last: null,
+  auto: false, running: false, changed: 2, unsent: 0, lastSyncAt: null, last: null,
 }
 let status: SyncStatus
 let sent: { method: string; path: string; body: unknown }[]
@@ -101,6 +101,31 @@ describe('同期の画面', () => {
     type(document.querySelector('input[type="password"]') as HTMLInputElement, 'tok')
     await press('保存')
     expect(sent[1]?.body).toEqual({ token: 'tok' })
+  })
+
+  it('自動で同期するかを選べる', async () => {
+    await render()
+    await press('同期')
+    await act(async () => { document.querySelector<HTMLInputElement>('input[type="checkbox"]')?.click(); await Promise.resolve() })
+    expect(sent).toEqual([{ method: 'PUT', path: '/api/sync/config', body: { auto: true } }])
+  })
+
+  it('自動なら、画面に戻ったときに受け取る。同期したばかり・休んでいるときはしない', async () => {
+    const back = async (next: Partial<SyncStatus>): Promise<number> => {
+      status = { ...READY, auto: true, ...next }
+      sent = []
+      await act(async () => { document.dispatchEvent(new Event('visibilitychange')); await new Promise((done) => { setTimeout(done, 20) }) })
+      return sent.filter((item) => item.path === '/api/sync/now').length
+    }
+    const old = new Date(Date.now() - 120_000).toISOString()
+    status = { ...READY, auto: true, lastSyncAt: new Date().toISOString() }
+    await render()
+    expect(await back({ lastSyncAt: old })).toBe(1)
+    expect(await back({ lastSyncAt: new Date().toISOString() })).toBe(0)
+    const failed = { ok: false, committed: false, pulled: [], pushed: false, conflicts: [] }
+    expect(await back({ lastSyncAt: old, last: { ...failed, problem: { code: 'auth', message: 'x' } } })).toBe(0)
+    expect(await back({ lastSyncAt: old, last: { ...failed, problem: { code: 'offline', message: 'x' } } })).toBe(1)
+    expect(await back({ lastSyncAt: old, auto: false })).toBe(0)
   })
 
   it('書き込みを制限したサーバーでは、同期も設定もできない', async () => {

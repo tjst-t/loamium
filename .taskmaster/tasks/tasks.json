@@ -984,15 +984,15 @@
         "id": "75",
         "title": "Vault の自動同期",
         "description": "変更を自動で記録して送り、ほかの端末の変更を自動で受け取る。#37 の続き。",
-        "details": "#37 から分けた残り。編集が止まって 30〜60 秒で sync、画面に戻ったとき・定期 (10〜15 分) に受け取り、終了時に残りを送る (ADR-0032 (4))。入/切の設定を同期のダイアログに足す (既定は切)。Sync.now() をそのまま呼べばよい (同時に頼まれても 1 回だけ動く)。同期が起こした vault/change で、また同期しないこと。conflict・auth のときは繰り返さず、offline は間隔を空けて繰り返す。",
+        "details": "#37 から分けた残り。編集が止まって 30〜60 秒で sync、画面に戻ったとき・定期 (10〜15 分) に受け取り、終了時に残りを送る (ADR-0032 (4))。入/切の設定を同期のダイアログに足す (既定は切)。Sync.now() をそのまま呼べばよい (同時に頼まれても 1 回だけ動く)。同期が起こした vault/change で、また同期しないこと。conflict・auth のときは繰り返さず、offline は間隔を空けて繰り返す。\n\n実装 (2027-01-02): features/sync/auto.ts (AutoSync)。setTimeout を変更ごとに作らず 1 本の時計で判断する (エージェントの権限の文脈を引き継がないため)。設定は .loamium/sync-auto.json、変えるのは画面と `loamium sync config --auto on|off` だけ。休む失敗は contract の needsHand。",
         "testStrategy": "編集→自動で送られる。ほかの端末の変更→自動で届く。オフライン→戻ったら送る。競合したら繰り返さない。",
         "priority": "high",
         "dependencies": [
           "37"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-02T03:20:00.000Z"
+        "updatedAt": "2027-01-02T04:50:00.000Z"
       }
     ],
     "metadata": {
