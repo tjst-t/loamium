@@ -191,6 +191,65 @@ test.describe('検索', () => {
     await page.keyboard.press('Enter')
     await expect(body).toContainText('青いりんごの話')
   })
+
+  test.describe('詳細検索', () => {
+    test.use({
+      notes: {
+        '今日.md': '今日の本文\n',
+        'あ.md': '#果物 #赤\n\nりんごの話。[[い]] も見る\n\n![[う]]\n',
+        'い.md': `#果物\n\n${'長い文\n\n'.repeat(60)}最後にりんご\n`,
+        'う.md': '埋め込まれた文\n',
+      },
+    })
+
+    test('タグを重ねて絞り、一覧を残したまま続けて読み、条件は読み直しても戻る', async ({ page, openNote }) => {
+      await openNote('今日.md')
+      await page.keyboard.press('Control+Shift+F')
+      const results = page.locator('.search-results > li')
+      const preview = page.getByRole('complementary', { name: 'プレビュー' })
+      await page.getByLabel('タグで絞り込む').selectOption('果物')
+      await expect(results).toHaveCount(2)
+      await page.getByLabel('タグで絞り込む').selectOption('赤')
+      await expect(results).toHaveCount(1)
+      await page.getByRole('button', { name: 'タグ 赤 を外す' }).click()
+      await page.getByLabel('キーワード').fill('りんご')
+      await page.getByLabel('並び順').selectOption('name')
+      await expect(results.locator('.search-result-title')).toHaveText(['あ', 'い'])
+
+      await results.nth(0).locator('.search-result').click()
+      await expect(preview).toContainText('りんごの話')
+      await expect(preview.locator('.embed-card')).toContainText('埋め込まれた文')
+      await results.nth(1).locator('.search-line').click()
+      await expect(preview.getByText('最後にりんご')).toBeInViewport()
+      await expect(results).toHaveCount(2)
+
+      await page.reload()
+      await expect(results.locator('.search-result-title')).toHaveText(['あ', 'い'])
+      await expect(page.getByLabel('並び順')).toHaveValue('name')
+      await page.getByLabel('キーワード').fill('')
+      await page.getByRole('button', { name: 'りんご #果物', exact: true }).click()
+      await expect(page.getByLabel('キーワード')).toHaveValue('りんご')
+
+      await results.nth(0).locator('.search-result').click()
+      await preview.getByText('い', { exact: true }).click()
+      await expect(page.locator('.editor-body .ProseMirror')).toContainText('長い文')
+      await page.goBack()
+      await expect(results).toHaveCount(2)
+    })
+
+    test.describe('スマホ', () => {
+      test.use({ viewport: { width: 390, height: 780 }, hasTouch: true })
+
+      test('結果を押すとノートが開き、戻ると一覧に戻る', async ({ page }) => {
+        await page.goto('/?q=りんご&tag=果物')
+        await page.locator('.search-result', { hasText: 'い.md' }).tap()
+        await expect(page.locator('.editor-body .ProseMirror')).toContainText('最後にりんご')
+        await page.goBack()
+        await expect(page.locator('.search-results > li')).toHaveCount(2)
+        expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390)
+      })
+    })
+  })
 })
 
 test.describe('リネーム', () => {

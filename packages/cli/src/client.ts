@@ -7,6 +7,7 @@ import { filesApi, type VaultFile } from '@loamium/features/files/contract'
 import { generalApi, type GeneralChange, type GeneralSettings } from '@loamium/features/general/contract'
 import { linksApi, type Backlink, type OutgoingLink } from '@loamium/features/links/contract'
 import { propertiesApi, type NoteProperties, type PropertyKeyCount, type PropertyTypeChange, type PropertyTypes } from '@loamium/features/properties/contract'
+import { searchApi, type SearchFilters, type SearchResult } from '@loamium/features/search/contract'
 import { smartFoldersApi, type SmartFolder, type SmartFolderInput, type SmartFolderResult } from '@loamium/features/smart-folders/contract'
 import { syncApi, type SyncConfigRequest, type SyncConflict, type SyncLinkRequest, type SyncPick, type SyncResult, type SyncStatus } from '@loamium/features/sync/contract'
 import { tagsApi, type TagCount } from '@loamium/features/tags/contract'
@@ -54,13 +55,6 @@ async function call<T>(path: string, init?: RequestInit): Promise<T> {
 /** `..` は URL の側で畳まれて別の API に届いてしまうので、送る前に断る */
 const inUrl = (path: string): string => encodePath(normalizeVaultPath(path))
 const noteUrl = (path: string): string => `/api/notes/${inUrl(path)}`
-
-export interface SearchHitDto {
-  path: string
-  line: number
-  snippet: string
-  kind: 'title' | 'body'
-}
 
 export interface TreeNode {
   name: string
@@ -167,8 +161,7 @@ export const api = {
     call<{ scanned: number; changed: string[] }>(`/api/vault/fmt${dryRun ? '?dry-run=1' : ''}`, { method: 'POST' }),
 
   // 調べる
-  search: (query: string, limit?: number) =>
-    call<{ hits: SearchHitDto[]; truncated: boolean; loose?: true }>(`/api/search?q=${encodeURIComponent(query)}${limit === undefined ? '' : `&limit=${limit}`}`),
+  search: (query: string, filters: SearchFilters) => call<SearchResult>(searchApi.search(query, filters)),
   query: (query: string) => call<QueryResponse>(dataviewApi.run(), json('POST', { query })),
   backlinks: async (path: string) => (await call<{ backlinks: Backlink[] }>(linksApi.backlinks(path))).backlinks,
   links: async (path: string) => (await call<{ links: OutgoingLink[] }>(linksApi.links(path))).links,

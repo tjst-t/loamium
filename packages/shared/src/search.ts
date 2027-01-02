@@ -209,6 +209,26 @@ export function rankHits(hits: SearchHit[]): SearchHit[] {
   })
 }
 
+/** 並び順。relevance = 一致の強さ、updated = 更新の新しい順、name = ノート名順 */
+export const SEARCH_SORTS = ['relevance', 'updated', 'name'] as const
+export type SearchSort = typeof SEARCH_SORTS[number]
+
+export const isSearchSort = (value: unknown): value is SearchSort => SEARCH_SORTS.some((sort) => sort === value)
+
+/** ノートごとにまとめて並べ替える。1 つのノートの中の並びは変えない */
+export function sortHits(hits: readonly SearchHit[], sort: SearchSort, updated: ReadonlyMap<string, string>): SearchHit[] {
+  if (sort === 'relevance') return [...hits]
+  const notes = new Map<string, SearchHit[]>()
+  for (const hit of hits) notes.set(hit.path, [...notes.get(hit.path) ?? [], hit])
+  const nameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '')
+  const byPath = (a: string, b: string): number => a.localeCompare(b, 'ja', { numeric: true })
+  return [...notes].sort(([a], [b]) => {
+    // ISO 8601 は文字のまま比べられる
+    const first = sort === 'name' ? byPath(nameOf(a), nameOf(b)) : (updated.get(b) ?? '').localeCompare(updated.get(a) ?? '', 'en')
+    return first !== 0 ? first : byPath(a, b)
+  }).flatMap(([, own]) => own)
+}
+
 /** ノートをまたいで探して並べる。打ったとおりでは 1 件も無いときだけ、綴りの近いものを探す (`loose`) */
 export function searchNotes(
   notes: readonly { path: string; content: string }[], query: string,

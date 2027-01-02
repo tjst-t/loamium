@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { pathFromSearch, searchForPath } from '../route'
+import { EMPTY_SEARCH, pathFromSearch, searchForPath, searchForQuery, searchParamsFromSearch } from '../route'
 
 describe('pathFromSearch', () => {
   it('?path= から vault パスを取り出す', () => {
@@ -34,5 +34,18 @@ describe('searchForPath', () => {
 
   it('null なら空 (ルート)', () => {
     expect(searchForPath(null)).toBe('')
+  })
+})
+
+describe('詳細検索の条件', () => {
+  it('タグの並びと並び順まで、URL から元に戻る', () => {
+    const params = { q: '監査 ログ', tags: ['仕事', 'R&D/A'], folder: '資料', sort: 'updated' as const }
+    expect(searchParamsFromSearch(searchForQuery(params))).toEqual(params)
+  })
+
+  it('タグ 1 つだけの前の URL も読める。知らない並び順は既定にする', () => {
+    expect(searchParamsFromSearch('?q=&tag=a&sort=size')).toEqual({ ...EMPTY_SEARCH, tags: ['a'] })
+    expect(searchForQuery(EMPTY_SEARCH)).toBe('?q=')
+    expect(searchParamsFromSearch('?path=a.md')).toBeNull()
   })
 })

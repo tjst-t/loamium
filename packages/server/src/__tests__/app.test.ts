@@ -1,6 +1,6 @@
 /** @vitest-environment node */
 import { describe, it, expect, beforeEach, afterEach } from 'vitest'
-import { mkdtemp, rm, writeFile, readFile, mkdir } from 'node:fs/promises'
+import { mkdtemp, rm, writeFile, readFile, mkdir, utimes } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { Context } from 'cordis'
@@ -697,6 +697,26 @@ describe('REST: search の絞り込み (task #8)', () => {
     expect(body.hits).toEqual([{
       path: 'work.md', line: 0, snippet: 'work.md', match: { start: 0, length: 0 }, kind: 'title',
     }])
+  })
+
+  it('tag を並べると、全部が付いたノートだけになる', async () => {
+    await writeFile(join(root, 'both.md'), '#仕事/調査 と #急ぎ\n')
+    await ctx.noteIndex.start()
+    const paths = async (query: string): Promise<string[]> =>
+      ((await (await call(`/api/search?q=&${query}`)).json()) as { hits: { path: string }[] }).hits.map((h) => h.path)
+    expect(await paths(`tag=${encodeURIComponent('仕事')}`)).toEqual(['both.md', 'work.md'])
+    expect(await paths(`tag=${encodeURIComponent('仕事')}&tag=${encodeURIComponent('急ぎ')}`)).toEqual(['both.md'])
+  })
+
+  it('sort で並べ替えてから切り詰め、更新日時を添える。知らない並び順は断る', async () => {
+    await utimes(join(root, 'work.md'), new Date('2020-01-01T00:00:00Z'), new Date('2020-01-01T00:00:00Z'))
+    await utimes(join(root, '日誌/day.md'), new Date('2021-01-01T00:00:00Z'), new Date('2021-01-01T00:00:00Z'))
+    const get = async (sort: string): Promise<{ hits: { path: string }[]; truncated: boolean; updated: Record<string, string> }> =>
+      (await call(`/api/search?q=${encodeURIComponent('メモ')}&limit=1&sort=${sort}`)).json() as never
+    expect(await get('updated')).toMatchObject({ hits: [{ path: '日誌/day.md' }], truncated: true, updated: { '日誌/day.md': '2021-01-01T00:00:00.000Z' } })
+    expect((await get('name')).hits[0]?.path).toBe('日誌/day.md')
+    expect((await get('relevance')).updated).toEqual({ 'work.md': '2020-01-01T00:00:00.000Z' })
+    expect((await call('/api/search?q=a&sort=size')).status).toBe(400)
   })
 
   it('条件が何も無ければ空 (vault 全件を返さない)', async () => {

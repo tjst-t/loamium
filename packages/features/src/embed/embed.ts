@@ -95,6 +95,31 @@ function rootCard(target: string): HTMLElement {
   return el
 }
 
+/** エディタの外で、ノート 1 つを読むだけの形で描く (検索のプレビュー)。`markdown` は frontmatter を除いた本文 */
+export function readOnlyNote(path: string, markdown: string): HTMLElement {
+  const el = document.createElement('div')
+  el.className = 'embed-body'
+  const root: RootCard = {
+    el,
+    run: { left: MAX_CARDS, used: new Map() },
+    fill: () => {
+      root.run = { left: MAX_CARDS, used: new Map() }
+      el.replaceChildren(renderMarkdown(markdown, {
+        from: path,
+        embed: (target) => {
+          const card = emptyCard()
+          fillCard(card, target, path, [{ path, heading: null }], root.run)
+          return card
+        },
+      }))
+    },
+  }
+  root.fill()
+  // 憶えている中身が古いかもしれない
+  void refreshEmbeds(() => [root])
+  return el
+}
+
 /** この画面に出ているカード。外れたものは忘れる */
 function rootsIn(view: EditorView): RootCard[] {
   for (const root of roots) if (!root.el.isConnected) roots.delete(root)
@@ -102,8 +127,8 @@ function rootsIn(view: EditorView): RootCard[] {
 }
 
 /** 埋め込み元が変わったかもしれない。届くまでいまの中身を出しておく */
-async function refreshEmbeds(view: EditorView): Promise<void> {
-  const used = new Map(rootsIn(view).flatMap((root) => [...root.run.used]))
+async function refreshEmbeds(shown: () => readonly RootCard[]): Promise<void> {
+  const used = new Map(shown().flatMap((root) => [...root.run.used]))
   const changed = new Set<string>()
   await Promise.all([...used].map(async ([key, { from, target }]) => {
     const before = JSON.stringify(cache.get(key))
@@ -112,7 +137,7 @@ async function refreshEmbeds(view: EditorView): Promise<void> {
     if (after !== null && JSON.stringify(after) !== before) changed.add(key)
   }))
   if (changed.size === 0) return
-  for (const root of rootsIn(view)) if ([...root.run.used.keys()].some((key) => changed.has(key))) root.fill()
+  for (const root of shown()) if ([...root.run.used.keys()].some((key) => changed.has(key))) root.fill()
 }
 
 function emptyCard(): HTMLElement {
@@ -198,7 +223,8 @@ const embedPlugin = new Plugin({
   key: new PluginKey('loamium-embed'),
   view(view) {
     // 別のノートを直して戻ってきたときのために、開いた時点でも確かめる
-    void refreshEmbeds(view)
+    const shown = (): RootCard[] => rootsIn(view)
+    void refreshEmbeds(shown)
     let { notes } = getEditorEnv()
     return {
       update() {
@@ -209,7 +235,7 @@ const embedPlugin = new Plugin({
         notes = next
         if (!same) for (const root of rootsIn(view)) root.fill()
       },
-      destroy: vaultEvents.subscribe(() => { void refreshEmbeds(view) }),
+      destroy: vaultEvents.subscribe(() => { void refreshEmbeds(shown) }),
     }
   },
   props: {

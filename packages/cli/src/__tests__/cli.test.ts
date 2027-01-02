@@ -92,6 +92,8 @@ describe('REST と 1:1', () => {
     [['ls'], '/api/notes'],
     [['tree'], '/api/tree'],
     [['search', 'ほんぶん'], `/api/search?q=${encodeURIComponent('ほんぶん')}`],
+    [['search', '--tag', '仕事', '--tag', '無い', '--folder', 'x', '--sort', 'name'], `/api/search?q=&tag=${encodeURIComponent('仕事')}&tag=${encodeURIComponent('無い')}&folder=x&sort=name`],
+    [['search', '--tag', '仕事'], `/api/search?q=&tag=${encodeURIComponent('仕事')}`],
     [['backlinks', 'b.md'], '/api/backlinks?path=b.md'],
     [['links', 'a.md'], '/api/links?path=a.md'],
     [['broken-links'], '/api/broken-links'],

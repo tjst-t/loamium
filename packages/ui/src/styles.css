@@ -1311,10 +1311,38 @@ button.markdown-wikilink:hover { text-decoration: underline; }
 .search-result:hover, .search-line:hover { background: var(--hover); }
 .search-result-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
 .search-result-title { min-width: 0; font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.search-result-path { flex: 0 2 auto; min-width: 0; margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-result-path { flex: 0 20 auto; min-width: 0; margin-left: auto; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .search-line { display: flex; align-items: baseline; gap: 8px; padding-block: 2px; }
 .search-line-no { flex: none; min-width: 2.6em; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
 .search-line-text { min-width: 0; font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-result-date { flex: none; font-size: 10.5px; white-space: nowrap; color: var(--ink-3); }
+.search-tag { display: inline-flex; align-items: center; gap: 4px; max-width: 100%; padding: 3px 6px 3px 9px; border-radius: 7px; background: var(--accent-soft); font-size: 12px; font-weight: 600; color: var(--accent-strong); }
+.search-tag:hover { background: color-mix(in srgb, var(--accent) 22%, var(--paper)); }
+/* 履歴は 1 行。多ければ横に送る */
+.search-history { display: flex; flex: none; align-items: center; gap: 6px; padding: 5px 16px; border-bottom: 1px solid var(--rule); overflow-x: auto; scrollbar-width: none; font-size: 11.5px; color: var(--ink-3); }
+.search-history > * { flex: none; }
+.search-history button { max-width: 220px; padding: 2px 9px; border: 1px solid var(--rule); border-radius: 11px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.search-history button:hover { background: var(--hover); }
+.search-history .search-history-clear { border-color: transparent; color: var(--ink-3); }
+/* 隣で読む画面。一覧とプレビューは別々にスクロールする */
+.search-list { flex: 1; min-width: 0; }
+.search-results li[aria-current] > .search-result { background: var(--active); }
+.search-results li[aria-current] .search-result-title { color: var(--accent-strong); }
+@media (min-width: 961px) {
+  .main > .search-page.is-advanced { flex: 1 1 0; min-height: 0; }
+  .search-main { display: flex; flex: 1; min-height: 0; }
+  .search-list { overflow: auto; }
+}
+.search-preview { display: flex; flex: 1.1; flex-direction: column; min-width: 0; border-left: 1px solid var(--rule); }
+.search-preview-head { display: flex; flex: none; align-items: center; gap: 8px; padding: 7px 10px 7px 16px; border-bottom: 1px solid var(--rule); }
+.search-preview-head > svg { flex: none; color: var(--ink-3); }
+.search-preview-title { flex: 1; min-width: 0; line-height: 1.35; }
+.search-preview-title > * { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.search-preview-title strong { font-size: 13px; }
+.search-preview-title small { font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
+.search-preview-head .btn { flex: none; padding: 3px 12px; font-size: 12.5px; }
+.search-preview-body { flex: 1; min-height: 0; margin: 0; overflow: auto; }
+.search-preview-body .ProseMirror > .embed-body { padding: 14px 22px 32px 28px; }
 
 /* ============================================================ 設定の画面 */
 
@@ -1452,6 +1480,8 @@ body.is-drawer-open { overflow: hidden; }
   .task-menu-item { display: flex; align-items: center; }
   .sync-rest summary { min-height: var(--tap); align-content: center; }
   .search-line { align-items: center; }
+  .search-tag { min-height: var(--tap); padding-inline: 12px 10px; font-size: 14px; }
+  .search-history button { min-height: 36px; padding-inline: 13px; border-radius: 18px; font-size: 13px; }
   .tag-pill { min-height: 36px; padding-inline: 14px; }
   .save-status { min-height: 36px; }
   .toc-fold { position: relative; width: 32px; height: 32px; font-size: 12px; opacity: 1; }
@@ -1544,7 +1574,7 @@ body.is-drawer-open { overflow: hidden; }
   /* 左は折りたたみのつまみのぶんだけ確保する (画面端で切れないように) */
   .editor-body { padding: 12px 14px calc(64px + env(safe-area-inset-bottom)) 20px; }
   .search-field { flex-basis: 100%; }
-  .search-bar select { flex: 1 1 0; min-width: 0; max-width: none; }
+  .search-bar select { flex: 1 1 120px; min-width: 0; max-width: none; }
   .search-results { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
 
   .settings-page { display: block; }

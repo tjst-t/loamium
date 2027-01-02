@@ -878,16 +878,16 @@
         "id": "66",
         "title": "詳細検索ページの残り: 並び順・履歴・プレビュー",
         "description": "検索結果を並べ替え、開かずに中身を確かめられる。",
-        "details": "main: 並び順の指定・検索履歴・右カラムの読み取り専用プレビュー・複数タグの AND。rebuild は語 / タグ 1 つ / フォルダのみで、結果を押すと検索画面を離れる。",
+        "details": "main: 並び順の指定・検索履歴・右カラムの読み取り専用プレビュー・複数タグの AND。rebuild は語 / タグ 1 つ / フォルダのみで、結果を押すと検索画面を離れる。 【2027-01-02 完了】並び順 (relevance / updated / name) とタグの AND (`tag=` を並べる) は /api/search が行い、画面・CLI (`search --tag --folder --sort`)・エージェントの search が同じ規則を使う。条件は全部 URL に載る。プレビューは幅 961px 以上だけで、狭い画面は押すとノートを開く。描くのは埋め込みと同じ部品 (embed.ts の readOnlyNote)。履歴は localStorage だけ (Enter か結果を選んだときに 12 件まで)。",
         "testStrategy": "更新順に並べ替えられ、条件が URL で再現する / 一覧を残したまま複数の結果を読める。",
         "priority": "low",
         "dependencies": [
           "8",
           "65"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2027-01-02T08:15:00.000Z"
       },
       {
         "id": "67",

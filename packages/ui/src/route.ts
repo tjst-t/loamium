@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { isSearchSort, type SearchSort } from '@loamium/shared'
 
 /**
  * URL ルーティング (task #2)。
@@ -12,27 +13,32 @@ const PATH_PARAM = 'path'
 /** 詳細検索ページの条件 (task #8)。1 つでも入っていれば検索ページを開く */
 export interface SearchParams {
   q: string
-  tag: string
+  /** 全部が付いたノートだけ */
+  tags: readonly string[]
   folder: string
+  sort: SearchSort
 }
 
-const EMPTY_SEARCH: SearchParams = { q: '', tag: '', folder: '' }
+export const EMPTY_SEARCH: SearchParams = { q: '', tags: [], folder: '', sort: 'relevance' }
 
 export function searchParamsFromSearch(search: string): SearchParams | null {
   const params = new URLSearchParams(search)
   if (!['q', 'tag', 'folder'].some((key) => params.has(key))) return null
+  const sort = params.get('sort')
   return {
     q: params.get('q') ?? '',
-    tag: params.get('tag') ?? '',
+    tags: [...new Set(params.getAll('tag').filter((tag) => tag !== ''))],
     folder: params.get('folder') ?? '',
+    sort: isSearchSort(sort) ? sort : 'relevance',
   }
 }
 
 export function searchForQuery(params: SearchParams): string {
   const query = new URLSearchParams()
   query.set('q', params.q)
-  if (params.tag !== '') query.set('tag', params.tag)
+  for (const tag of params.tags) query.append('tag', tag)
   if (params.folder !== '') query.set('folder', params.folder)
+  if (params.sort !== 'relevance') query.set('sort', params.sort)
   return `?${query.toString()}`
 }
 

@@ -16,7 +16,7 @@ import { BREAKPOINT, useIsMobile } from './use-media'
 import { matchesKeys, ShellProvider, type Shell } from './feature'
 import { editorPlugins, enabledFeatures } from './features'
 import { scrollToTextWhenReady } from './scroll-to-text'
-import { pathFromSearch, searchParamsFromSearch, useRoute } from './route'
+import { EMPTY_SEARCH, pathFromSearch, searchParamsFromSearch, useRoute } from './route'
 import { forgetNoteViewState, renameNoteViewState } from './editor/view-state'
 import {
   ApiError, createFolder, createNote, fetchJournal, fetchServerInfo, fetchTags, fetchTree,
@@ -261,14 +261,14 @@ export function App(): JSX.Element {
   /** 詳細検索ページを開く (task #8) */
   const openSearchPage = useCallback(() => {
     setFeatureView(null)
-    navigateSearch({ q: '', tag: '', folder: '' }, { replace: false })
+    navigateSearch(EMPTY_SEARCH, { replace: false })
     dismiss()
   }, [dismiss, navigateSearch])
 
   /** タグをクリックしたら詳細検索へ (task #8 / #9) */
   const openTag = useCallback((tag: string) => {
     setFeatureView(null)
-    navigateSearch({ q: '', tag, folder: '' }, { replace: false })
+    navigateSearch({ ...EMPTY_SEARCH, tags: [tag] }, { replace: false })
     dismiss()
   }, [dismiss, navigateSearch])
 

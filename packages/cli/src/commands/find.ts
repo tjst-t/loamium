@@ -1,4 +1,4 @@
-import { OPTION_COLORS, PROPERTY_TYPES as TYPES, type PropertyDef, type PropertyOption, type PropertyType, type QueryResult } from '@loamium/shared'
+import { isSearchSort, OPTION_COLORS, PROPERTY_TYPES as TYPES, SEARCH_SORTS, type PropertyDef, type PropertyOption, type PropertyType, type QueryResult } from '@loamium/shared'
 import type { SmartFolder } from '@loamium/features/smart-folders/contract'
 import type { TaskVocab, VocabItem } from '@loamium/features/tasks/contract'
 import { api } from '../client'
@@ -65,12 +65,22 @@ function printFolders(folders: readonly SmartFolder[], io: Io): void {
 /** 調べる・プロパティ・タスク */
 export const findCommands: Record<string, Command> = {
   search: {
-    usage: [['search <query>', 'ノート名と本文を全文検索する。語を並べると全部を含むもの (--limit N)']],
-    options: ['limit'],
+    usage: [['search <query>', 'ノート名と本文を全文検索する。語を並べると全部を含むもの (--limit N)'],
+      ['  --tag T --folder P', '絞り込む。--tag を並べると全部が付いたもの。検索語は省ける'],
+      ['  --sort updated|name', '更新の新しい順・ノート名順に並べる (省くと一致の強い順)']],
+    options: ['limit', 'tag', 'folder', 'sort'],
     async run(args, io) {
       const limit = args.value('limit')
-      const { hits, truncated, loose } = await api.search(
-        need(args.rest.join(' '), '検索語'), limit === undefined ? undefined : wholeNumber(limit, '--limit '))
+      const tags = args.values('tag')
+      const folder = args.value('folder')
+      const sort = args.value('sort') ?? 'relevance'
+      if (!isSearchSort(sort)) throw new UsageError(`--sort は ${SEARCH_SORTS.join(' / ')} のどれかです: ${sort}`)
+      const query = args.rest.join(' ')
+      const { hits, truncated, loose } = await api.search(tags.length > 0 || folder !== undefined ? query : need(query, '検索語'), {
+        tags, sort,
+        ...(folder === undefined ? {} : { folder }),
+        ...(limit === undefined ? {} : { limit: wholeNumber(limit, '--limit ') }),
+      })
       // grep 互換の `path:line: text` 形式にして、エディタから飛べるようにする
       for (const hit of hits) io.out(`${hit.path}:${hit.line}: ${hit.snippet}\n`)
       if (hits.length === 0) io.note('一致するノートはありませんでした\n')

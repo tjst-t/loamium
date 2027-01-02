@@ -1,4 +1,5 @@
-import { noteHasTag, normalizeVaultPath, rankHits, searchNotes, type SearchHit } from '@loamium/shared'
+import { isSearchSort, noteHasTag, normalizeVaultPath, rankHits, searchNotes, SEARCH_SORTS, sortHits, type SearchHit, type SearchSort } from '@loamium/shared'
+import { InputError } from '@loamium/server/src/errors'
 import { defineFeature } from '@loamium/server/src/feature'
 import type { Context } from 'cordis'
 import type { SearchResult } from './contract'
@@ -11,8 +12,15 @@ export interface SearchOptions {
   limit: number
   /** このフォルダ配下だけ (vault 相対) */
   folder?: string | undefined
-  /** このタグが付いたノートだけ。親タグは子タグにも一致する */
-  tag?: string | undefined
+  /** 全部のタグが付いたノートだけ。親タグは子タグにも一致する */
+  tags: readonly string[]
+  sort: SearchSort
+}
+
+function sortOf(value: unknown): SearchSort {
+  if (value === undefined || value === '') return 'relevance'
+  if (!isSearchSort(value)) throw new InputError('invalid_sort', `並び順は ${SEARCH_SORTS.join(' / ')} のどれかです: ${String(value)}`)
+  return value
 }
 
 /**
@@ -32,14 +40,14 @@ async function runSearch(
   const folder = options.folder === undefined || options.folder === ''
     ? null
     : `${normalizeVaultPath(options.folder)}/`
-  const tag = options.tag === undefined || options.tag === '' ? null : options.tag
-  if (query === '' && folder === null && tag === null) return { hits: [], truncated: false }
+  const tags = options.tags.filter((tag) => tag.trim() !== '')
+  if (query === '' && folder === null && tags.length === 0) return { hits: [], truncated: false, updated: {} }
 
   const paths = ctx.noteIndex.paths().filter((path) => folder === null || path.startsWith(folder))
   const notes = (await Promise.all(paths.map(async (path) => {
     try {
       const content = await ctx.vault.read(path)
-      return tag !== null && !noteHasTag(content, tag) ? [] : [{ path, content }]
+      return tags.every((tag) => noteHasTag(content, tag)) ? [{ path, content }] : []
     } catch {
       // 走査中に消えたファイルで検索全体を落とさない
       return []
@@ -50,7 +58,26 @@ async function runSearch(
   const { hits, loose } = query === ''
     ? { hits: rankHits(notes.map(({ path }) => nameOnly(path))), loose: false }
     : searchNotes(notes, query)
-  return { hits: hits.slice(0, options.limit), truncated: hits.length > options.limit, ...(loose ? { loose } : {}) }
+
+  // 更新順は、切り詰める前に全部の日時が要る
+  const all = options.sort === 'updated' ? await mtimesOf(ctx, hits) : new Map<string, string>()
+  const shown = sortHits(hits, options.sort, all).slice(0, options.limit)
+  const updated = options.sort === 'updated' ? all : await mtimesOf(ctx, shown)
+  return {
+    hits: shown,
+    truncated: hits.length > options.limit,
+    ...(loose ? { loose } : {}),
+    updated: Object.fromEntries([...new Set(shown.map((hit) => hit.path))].flatMap((path) => {
+      const at = updated.get(path)
+      return at === undefined ? [] : [[path, at]]
+    })),
+  }
+}
+
+async function mtimesOf(ctx: Context, hits: readonly SearchHit[]): Promise<Map<string, string>> {
+  const paths = [...new Set(hits.map((hit) => hit.path))]
+  const found = await Promise.all(paths.map(async (path) => [path, await ctx.vault.mtime(path)] as const))
+  return new Map(found.flatMap(([path, at]) => (at === undefined ? [] : [[path, at] as const])))
 }
 
 const nameOnly = (path: string): SearchHit => ({
@@ -73,7 +100,8 @@ export const searchFeature = defineFeature({
         query,
         limit: Number.isFinite(limit) && limit > 0 ? limit : DEFAULT_LIMIT,
         folder: c.req.query('folder'),
-        tag: c.req.query('tag'),
+        tags: c.req.queries('tag') ?? [],
+        sort: sortOf(c.req.query('sort')),
       })
       return c.json({ query, ...result })
     })
@@ -89,7 +117,8 @@ export const searchFeature = defineFeature({
       parameters: {
         query: { type: 'string', description: '検索語。空白区切りで AND。大小文字・全角半角は区別しない。空でも folder / tag で絞れる' },
         folder: { type: 'string', description: 'このフォルダ配下だけに絞る (vault 相対)' },
-        tag: { type: 'string', description: 'このタグが付いたノートだけに絞る。親タグは子タグにも一致する' },
+        tag: { type: 'string', description: 'このタグが付いたノートだけに絞る。カンマで区切ると全部が付いたもの。親タグは子タグにも一致する' },
+        sort: { type: 'string', description: '並び順。relevance (一致の強い順・既定) / updated (更新の新しい順) / name (ノート名順)' },
         limit: { type: 'number', description: `最大件数 (既定 ${DEFAULT_LIMIT})` },
       },
       run: async (ctx, args) => {
@@ -98,7 +127,8 @@ export const searchFeature = defineFeature({
           query: String(args['query'] ?? ''),
           limit: Number.isFinite(limit) && limit > 0 ? limit : DEFAULT_LIMIT,
           folder: args['folder'] === undefined ? undefined : String(args['folder']),
-          tag: args['tag'] === undefined ? undefined : String(args['tag']),
+          tags: String(args['tag'] ?? '').split(','),
+          sort: sortOf(args['sort']),
         })
       },
     },
@@ -137,6 +167,12 @@ export const searchFeature = defineFeature({
 
 \`folder\` (vault 相対パス) と \`tag\` で絞れます。\`query\` を空にして \`tag\` だけ渡すと、
 そのタグが付いたノートの一覧になります (\`tags\` トピックも参照)。
+\`tag\` は \`仕事,進行中\` のようにカンマで並べると、**全部が付いたノート**だけになります (REST では \`tag=\` を並べます)。
+
+## 並び順
+
+\`sort\` は \`relevance\` (一致の強い順・既定)・\`updated\` (更新の新しい順)・\`name\` (ノート名順)。
+どれでも、1 つのノートの一致は続けて並びます。\`updated\` の欄に、返したノートの更新日時が入ります。
 `,
     },
   ],
