@@ -2,6 +2,7 @@ import { createContext, useContext, type JSX, type ReactNode } from 'react'
 import type { MilkdownPlugin } from '@milkdown/kit/ctx'
 import type { ServerMode } from '@loamium/shared'
 import type { TreeNode } from './api'
+import type { MenuItem } from './components/ContextMenu'
 import type { SearchParams } from './route'
 
 /**
@@ -59,6 +60,8 @@ export interface UiFeature {
   }
   /** 新規ノートの作り方を足す (テンプレートなど)。「新規ノート」のボタンを押したときに並ぶ */
   newNote?: NewNoteWay
+  /** ツリーの行のメニューに足す項目 (ノート・フォルダ・添付)。足さないなら空 */
+  entryMenu?: (node: TreeNode) => MenuItem[]
   /** 画面全体に重ねるもの (コマンドパレットなど)。開閉は機能側が持つ */
   overlay?: () => JSX.Element | null
   /**
@@ -177,6 +180,8 @@ export interface Shell {
   createEntry: (parent: string, name: string, kind: 'folder' | 'note') => void
   /** 空のノートのほかに、機能が足した作り方 */
   newNoteWays: readonly NewNoteWay[]
+  /** 機能が足した、ツリーの行のメニューの項目 */
+  entryMenu: (node: TreeNode) => MenuItem[]
   /** リネーム・移動 (本文中の [[リンク]] はサーバー側で追従する) */
   renameEntry: (from: string, to: string) => void
   /** ノートか添付を同じフォルダに複製する。ノートなら複製したほうを開く */

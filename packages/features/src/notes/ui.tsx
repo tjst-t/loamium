@@ -227,7 +227,7 @@ function ActionButton({ label, onClick, children }: { label: string; onClick: ()
 /** ツリーのメニューとダイアログ。サイドバーに切られないように画面全体に重ねる */
 function TreeOverlay(): JSX.Element | null {
   const { menu, dialog, newNoteMenu } = useTree()
-  const { openNote, newNoteWays, copyEntry } = useShell()
+  const { openNote, newNoteWays, copyEntry, entryMenu } = useShell()
   const newParent = useParentFolder()
   if (newNoteMenu !== null) {
     return (
@@ -270,6 +270,7 @@ function TreeOverlay(): JSX.Element | null {
       ...(node.type === 'folder' ? [] : [
         { label: '複製', icon: <CopyPlus size={14} />, run: () => { copyEntry(node.path) } },
       ]),
+      ...entryMenu(node),
       'separator',
       { label: '削除…', icon: <Trash2 size={14} />, danger: true, run: () => { setTree({ dialog: { kind: 'delete', node } }) } },
     ]

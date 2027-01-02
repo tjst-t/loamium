@@ -59,6 +59,7 @@ const CHANGES: [string, string, unknown?][] = [
   ['DELETE', '/api/files/図.png'],
   ['DELETE', '/api/folders/system'],
   ['POST', '/api/smart-folders', { id: 's', name: 'T', query: 'LIST' }],
+  ['PUT', '/api/smart-folders/order', { ids: ['s'] }],
   ['DELETE', '/api/smart-folders/s'],
   ['POST', '/api/vault/fmt'],
   ['POST', '/api/commands/run', { id: 'mixed' }],
@@ -76,6 +77,7 @@ const ADDS: [string, string, unknown?][] = [
   ['POST', '/api/copy', { path: 'a.md' }],
   ['POST', '/api/files/新.png', 'png'],
   ['POST', '/api/smart-folders', { name: '新しいの', query: 'LIST' }],
+  ['POST', '/api/smart-folders', { pin: 'a.md' }],
   ['POST', '/api/templates/instantiate', { name: 't' }],
   ['POST', '/api/commands/run', { id: 'add' }],
 ]

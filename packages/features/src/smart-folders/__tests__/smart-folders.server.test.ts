@@ -75,6 +75,110 @@ describe('REST: smart-folders', () => {
   })
 })
 
+describe('ピン留め (task #59)', () => {
+  const list = async (): Promise<SmartFolder[]> =>
+    ((await (await call('/api/smart-folders')).json()) as { folders: SmartFolder[] }).folders
+  const pin = async (body: Record<string, unknown>): Promise<SmartFolder> => (await (await post(body)).json()) as SmartFolder
+  const paths = async (id: string): Promise<string[] | undefined> =>
+    ((await (await call(`/api/smart-folders/${id}/run`)).json()) as SmartFolderResult).result?.rows.map((row) => row.path)
+  const yaml = (id: string): Promise<string> => readFile(join(root, `system/smart-folders/${id}.yaml`), 'utf8')
+  const move = (from: string, to: string): Promise<Response> => call('/api/move', {
+    method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ from, to }),
+  })
+  beforeEach(async () => {
+    await ctx.vault.write('案件/い.md', '# い\n')
+    await ctx.vault.write('案件/中/あ.md', '# あ\n')
+    await ctx.vault.write('案件外.md', '# 外\n')
+  })
+
+  it('ノートもフォルダも指せて、フォルダは下の階層まで出る', async () => {
+    expect(await pin({ pin: 'a.md' })).toEqual({ id: 'a', name: 'a', pin: 'a.md' })
+    expect(await pin({ pin: '案件/' })).toEqual({ id: '案件', name: '案件', pin: '案件' })
+    expect(await yaml('案件')).toBe('pin: 案件\n')
+    expect([await paths('a'), await paths('案件')]).toEqual([['a.md'], ['案件/い.md', '案件/中/あ.md']])
+  })
+
+  it('ノートやフォルダの名前を変えると付いていく。付けた名前は残る', async () => {
+    await pin({ pin: '案件/い.md' })
+    await pin({ pin: '案件', name: '仕事', icon: 'flame' })
+    await move('案件', '済み/案件2')
+    await move('済み/案件2/い.md', '済み/案件2/ろ.md')
+    expect(await list()).toEqual(expect.arrayContaining([
+      { id: 'い', name: 'ろ', pin: '済み/案件2/ろ.md' },
+      { id: '仕事', name: '仕事', icon: 'flame', pin: '済み/案件2' },
+    ]))
+    // 名前の頭が同じだけのものは動かさない
+    await pin({ pin: '案件外.md' })
+    await ctx.vault.write('案件/x.md', 'x\n')
+    await move('案件', '別')
+    expect((await list()).find((f) => f.id === '案件外')?.pin).toBe('案件外.md')
+  })
+
+  it('設定を書けないエージェントが動かしても付いていく', async () => {
+    await pin({ pin: 'a.md' })
+    await ctx.tools.invoke('note_move', { from: 'a.md', to: 'z.md' }, ['note_edit'])
+    expect((await list()).find((f) => f.id === 'a')?.pin).toBe('z.md')
+  })
+
+  it('同じ先は 1 つだけ。名前が同じ別のものは、上書きせずに分ける', async () => {
+    await ctx.vault.write('別/い.md', '# い\n')
+    await ctx.vault.write('todos.md', '# t\n')
+    await pin({ pin: '案件/い.md' })
+    await pin({ pin: '案件/い.md', icon: 'star' })
+    expect((await pin({ pin: '別/い.md' })).id).toBe('い-2')
+    expect((await pin({ pin: 'todos.md' })).id).toBe('todos-2')
+    expect((await pin({ name: 'todos', query: 'LIST' })).id).toBe('todos-3')
+    expect(await list()).toHaveLength(6)
+    expect(await yaml('todos')).toContain('未完了TODO')
+  })
+
+  it('無い場所・条件とピンの両方・どちらも無しは断る。先が消えたら理由を出す', async () => {
+    expect((await post({ pin: '無い.md' })).status).toBe(404)
+    expect((await post({ pin: '../外' })).status).toBe(400)
+    expect((await post({ name: 'x', pin: 'a.md', query: 'LIST' })).status).toBe(400)
+    expect((await post({ name: 'x' })).status).toBe(400)
+    await pin({ pin: 'b.md' })
+    await call('/api/notes/b.md', { method: 'DELETE' })
+    expect(await (await call('/api/smart-folders/b/run')).json()).toMatchObject({ error: 'ピン留めした先が見つかりません: b.md' })
+  })
+
+  it('条件とピンは入れ替えられる。アイコンは空文字で既定に戻る', async () => {
+    await pin({ id: 'todos', pin: 'a.md', icon: 'star' })
+    expect(await yaml('todos')).toBe('order: 2\npin: a.md\nicon: star\n')
+    await pin({ id: 'todos', name: 'x', query: 'LIST', icon: '' })
+    expect(await yaml('todos')).toBe('order: 2\ntitle: x\nquery: LIST\n')
+  })
+})
+
+describe('並べ替え', () => {
+  const order = (ids: unknown): Promise<Response> => call('/api/smart-folders/order', {
+    method: 'PUT', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids }),
+  })
+  const idsIn = async (response: Response): Promise<string[]> =>
+    ((await response.json()) as { folders: SmartFolder[] }).folders.map((folder) => folder.id)
+
+  it('渡した順に先頭から並び、残りは今の順で続く。中身は変わらない', async () => {
+    await post({ name: 'new', query: 'LIST' })
+    expect(await idsIn(await order(['new']))).toEqual(['new', 'recent', 'todos'])
+    expect(await idsIn(await call('/api/smart-folders'))).toEqual(['new', 'recent', 'todos'])
+    expect(await readFile(join(root, 'system/smart-folders/todos.yaml'), 'utf8'))
+      .toBe('title: 未完了TODO\nquery: LIST WHERE file.open_tasks\norder: 3\n')
+  })
+
+  it('知らない id があれば、何も変えずに断る', async () => {
+    expect((await order(['todos', '無い'])).status).toBe(404)
+    expect((await order([])).status).toBe(400)
+    expect((await order('todos')).status).toBe(400)
+    expect(await idsIn(await call('/api/smart-folders'))).toEqual(['recent', 'todos'])
+  })
+
+  it('エージェントも並べ替えられる (権限が要る)', async () => {
+    await expect(ctx.tools.invoke('order_smart_folders', { ids: 'todos' }, ['read'])).rejects.toThrow(/権限がありません/)
+    await ctx.tools.invoke('order_smart_folders', { ids: 'todos, recent' }, ['smartfolder_write'])
+    expect(await idsIn(await call('/api/smart-folders'))).toEqual(['todos', 'recent'])
+  })
+})
+
 describe('旧版の vault と、前の置き場所', () => {
   const put = async (path: string, text: string): Promise<void> => {
     await mkdir(join(root, path, '..'), { recursive: true })

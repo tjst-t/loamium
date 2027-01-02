@@ -65,7 +65,7 @@ describe('REST と 1:1', () => {
       ['search', 'A'], ['query', 'LIST'], ['backlinks', 'b.md'], ['links', 'a.md'], ['broken-links'], ['tags'], ['tag', '仕事'], ['embed', 'b'],
       ['props'], ['props', 'a.md'], ['prop', 'set', 'a.md', 'k', 'v'], ['bookmarks'], ['bookmark', 'a.md'],
       ['tasks'], ['task', 'vocab'], ['task', 'done', 'b.md', '0'],
-      ['smart-folders'], ['smart-folder', 'run', 'work'], ['smart-folder', 'save', 'x', 'LIST'], ['smart-folder', 'rm', 'x'],
+      ['smart-folders'], ['smart-folder', 'run', 'work'], ['smart-folder', 'save', 'x', 'LIST'], ['smart-folder', 'order', 'x'], ['smart-folder', 'rm', 'x'],
       ['templates'], ['template-options', 'memo', 'x'], ['new', '--template', 'memo'],
       ['commands'], ['command', 'run', 'x'], ['command', 'options', 'x', 'y'],
       ['command', 'save', 'x', 'steps: [{ kind: journal-append, content: a }]'], ['command', 'rm', 'x'],
@@ -234,6 +234,9 @@ describe('書き込み', () => {
     expect((await cli(['smart-folder', 'run', 'doing'])).out).toBe('a.md\n')
     expect(await rest('/api/smart-folders')).toMatchObject({ folders: [{ id: 'doing', order: 2 }, { id: 'work' }] })
     await cli(['smart-folder', 'rm', 'doing'])
+    expect((await cli(['smart-folder', 'pin', 'a.md', '--name', 'よく見る', '--id', 'top'])).out).toBe('保存しました: top\n')
+    expect((await cli(['smart-folder', 'order', 'top'])).out).toBe('top\tよく見る\ta.md\nwork\t仕事\tLIST FROM #仕事\n')
+    await cli(['smart-folder', 'rm', 'top'])
     expect((await cli(['smart-folders'])).out).toBe('work\t仕事\tLIST FROM #仕事\n')
   })
 

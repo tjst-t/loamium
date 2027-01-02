@@ -1,4 +1,5 @@
 import type { PropertyType, QueryResult } from '@loamium/shared'
+import type { SmartFolder } from '@loamium/features/smart-folders/contract'
 import { api } from '../client'
 import { FailedError, need, textOf, UsageError, wholeNumber, type Command, type Io } from '../command'
 
@@ -17,6 +18,10 @@ function printResult({ result, error }: { result?: QueryResult; error?: string }
     if (row.task !== undefined) io.out(taskRow(row.path, row.task))
     else io.out(`${[row.path, ...row.values.map(show)].join('\t')}\n`)
   }
+}
+
+function printFolders(folders: readonly SmartFolder[], io: Io): void {
+  for (const { id, name, query, pin } of folders) io.out(`${id}\t${name}\t${pin ?? query?.trim().replace(/\s*\n\s*/g, ' ') ?? ''}\n`)
 }
 
 /** 調べる・プロパティ・タスク */
@@ -165,35 +170,37 @@ export const findCommands: Record<string, Command> = {
     },
   },
   'smart-folders': {
-    usage: [['smart-folders', 'スマートフォルダの一覧 (id・名前・クエリ)']],
-    async run(_args, io) {
-      for (const { id, name, query } of await api.smartFolders()) io.out(`${id}\t${name}\t${query.trim().replace(/\s*\n\s*/g, ' ')}\n`)
-    },
+    usage: [['smart-folders', 'スマートフォルダの一覧 (id・名前・クエリかピン留めの先)']],
+    async run(_args, io) { printFolders(await api.smartFolders(), io) },
   },
   'smart-folder': {
     usage: [
       ['smart-folder run <id>', 'スマートフォルダに当てはまるノート'],
       ['smart-folder save <名前> <dql>', '作る・書き換える (--id --icon --order)'],
+      ['smart-folder pin <path>', 'ノートかフォルダをピン留めする (--name --id --icon --order)'],
+      ['smart-folder order <id...>', '渡した順に先頭から並べる'],
       ['smart-folder rm <id>', '消す (ノートは消えない)'],
     ],
-    options: ['id', 'icon', 'order'],
+    options: ['id', 'icon', 'order', 'name'],
     async run(args, io) {
       const [action, target, query] = args.rest
       if (action === 'run') printResult(await api.runSmartFolder(need(target, 'id')), io)
+      else if (action === 'order') printFolders(await api.orderSmartFolders([need(target, 'id'), ...args.rest.slice(2)]), io)
       else if (action === 'rm') {
         await api.removeSmartFolder(need(target, 'id'))
         io.out(`削除しました: ${target ?? ''}\n`)
-      } else if (action === 'save') {
-        const [id, icon, order] = [args.value('id'), args.value('icon'), args.value('order')]
+      } else if (action === 'save' || action === 'pin') {
+        const [id, icon, order, name] = [args.value('id'), args.value('icon'), args.value('order'), args.value('name')]
         const saved = await api.saveSmartFolder({
-          name: need(target, '名前'),
-          query: need(query, 'クエリ'),
+          ...(action === 'save'
+            ? { name: need(target, '名前'), query: need(query, 'クエリ') }
+            : { pin: need(target, 'パス'), ...(name === undefined ? {} : { name }) }),
           ...(id === undefined ? {} : { id }),
           ...(icon === undefined ? {} : { icon }),
           ...(order === undefined ? {} : { order: wholeNumber(order, '--order ') }),
         })
         io.out(`保存しました: ${saved.id}\n`)
-      } else throw new UsageError('smart-folder run / save / rm のどれかを指定してください')
+      } else throw new UsageError('smart-folder run / save / pin / order / rm のどれかを指定してください')
     },
   },
 }

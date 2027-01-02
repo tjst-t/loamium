@@ -45,6 +45,12 @@ export function seeingAll<T>(task: () => Promise<T>): Promise<T> {
 }
 
 /**
+ * エージェントの操作に付いてくる後始末を、アプリの操作として動かす (権限も、見せない場所の制限もかからない)。
+ * ⚠️ **エージェントが中身を選べる書き込みには使わない。** 移動した先にピンを付け替えるような、結果が 1 つに決まるものだけ。
+ */
+export const asHost = <T>(task: () => Promise<T>): Promise<T> => scope.exit(task)
+
+/**
  * `system/` の中で、その権限があれば書いてよい場所。ほか (`settings.yaml` など) はエージェントには書かせない。
  * `checked` は、権限があっても専用のツール (`openingSetting`) からしか書けない。コマンドの定義は中身を確かめないと、
  * `write_note` などで自分より強い権限の手順を書けてしまう

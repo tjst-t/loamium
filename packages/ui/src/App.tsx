@@ -391,6 +391,7 @@ export function App(): JSX.Element {
     openJournal,
     createEntry: onCreate,
     newNoteWays: features.flatMap((feature) => feature.newNote ?? []),
+    entryMenu: (node) => features.flatMap((feature) => feature.entryMenu?.(node) ?? []),
     renameEntry: onRename,
     copyEntry: onCopy,
     deleteEntry: onDelete,

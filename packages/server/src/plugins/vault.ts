@@ -273,6 +273,7 @@ export class VaultService extends Service {
     // リンクの書き換えは 1 ファイルずつ並び直す (移動のロックを握ったままにしない)
     // 見せない場所のリンクも直す (直さないと、人のノートのリンクが切れる)。直したことは知らせない
     const linksUpdated = await seeingAll(() => this.followLinks(moved))
+    if (relFrom !== relTo) await this.ctx.parallel('vault/move', relFrom, relTo)
     return { from: relFrom, to: relTo, linksUpdated: linksUpdated.filter((path) => !isHidden(path)) }
   }
 

@@ -47,12 +47,13 @@ const READS: Record<string, Record<string, unknown>[]> = {
   notes_by_tag: [{ tag: '極秘タグ' }],
   read_embed: [{ target: '極秘計画' }, { target: '案件/社外秘/極秘計画' }],
   run_query: QUERIES.map((query) => ({ query })),
-  run_smart_folder: [{ id: 'all' }],
+  run_smart_folder: [{ id: 'all' }, { id: 'secret' }],
+  list_smart_folders: [{}],
   template_options: [{ name: '選ぶ', var: 'n' }],
   command_options: [{ id: 'pick', param: 'n' }],
 }
 /** vault のノートを返さないもの */
-const HARMLESS = ['sync_status', 'help', 'commands_list', 'list_smart_folders', 'task_vocab']
+const HARMLESS = ['sync_status', 'help', 'commands_list', 'task_vocab']
 
 /** 渡した引数がそのまま返るのは漏れではないので、除いて見る */
 async function leaks(name: string, args: Record<string, unknown>): Promise<boolean> {
@@ -65,6 +66,7 @@ describe('見せない場所', () => {
   it('読むツールの、どの結果にも出ない', async () => {
     await ctx.vault.write('journals/2026/01/2026-01-02.md', '極秘の日記\n')
     await ctx.vault.write('system/smart-folders/all.yaml', 'title: 全部\nquery: LIST\n')
+    await ctx.vault.write('system/smart-folders/secret.yaml', `pin: ${SECRET}\n`)
     await ctx.vault.write('system/templates/選ぶ.md', '---\nloamium-template:\n  vars:\n    - { name: n, type: select, optionsQuery: LIST }\n---\n{{n}}\n')
     await ctx.vault.write('system/commands/pick.yaml', 'name: 選ぶ\nparams:\n  - { name: n, type: select, optionsQuery: LIST }\nsteps:\n  - kind: journal-append\n    content: "{{n}}"\n')
     expect(ctx.tools.list(['read']).map((tool) => tool.name).sort()).toEqual([...Object.keys(READS), ...HARMLESS].sort())

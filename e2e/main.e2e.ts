@@ -123,6 +123,40 @@ test.describe('リネーム', () => {
   })
 })
 
+test.describe('スマートフォルダ', () => {
+  test.use({
+    notes: {
+      '入口.md': '入口の本文\n', '案件/計画.md': '計画の本文\n', '買い物.md': '- [ ] 牛乳\n',
+      'system/smart-folders/all.yaml': 'title: 全部\nquery: LIST\norder: 1\n',
+    },
+  })
+
+  test('ツリーからピン留めし、ドラッグで並べ替え、クエリを書かずに作れる', async ({ page, vault, openNote }) => {
+    const body = await openNote('入口.md')
+    const rows = page.locator('.tree-list > li > .tree-row .tree-name')
+    await page.locator('.tree-label[title="案件/計画.md"]').click({ button: 'right' })
+    await page.getByRole('menuitem', { name: 'スマートにピン留め' }).click()
+    await expect.poll(() => vault.has('system/smart-folders/計画.yaml')).toBe(true)
+    expect(await vault.read('system/smart-folders/計画.yaml')).toBe('pin: 案件/計画.md\n')
+
+    await page.getByRole('tab', { name: 'スマート' }).click()
+    await expect(rows).toHaveText(['全部', '計画'])
+    await rows.nth(1).dragTo(rows.nth(0), { targetPosition: { x: 20, y: 1 } })
+    await expect(rows).toHaveText(['計画', '全部'])
+    await expect.poll(() => vault.read('system/smart-folders/計画.yaml')).toContain('order: 1')
+
+    await page.getByRole('button', { name: 'スマートフォルダを作る' }).click()
+    await page.getByLabel('集め方').selectOption({ label: '未完了のタスクがあるノート' })
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await expect(rows).toHaveText(['計画', '全部', '未完了のタスク'])
+    await rows.nth(2).click()
+    await expect(page.locator('.tree-children .tree-name')).toHaveText(['買い物'])
+
+    await rows.nth(0).click()
+    await expect(body).toHaveText('計画の本文')
+  })
+})
+
 test.describe('スマホの幅', () => {
   test.use({
     viewport: { width: 390, height: 844 },

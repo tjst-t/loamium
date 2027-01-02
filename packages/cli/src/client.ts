@@ -6,7 +6,7 @@ import { embedApi, type EmbedResult } from '@loamium/features/embed/contract'
 import { filesApi, type VaultFile } from '@loamium/features/files/contract'
 import { linksApi, type Backlink, type OutgoingLink } from '@loamium/features/links/contract'
 import { propertiesApi, type NoteProperties, type PropertyKeyCount } from '@loamium/features/properties/contract'
-import { smartFoldersApi, type SmartFolder, type SmartFolderResult } from '@loamium/features/smart-folders/contract'
+import { smartFoldersApi, type SmartFolder, type SmartFolderInput, type SmartFolderResult } from '@loamium/features/smart-folders/contract'
 import { syncApi, type SyncConfigRequest, type SyncResult, type SyncStatus } from '@loamium/features/sync/contract'
 import { tagsApi, type TagCount } from '@loamium/features/tags/contract'
 import { tasksApi, type TaskItem, type TaskVocab } from '@loamium/features/tasks/contract'
@@ -191,8 +191,10 @@ export const api = {
   // スマートフォルダ・テンプレート・スマートコマンド
   smartFolders: async () => (await call<{ folders: SmartFolder[] }>(smartFoldersApi.list())).folders,
   runSmartFolder: (id: string) => call<SmartFolderResult>(smartFoldersApi.run(id)),
-  saveSmartFolder: (folder: { name: string; query: string; id?: string; icon?: string; order?: number }) =>
+  saveSmartFolder: (folder: SmartFolderInput) =>
     call<SmartFolder>(smartFoldersApi.save(), json('POST', folder)),
+  orderSmartFolders: async (ids: readonly string[]) =>
+    (await call<{ folders: SmartFolder[] }>(smartFoldersApi.order(), json('PUT', { ids }))).folders,
   removeSmartFolder: (id: string) => call(smartFoldersApi.remove(id), { method: 'DELETE' }),
   templates: async () => (await call<{ templates: TemplateDto[] }>('/api/templates')).templates,
   templateOptions: (name: string, varName: string, vars: Record<string, string>) =>
