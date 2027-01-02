@@ -18,6 +18,7 @@ import { drafts, type DraftConflict, type DraftSnapshot, type SaveStatus } from 
 import { applyLoamiumStringifyOptions } from './markdown-config'
 import { replaceDoc } from './replace-doc'
 import { exitNodeKeymap } from './exit-node'
+import { cjkEmphasisPlugins } from './cjk-emphasis'
 import { tightListItem } from './tight-list'
 import { lineBreaks } from './line-break'
 import { pasteMarkdown } from './paste-markdown'
@@ -94,6 +95,7 @@ function MilkdownHost({
       .use(beforePreset)
       .use(commonmark)
       .use(gfm)
+      .use(cjkEmphasisPlugins)
       .use(tightListItem)
       .use(lineBreaks)
       .use(history)

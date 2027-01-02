@@ -37,6 +37,18 @@ test.describe('編集と保存', () => {
     await expect.poll(() => vault.read('メモ.md')).toContain('はじめの段落 R&D <http://localhost:5290/?path=a_b.md>')
   })
 
+  test('記号で終わる太字・斜体・取り消し線に文字を続けても、ファイルでそのまま読める', async ({ page, vault, openNote }) => {
+    const body = await openNote('メモ.md')
+    await body.getByText('はじめの段落').click()
+    await page.keyboard.press('End')
+    await page.keyboard.type('は**「大事」**です。次は*斜体*で、~~「古い」~~も')
+    await expect.poll(() => vault.read('メモ.md')).toContain('はじめの段落は**「大事」**です。次は*斜体*で、~~「古い」~~も')
+    await page.reload()
+    await expect(page.locator('.editor-body .ProseMirror strong')).toHaveText('「大事」')
+    await expect(page.locator('.editor-body .ProseMirror em')).toHaveText('斜体')
+    await expect(page.locator('.editor-body .ProseMirror del')).toHaveText('「古い」')
+  })
+
   test('右パネルを閉じても、開き直すボタンが画面の中に残る', async ({ page, openNote }) => {
     await openNote('メモ.md')
     await page.getByRole('button', { name: '情報パネルを閉じる' }).click()

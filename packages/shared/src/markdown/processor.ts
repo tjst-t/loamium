@@ -4,7 +4,9 @@ import remarkStringify from 'remark-stringify'
 import remarkGfm from 'remark-gfm'
 import remarkFrontmatter from 'remark-frontmatter'
 import remarkMath from 'remark-math'
-import type { Parent, Root, RootContent, Text, Break, ListItem } from 'mdast'
+import remarkCjkFriendly from 'remark-cjk-friendly'
+import remarkCjkStrikethrough from 'remark-cjk-friendly-gfm-strikethrough'
+import type { Parent, Root, RootContent, Text, Break, Emphasis, ListItem } from 'mdast'
 import { gfmTaskListItemToMarkdown } from 'mdast-util-gfm-task-list-item'
 import { defaultHandlers, type Handle, type Options as ToMarkdownOptions } from 'mdast-util-to-markdown'
 
@@ -42,6 +44,51 @@ function dropNeedlessEscapes(word: string, before: string, after: string): strin
   return tails.every((tail) => shapeOf(head + word + tail) === shapeOf(head + plain + tail)) ? plain : word
 }
 
+/** 文字にくっついていて、`_` では書けない斜体 (`これは*大事*です`) */
+const midWord = new WeakSet<object>()
+
+const isLetter = (char: string | undefined): boolean => char !== undefined && !/[\s\p{P}\p{S}]/u.test(char)
+
+function findMidWord(node: Partial<Parent>): void {
+  const children = node.children ?? []
+  children.forEach((child, i) => {
+    if (child.type === 'emphasis') {
+      const prev = children[i - 1]
+      const next = children[i + 1]
+      const touches = (prev?.type === 'text' && isLetter([...prev.value].at(-1)))
+        || (next?.type === 'text' && isLetter([...next.value][0]))
+      if (touches) midWord.add(child)
+      else midWord.delete(child)
+    }
+    findMidWord(child as Partial<Parent>)
+  })
+}
+
+/**
+ * 対策 7: 文字に続く斜体は `_` ではなく `*` で書く (task #96)。
+ *
+ * `_` は語の途中では斜体にならない決まりなので、serializer は隣の文字を `&#x3067;` のような番号に替えて守る。
+ * 空白で区切らない日本語ではほとんどの斜体がこれに当たり、ファイルを読めなくしていた。
+ */
+const emphasis = Object.assign(
+  ((node: Emphasis, parent, state, info) => defaultHandlers.emphasis(node, parent, state, info)) as Handle,
+  {
+    attention: (node: Emphasis) => ({
+      construct: 'emphasis', markers: midWord.has(node) ? ['*', '_'] : ['_', '*'], sizes: [1], cjkFriendly: true,
+    }),
+    peek: (node: Emphasis): string => (midWord.has(node) ? '*' : '_'),
+  },
+)
+
+/**
+ * 太字・斜体・取り消し線を、日本語の文の中でも読み書きできるようにする (task #96)。
+ *
+ * CommonMark は `**「大事」**です` を太字と読まない。そのままだと画面に `**` が出て、保存で `\*\*` になり、
+ * エディタで付けた太字は続きの文字が `&#x3067;` という番号で書かれる。markdown-cjk-friendly の決まりで読み書きする。
+ * ⚠️ **shared とエディタの両方に入れる。** 片方だけだと、一方が書いた太字をもう一方が読めない。
+ */
+export const cjkEmphasis: [typeof remarkCjkFriendly, typeof remarkCjkStrikethrough] = [remarkCjkFriendly, remarkCjkStrikethrough]
+
 /**
  * Loamium の Markdown プロセッサ。不変条件 2 (round-trip 差分ゼロ) の実装点。
  *
@@ -77,6 +124,12 @@ export const stringifyOptions: ToMarkdownOptions = {
   ],
 
   handlers: {
+    root: (node: Root, parent, state, info): string => {
+      findMidWord(node)
+      return defaultHandlers.root(node, parent, state, info)
+    },
+    emphasis,
+
     // 対策 2: `[` のエスケープだけを選択的に戻す。
     //
     // 既定は `[` を `\[` に逃がすため `[[WikiLink]]` と callout `> [!tip]` が壊れる。
@@ -144,6 +197,8 @@ export function createProcessor(): Processor<Root, undefined, undefined, Root, s
     .use(remarkFrontmatter, ['yaml'])
     // 対策 4: テーブルのセルを桁揃えしない (既定は最長セルに合わせて空白詰め)
     .use(remarkGfm, { singleTilde: false, tablePipeAlign: false, tableCellPadding: true })
+    .use(cjkEmphasis[0])
+    .use(cjkEmphasis[1], { singleTilde: false })
     .use(remarkMath)
     .use(remarkStringify, stringifyOptions) as unknown as Processor<
       Root, undefined, undefined, Root, string

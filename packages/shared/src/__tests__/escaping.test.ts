@@ -102,3 +102,29 @@ describe('打った URL (task #78)', () => {
     }
   })
 })
+
+describe('日本語の文の中の太字・斜体・取り消し線 (task #96)', () => {
+  const typesIn = (md: string): string => JSON.stringify(parseMarkdown(md)).match(/"type":"(strong|emphasis|delete)"/g)?.join() ?? ''
+
+  it.each([
+    ['**「大事」**です', 'strong'], ['これは**データベース(DB)**の話', 'strong'], ['**[[ノート]]**です', 'strong'], ['**`code`**です', 'strong'],
+    ['これは*大事*です', 'emphasis'], ['これは*「大事」*です', 'emphasis'],
+    ['これは~~「大事」~~です', 'delete'], ['これは***両方。***です', 'strong'],
+  ])('%s は書いたとおりに残る', (src, type) => {
+    expect(typesIn(src)).toContain(type)
+    expect(normalizeForSave(src).trim()).toBe(src)
+  })
+
+  it('前の版が番号にした文字は、次の保存で読める形に戻る', () => {
+    expect(normalizeForSave('これ&#x306F;**「大事」**&#x3067;す').trim()).toBe('これは**「大事」**です')
+    expect(normalizeForSave('これ&#x306F;_&#x5927;&#x4E8B;_&#x3067;す').trim()).toBe('これは*大事*です')
+  })
+
+  it('空白で区切った斜体は今までどおり _ で書く', () => {
+    expect(normalizeForSave('a *b* c').trim()).toBe('a _b_ c')
+  })
+
+  it('波線 1 つは取り消し線にしない', () => {
+    expect(typesIn('10~20 と 30~40')).toBe('')
+  })
+})

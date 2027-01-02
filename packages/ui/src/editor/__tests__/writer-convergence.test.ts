@@ -57,3 +57,12 @@ describe.each(files.map((f) => [f.slice(CORPUS.length + 1), f]))('%s', (_name, f
     expect(saveViaEditor(body)).not.toContain('<br />')
   })
 })
+
+describe('日本語の文の中の太字・斜体・取り消し線 (task #96)', () => {
+  it.each([
+    'これは**「大事」**です', '**[[ノート]]**です', 'これは*大事*です', 'これは~~「大事」~~です', 'これは***両方。***です',
+  ])('エディタで開いて保存しても書いたとおり: %s', (src) => {
+    expect(tr.parse(src).textContent).not.toMatch(/[*~]/)
+    expect(saveViaEditor(src).trim()).toBe(src)
+  })
+})
