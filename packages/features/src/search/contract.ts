@@ -1,4 +1,13 @@
+import type { SearchHit } from '@loamium/shared'
+
 /** search 機能の REST 契約。**両側が import する**ので React も Node も含めない */
+export interface SearchResult {
+  hits: SearchHit[]
+  truncated: boolean
+  /** 打ったとおりの一致が無く、綴りの近いものを返した */
+  loose?: true
+}
+
 export interface SearchFilters {
   /** このタグが付いたノートだけ。親タグは子タグにも一致する */
   tag?: string

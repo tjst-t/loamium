@@ -69,31 +69,7 @@ export async function fetchJournal(date?: string): Promise<Journal> {
   return (await r.json()) as Journal
 }
 
-export interface SearchHit {
-  path: string
-  /** 1 始まりの行番号。ファイル名の一致なら 0 */
-  line: number
-  snippet: string
-  match: { start: number; length: number }
-  kind: 'title' | 'body'
-}
-
-export interface SearchFilters {
-  /** このタグが付いたノートだけ。親タグは子タグにも一致する */
-  tag?: string
-  /** このフォルダ配下だけ */
-  folder?: string
-}
-
-export async function searchNotes(
-  query: string, filters: SearchFilters = {},
-): Promise<{ hits: SearchHit[]; truncated: boolean }> {
-  const params = new URLSearchParams({ q: query })
-  if (filters.tag !== undefined && filters.tag !== '') params.set('tag', filters.tag)
-  if (filters.folder !== undefined && filters.folder !== '') params.set('folder', filters.folder)
-  const r = await request(`/api/search?${params.toString()}`)
-  return (await r.json()) as { hits: SearchHit[]; truncated: boolean }
-}
+export type { SearchHit } from '@loamium/shared'
 
 export async function readNote(path: string): Promise<string> {
   return (await request(`/api/notes/${encodePath(path)}`)).text()

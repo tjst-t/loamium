@@ -182,7 +182,6 @@ mark {
   padding: 0 2px; border-radius: 3px;
   background: var(--accent-soft); color: var(--accent-strong); font-weight: 700;
 }
-.search-hit-flash { background: var(--accent-soft); transition: background .4s ease; }
 
 /* 丸いチェックボックス。本文・クエリの結果・プロパティで同じもの */
 .check {
@@ -1069,6 +1068,7 @@ button.markdown-wikilink:hover { text-decoration: underline; }
 .palette-input input { flex: 1; min-width: 0; padding: 13px 0; border: 0; outline: none; background: none; font-size: 15px; color: var(--ink); }
 .palette-list { max-height: 54vh; padding: 6px; overflow: auto; }
 .palette-empty { padding: 18px 14px; font-size: 12.5px; text-align: center; color: var(--ink-2); }
+.palette-note { margin: 0; padding: 10px 10px 2px; font-size: 12px; color: var(--ink-2); }
 .palette-group [cmdk-group-heading] { display: flex; justify-content: space-between; padding: 8px 10px 3px; font-size: 11px; font-weight: 600; letter-spacing: .05em; color: var(--ink-3); }
 .palette-item { display: flex; align-items: flex-start; gap: 9px; padding: 7px 10px; border-radius: 8px; cursor: pointer; }
 .palette-item[data-selected='true'] { background: var(--active); }

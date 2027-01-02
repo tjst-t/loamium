@@ -1,4 +1,4 @@
-import { foldForSearch } from '@loamium/shared'
+import { foldForSearch, searchWords } from '@loamium/shared'
 
 /** 一致した箇所を一瞬だけ光らせる時間 (ms) */
 const FLASH_MS = 1600
@@ -22,27 +22,35 @@ export function scrollToTextWhenReady(needle: string): () => void {
 }
 
 /**
- * 描画済みの本文から文字列を探し、その行までスクロールして一瞬ハイライトする。
+ * 描画済みの本文から検索語を探し、その段落までスクロールして一瞬ハイライトする。
+ * 続けて現れる所 → 語がいちばん多く揃う所、の順に選ぶ。
  *
  * ⚠️ **行番号では飛べない。** ProseMirror の文書は Markdown の行と 1:1 対応しないので、
  * 検索語そのものを描画結果から探す。見つからなければ何もしない (静かに諦める)。
  */
 export function scrollToText(root: HTMLElement, needle: string): boolean {
-  const target = foldForSearch(needle.trim())
-  if (target === '') return false
+  const phrase = foldForSearch(needle.trim())
+  const words = searchWords(needle)
+  if (words.length === 0) return false
 
+  let best: { block: HTMLElement; score: number } | null = null
+  const seen = new Set<HTMLElement>()
   const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
-    if (!foldForSearch(node.textContent ?? '').includes(target)) continue
-
-    const block = node.parentElement?.closest('p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th')
+    const block = node.parentElement?.closest<HTMLElement>('p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th')
       ?? node.parentElement
-    if (block === null || block === undefined) return false
-
-    block.scrollIntoView({ block: 'center', behavior: 'smooth' })
-    block.classList.add('search-hit-flash')
-    setTimeout(() => { block.classList.remove('search-hit-flash') }, FLASH_MS)
-    return true
+    if (block === null || seen.has(block)) continue
+    seen.add(block)
+    const text = foldForSearch(block.textContent ?? '')
+    const score = text.includes(phrase) ? words.length + 1 : words.filter((word) => text.includes(word)).length
+    if (score > (best?.score ?? 0)) best = { block, score }
+    if (score > words.length) break
   }
-  return false
+  if (best === null) return false
+
+  const { block } = best
+  block.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  // クラスや style を付けると、ProseMirror が変更とみなして描き直し、すぐ消える。DOM を変えずに光らせる
+  block.animate({ backgroundColor: ['var(--accent-soft)', 'var(--accent-soft)', 'transparent'] }, FLASH_MS)
+  return true
 }

@@ -3,9 +3,9 @@ import { Search } from 'lucide-react'
 import { apiJson, type SearchHit, type TreeNode } from '@loamium/ui/src/api'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { useVaultRevision } from '@loamium/ui/src/vault-events'
-import { searchApi } from './contract'
+import { searchApi, type SearchResult } from './contract'
 import { tagsApi, type TagCount } from '../tags/contract'
-import { highlight, SearchPalette } from './palette'
+import { highlight, LOOSE_NOTE, matchedText, SearchPalette } from './palette'
 
 const baseNameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '')
 
@@ -50,6 +50,7 @@ function SearchPage(): JSX.Element {
   const params = search ?? { q: '', tag: '', folder: '' }
   const [hits, setHits] = useState<SearchHit[]>([])
   const [truncated, setTruncated] = useState(false)
+  const [loose, setLoose] = useState(false)
   const [loading, setLoading] = useState(false)
   const [tags, setTags] = useState<TagCount[]>([])
   const revision = useVaultRevision()
@@ -70,13 +71,14 @@ function SearchPage(): JSX.Element {
     let live = true
     setLoading(true)
     const timer = setTimeout(() => {
-      apiJson<{ hits: SearchHit[]; truncated: boolean }>(
+      apiJson<SearchResult>(
         searchApi.search(params.q, { tag: params.tag, folder: params.folder }),
       )
         .then((result) => {
           if (!live) return
           setHits(result.hits)
           setTruncated(result.truncated)
+          setLoose(result.loose === true)
           setLoading(false)
         })
         .catch(() => { if (live) { setHits([]); setLoading(false) } })
@@ -95,7 +97,7 @@ function SearchPage(): JSX.Element {
           <input
             type="search"
             value={params.q}
-            placeholder="キーワード"
+            placeholder="キーワード (空白で区切ると全部を含む)"
             aria-label="キーワード"
             autoFocus
             onChange={(e) => { onChange({ q: e.target.value }) }}
@@ -118,6 +120,7 @@ function SearchPage(): JSX.Element {
 
       {idle && <p className="search-empty">キーワード・タグ・フォルダのどれかを指定してください</p>}
       {!idle && !loading && groups.length === 0 && <p className="search-empty">条件に合うノートはありません</p>}
+      {!idle && !loading && loose && groups.length > 0 && <p className="search-empty">{LOOSE_NOTE}</p>}
       <ul className="search-results">
         {groups.map((group) => (
           <li key={group.path}>
@@ -132,10 +135,10 @@ function SearchPage(): JSX.Element {
                 key={`${String(hit.line)}:${String(hit.match.start)}`}
                 type="button"
                 className="search-line"
-                onClick={() => { onOpen(hit.path, hit.snippet.slice(hit.match.start, hit.match.start + hit.match.length) || params.q) }}
+                onClick={() => { onOpen(hit.path, matchedText(hit)) }}
               >
                 <span className="search-line-no">L{hit.line}</span>
-                <span className="search-line-text">{highlight(hit.snippet, hit.match)}</span>
+                <span className="search-line-text">{highlight(hit)}</span>
               </button>
             ))}
           </li>

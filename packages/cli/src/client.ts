@@ -166,7 +166,7 @@ export const api = {
 
   // 調べる
   search: (query: string, limit?: number) =>
-    call<{ hits: SearchHitDto[]; truncated: boolean }>(`/api/search?q=${encodeURIComponent(query)}${limit === undefined ? '' : `&limit=${limit}`}`),
+    call<{ hits: SearchHitDto[]; truncated: boolean; loose?: true }>(`/api/search?q=${encodeURIComponent(query)}${limit === undefined ? '' : `&limit=${limit}`}`),
   query: (query: string) => call<QueryResponse>(dataviewApi.run(), json('POST', { query })),
   backlinks: async (path: string) => (await call<{ backlinks: Backlink[] }>(linksApi.backlinks(path))).backlinks,
   links: async (path: string) => (await call<{ links: OutgoingLink[] }>(linksApi.links(path))).links,

@@ -67,4 +67,18 @@ describe('パレットのコマンド', () => {
     expect(titles()).toEqual([])
     expect(host.textContent).toContain('検索中')
   })
+
+  it('綴りの近いノートは断りを付けて、名前の合ったコマンドより後に出す', async () => {
+    vi.mocked(fetch).mockImplementation(() => Promise.resolve(new Response(JSON.stringify({
+      truncated: false, loose: true,
+      hits: [{ path: 'n.md', line: 1, snippet: 'あのメモー と帳', match: { start: 2, length: 3 }, also: [{ start: 7, length: 1 }], rank: 4, kind: 'body' }],
+    }), { headers: { 'content-type': 'application/json' } })))
+    await type('メモ')
+    await vi.waitFor(async () => {
+      await act(async () => { await Promise.resolve() })
+      expect(titles()).toEqual(['メモを追記', 'n'])
+    })
+    expect(host.textContent).toContain('綴りの近いもの')
+    expect([...host.querySelectorAll('mark')].map((mark) => mark.textContent)).toEqual(['メモー', '帳'])
+  })
 })

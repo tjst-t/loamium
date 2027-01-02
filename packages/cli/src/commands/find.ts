@@ -22,16 +22,17 @@ function printResult({ result, error }: { result?: QueryResult; error?: string }
 /** 調べる・プロパティ・タスク */
 export const findCommands: Record<string, Command> = {
   search: {
-    usage: [['search <query>', 'ノート名と本文を全文検索する (--limit N)']],
+    usage: [['search <query>', 'ノート名と本文を全文検索する。語を並べると全部を含むもの (--limit N)']],
     options: ['limit'],
     async run(args, io) {
       const limit = args.value('limit')
-      const { hits, truncated } = await api.search(
+      const { hits, truncated, loose } = await api.search(
         need(args.rest.join(' '), '検索語'), limit === undefined ? undefined : wholeNumber(limit, '--limit '))
       // grep 互換の `path:line: text` 形式にして、エディタから飛べるようにする
       for (const hit of hits) io.out(`${hit.path}:${hit.line}: ${hit.snippet}\n`)
       if (hits.length === 0) io.note('一致するノートはありませんでした\n')
-      else if (truncated) io.note('(件数が多いため打ち切りました。--limit で増やせます)\n')
+      if (loose === true) io.note('(打ったとおりの一致は無いので、綴りの近いものを出しています)\n')
+      if (truncated) io.note('(件数が多いため打ち切りました。--limit で増やせます)\n')
     },
   },
   query: {

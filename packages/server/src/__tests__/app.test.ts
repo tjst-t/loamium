@@ -466,6 +466,16 @@ describe('REST: search', () => {
     expect(body).toMatchObject({ query: '', hits: [], truncated: false })
   })
 
+  it('空白区切りは AND。無ければ綴りの近いものを loose つきで返す', async () => {
+    await call('/api/notes/audit.md', { method: 'POST', body: '監査とログの話\n来週のミーティング\n' })
+    const search = async (q: string): Promise<Hits & { loose?: boolean }> =>
+      (await (await call(`/api/search?q=${encodeURIComponent(q)}`)).json()) as Hits
+    const both = await search('監査 ログ')
+    expect(both.hits.map((h) => [h.path, h.line])).toEqual([['audit.md', 1]])
+    expect(both).not.toHaveProperty('loose')
+    expect(await search('ミーテング')).toMatchObject({ loose: true, hits: [{ path: 'audit.md', line: 2 }] })
+  })
+
   it('limit で打ち切り、truncated が立つ', async () => {
     await call('/api/notes/many.md', { method: 'POST', body: 'x\nx\nx\nx\n' })
     const body = (await (await call('/api/search?q=x&limit=2')).json()) as Hits

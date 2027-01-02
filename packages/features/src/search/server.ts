@@ -1,6 +1,7 @@
-import { noteHasTag, normalizeVaultPath, rankHits, searchNote, type SearchHit } from '@loamium/shared'
+import { noteHasTag, normalizeVaultPath, rankHits, searchNotes, type SearchHit } from '@loamium/shared'
 import { defineFeature } from '@loamium/server/src/feature'
 import type { Context } from 'cordis'
+import type { SearchResult } from './contract'
 
 /** 1 回の検索で返す最大件数。UI のパレットが扱える量に抑える */
 const DEFAULT_LIMIT = 50
@@ -26,7 +27,7 @@ export interface SearchOptions {
  */
 async function runSearch(
   ctx: Context, options: SearchOptions,
-): Promise<{ hits: SearchHit[]; truncated: boolean }> {
+): Promise<SearchResult> {
   const query = options.query.trim()
   const folder = options.folder === undefined || options.folder === ''
     ? null
@@ -35,25 +36,26 @@ async function runSearch(
   if (query === '' && folder === null && tag === null) return { hits: [], truncated: false }
 
   const paths = ctx.noteIndex.paths().filter((path) => folder === null || path.startsWith(folder))
-  const perFile = await Promise.all(paths.map(async (path) => {
+  const notes = (await Promise.all(paths.map(async (path) => {
     try {
       const content = await ctx.vault.read(path)
-      if (tag !== null && !noteHasTag(content, tag)) return []
-      // 検索語が無いときは「条件に合うノート」をノート名のヒットとして 1 件返す
-      if (query === '') {
-        const name = path.slice(path.lastIndexOf('/') + 1)
-        return [{ path, line: 0, snippet: name, match: { start: 0, length: 0 }, kind: 'title' } as SearchHit]
-      }
-      return searchNote(path, content, query)
+      return tag !== null && !noteHasTag(content, tag) ? [] : [{ path, content }]
     } catch {
       // 走査中に消えたファイルで検索全体を落とさない
       return []
     }
-  }))
+  }))).flat()
 
-  const ranked = rankHits(perFile.flat())
-  return { hits: ranked.slice(0, options.limit), truncated: ranked.length > options.limit }
+  // 検索語が無いときは「条件に合うノート」をノート名のヒットとして 1 件ずつ返す
+  const { hits, loose } = query === ''
+    ? { hits: rankHits(notes.map(({ path }) => nameOnly(path))), loose: false }
+    : searchNotes(notes, query)
+  return { hits: hits.slice(0, options.limit), truncated: hits.length > options.limit, ...(loose ? { loose } : {}) }
 }
+
+const nameOnly = (path: string): SearchHit => ({
+  path, line: 0, snippet: path.slice(path.lastIndexOf('/') + 1), match: { start: 0, length: 0 }, kind: 'title',
+})
 
 /**
  * 全文検索。ノート名と本文を横断し、行番号つきで返す。
@@ -81,10 +83,11 @@ export const searchFeature = defineFeature({
     {
       name: 'search',
       description:
-        'ノート名と本文を横断して全文検索する。行番号つきで返るので、そのまま read_note で開ける。',
+        'ノート名と本文を横断して全文検索する。行番号つきで返るので、そのまま read_note で開ける。'
+        + '空白で区切ると、全部の語を含むノートを探す。結果に loose: true が付いたら、綴りが近いだけで打った語そのものは無い。',
       capability: 'read',
       parameters: {
-        query: { type: 'string', description: '検索語。大小文字は区別しない。空でも folder / tag で絞れる' },
+        query: { type: 'string', description: '検索語。空白区切りで AND。大小文字・全角半角は区別しない。空でも folder / tag で絞れる' },
         folder: { type: 'string', description: 'このフォルダ配下だけに絞る (vault 相対)' },
         tag: { type: 'string', description: 'このタグが付いたノートだけに絞る。親タグは子タグにも一致する' },
         limit: { type: 'number', description: `最大件数 (既定 ${DEFAULT_LIMIT})` },
@@ -108,10 +111,12 @@ export const searchFeature = defineFeature({
 
 \`search\` はノート名と本文の両方を対象に、**部分一致**で探します。
 
-- 大小文字は区別しません
-- 全角半角・濁点のゆれは NFC 正規化で吸収されます
-- ファイル名の一致 (\`kind: "title"\`) が本文の一致より上に来ます
+- 空白 (全角も可) で区切ると、**全部の語を含むノート**を探します。語がノート名と本文、別々の行に分かれていても見つかります
+- 大小文字・全角半角・濁点の合成のゆれは区別しません
+- 語が全部あるファイル名の一致 (\`kind: "title"\`) が本文の一致より上に来ます
+- 続きで一致したもの → 全部の語がある行 (\`rank: 1\`) → 語の一部だけがある行 (\`rank: 2\`) の順に並びます
 - 本文の一致は**行ごと**に返るので、\`line\` でその行を特定できます
+- 1 件も無いときだけ、4 文字以上の語について綴りの近いものを探します。そのときは \`loose: true\` が付きます。**打った語そのものは vault にありません**
 
 ## 結果の読み方
 
@@ -120,6 +125,7 @@ export const searchFeature = defineFeature({
   "match": { "start": 1, "length": 4 }, "kind": "body" }
 \`\`\`
 
+語が離れているときは、2 つ目からの位置が \`also\` に入ります。
 \`snippet\` は該当行を前後で切り詰めたものです。全文が要るときは \`read_note\` を使ってください。
 
 ## 注意
