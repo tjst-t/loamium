@@ -1,13 +1,10 @@
 import { memo, useMemo, type JSX, type ReactNode } from 'react'
-import { parseMarkdown, parseWikiLinks, resolveWikiLink } from '@loamium/shared'
+import { isExternalHref, parseMarkdown, parseWikiLinks, resolveWikiLink } from '@loamium/shared'
 import { useShell } from '../feature'
 
 type Node = ReturnType<typeof parseMarkdown>['children'][number]
 
 interface Links { notes: readonly string[]; openNote: (path: string) => void }
-
-/** 開いてよいリンクか (`javascript:` などを弾く) */
-const SAFE_URL = /^(https?:|mailto:)/i
 
 /**
  * Markdown を読むだけの表示にする (チャットの応答など、**人が書いていない文**のため)。
@@ -47,7 +44,7 @@ function One({ node, links }: { node: Node; links: Links }): ReactNode {
       )
     case 'link': {
       const children = all(node.children, links)
-      return SAFE_URL.test(node.url) ? <a href={node.url} target="_blank" rel="noreferrer">{children}</a> : <>{children}</>
+      return isExternalHref(node.url) ? <a href={node.url} target="_blank" rel="noreferrer">{children}</a> : <>{children}</>
     }
     case 'image': return <span className="markdown-image">[画像: {node.alt === null || node.alt === undefined || node.alt === '' ? node.url : node.alt}]</span>
     case 'inlineCode': case 'inlineMath': return <code>{node.value}</code>

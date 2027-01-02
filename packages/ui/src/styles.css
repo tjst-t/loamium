@@ -455,6 +455,9 @@ button.property-chip-label:hover { text-decoration: underline; }
 
 .milkdown .ProseMirror a { color: var(--link); text-decoration: none; }
 .milkdown .ProseMirror a:hover { text-decoration: underline; }
+.milkdown .ProseMirror .md-link { color: var(--link); cursor: pointer; }
+.milkdown .ProseMirror .md-link:hover { text-decoration: underline; text-underline-offset: 3px; }
+.milkdown .ProseMirror .md-link.is-broken { color: var(--flag); text-decoration: underline dashed; text-underline-offset: 3px; }
 /* ⚠️ **本文のどの画像も紙幅を超えさせない。** HTML 経由で貼られた data URI の画像は
    attachment ではなく素の <img> になり、原寸で出て横スクロールを生む (実機で発生) */
 .milkdown .ProseMirror img { max-width: 100%; height: auto; }

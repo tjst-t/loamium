@@ -238,11 +238,12 @@ export function App(): JSX.Element {
   /**
    * 壊れリンクをクリックしたら、その名前でノートを作って開く (task #4)。
    * 置き場所は**リンク元と同じフォルダ**。`[[フォルダ/名前]]` と書いてあればそのパス。
+   * 先頭が `/` なら vault の直下から。
    */
   const createFromLink = useCallback((target: string) => {
     const clean = target.trim().replace(/\.md$/i, '')
     const dir = current !== null && current.includes('/') ? current.slice(0, current.lastIndexOf('/')) : ''
-    const path = clean.includes('/') || dir === '' ? `${clean}.md` : `${dir}/${clean}.md`
+    const path = clean.includes('/') || dir === '' ? `${clean.replace(/^\/+/, '')}.md` : `${dir}/${clean}.md`
     void run(async () => {
       const title = clean.slice(clean.lastIndexOf('/') + 1)
       await createNote(path, `# ${title}\n`)

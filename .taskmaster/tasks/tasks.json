@@ -736,13 +736,13 @@
         "id": "57",
         "title": "本文の外部リンクを開けるようにする",
         "description": "本文の URL や [名前](https://…) をクリックしてブラウザで開ける。相対パスのリンクはノートとして開く。",
-        "details": "rebuild でリンクの click を拾うのは [[WikiLink]] とタグだけ。2026-12-31 に実際に本文の [外部](https://example.com/) を押しても何も開かなかった。main: 外部 (http / https / mailto) は別タブ、相対パスは openNote。編集のためにカーソルを置く操作と両立させる (開き方は wikilink に合わせる)。javascript: 等のスキームは開かない。",
+        "details": "rebuild でリンクの click を拾うのは [[WikiLink]] とタグだけ。2026-12-31 に実際に本文の [外部](https://example.com/) を押しても何も開かなかった。main: 外部 (http / https / mailto) は別タブ、相対パスは openNote。編集のためにカーソルを置く操作と両立させる (開き方は wikilink に合わせる)。javascript: 等のスキームは開かない。\n\n実装 (2027-01-02): 行き先の判定は shared/href.ts、画面は features/links/markdown-link.ts。開いてよいスキームは http / https / mailto だけ。読み取り専用では <a> が本物のリンクとして働くので、click の既定の動きを必ず止める。打ったばかりの URL と、打ち終えた [名前](行き先) もリンクになる。同じノートの #見出し へのリンクは未対応。",
         "testStrategy": "外部リンクが別タブで開く / [x](other.md) でノートが開く / javascript: は開かない / リンク文字列の編集もできる。",
         "priority": "medium",
         "dependencies": [],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2027-01-02T05:10:00.000Z"
       },
       {
         "id": "58",
@@ -993,13 +993,53 @@
         "status": "done",
         "subtasks": [],
         "updatedAt": "2027-01-02T04:50:00.000Z"
+      },
+      {
+        "id": "76",
+        "title": "【提案】標準 Markdown のリンクもバックリンクとリネームに含める",
+        "description": "[名前](ノート.md) も、バックリンク・壊れリンクの検出・リネーム追従の対象にする。",
+        "details": "#57 で開けるようになったが、数えるのと追従するのは [[リンク]] だけ。ノートを動かすと [名前](ノート.md) は切れる。",
+        "testStrategy": "[x](計画.md) を書いたノートがバックリンクに出る / 計画.md を動かすと行き先が書き換わる。",
+        "priority": "low",
+        "dependencies": [
+          "57"
+        ],
+        "status": "deferred",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T05:10:00.000Z"
+      },
+      {
+        "id": "77",
+        "title": "【提案】リンクの行き先を画面で直す",
+        "description": "編集モードのまま、リンクの行き先を見て書き換える・外す。",
+        "details": "#57 の続き。今は行き先を直すのにソースモードへ切り替える必要がある。見出し (#見出し) へのリンクで、その場所まで移動するのも合わせて検討する。",
+        "testStrategy": "行き先を書き換えて保存すると Markdown に反映される / リンクを外すと文字だけが残る。",
+        "priority": "low",
+        "dependencies": [
+          "57"
+        ],
+        "status": "deferred",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T05:10:00.000Z"
+      },
+      {
+        "id": "78",
+        "title": "【提案】打った http://localhost… に \\ が付いて保存される",
+        "description": "点の無いホスト名の URL を編集モードで打つと、ファイルに http\\://localhost:5290/ と書かれる。",
+        "details": "2027-01-02 に #57 の確認中に見つけた (#57 より前からある)。example.com のような URL は保存時に <https://…> になるが、localhost は GFM の自動リンクに当たらず、serializer が `:` に付けた `\\` が残る。見た目とクリックは編集モードでは問題ない。.md 表示や外部のツールでは `\\` が見える。エスケープを一律に外すと別の記法が壊れるので、判定 B / C / D を通しながら直すこと。",
+        "testStrategy": "http://localhost:5290/x と打って保存すると `\\` が残らない / make gate が通る。",
+        "priority": "low",
+        "dependencies": [],
+        "status": "deferred",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T05:10:00.000Z"
       }
     ],
     "metadata": {
       "version": "1.0.0",
-      "lastModified": "2027-01-01T01:00:00.000Z",
-      "taskCount": 69,
-      "completedCount": 31,
+      "lastModified": "2027-01-02T05:10:00.000Z",
+      "taskCount": 78,
+      "completedCount": 52,
       "tags": [
         "master"
       ]

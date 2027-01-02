@@ -6,6 +6,7 @@ import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { useVaultRevision } from '@loamium/ui/src/vault-events'
 import { isAttachment } from '@loamium/shared'
 import { linksApi, type Backlink, type OutgoingLink } from './contract'
+import { markdownLink } from './markdown-link'
 import { wikilink } from './wikilink'
 
 const baseNameOf = (path: string): string => path.slice(path.lastIndexOf('/') + 1).replace(/\.md$/i, '')
@@ -105,7 +106,7 @@ export default defineUiFeature({
   name: 'links',
   requires: 'links',
   // ⚠️ 補完は Enter / Tab をリストのコマンドより先に拾う必要がある
-  editor: { order: 'before-preset', plugins: wikilink },
+  editor: { order: 'before-preset', plugins: [...wikilink, ...markdownLink].flat() },
   panelOrder: 50,
   panelSection: ({ path }) => <><Outgoing path={path} /><Backlinks path={path} /></>,
 })
