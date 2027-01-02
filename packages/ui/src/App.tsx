@@ -391,13 +391,16 @@ export function App(): JSX.Element {
     openJournal,
     createEntry: onCreate,
     newNoteWays: features.flatMap((feature) => feature.newNote ?? []),
+    settings: features.flatMap((feature) => feature.settings ?? []),
     entryMenu: (node) => features.flatMap((feature) => feature.entryMenu?.(node) ?? []),
     renameEntry: onRename,
     copyEntry: onCopy,
     deleteEntry: onDelete,
   }
-  const view = features.find((feature) =>
-    feature.view?.match({ path: current, search, feature: featureView }) === true)
+  const viewFor = (params: typeof search): (typeof features)[number] | undefined => features.find((feature) =>
+    feature.view?.match({ path: current, search: params, feature: featureView }) === true)
+  // 機能が前に出した画面が先。検索の途中で設定などを開いても、検索の画面に隠れない
+  const view = (featureView === null ? undefined : viewFor(null)) ?? viewFor(search)
   /** 一覧の画面を重ねている間は、裏のノートの情報を出さない */
   const infoPath = view === undefined ? current : null
 

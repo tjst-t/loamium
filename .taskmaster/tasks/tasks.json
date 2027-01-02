@@ -536,15 +536,15 @@
       },
       {
         "id": "40",
-        "title": "統一設定画面",
+        "title": "統一設定画面 (土台と、エージェント・同期)",
         "description": "全体設定・AI 接続・エージェント権限・プライバシー・タスク語彙・同期・テンプレ/スマートフォルダ/コマンド管理を 1 つの設定画面に集約する。",
-        "details": "旧実装: ADR-0010/0026 / SettingsView + 型付き設定 API (zod・REST↔CLI 1:1・監査ログ)。設定は vault の system/ を正本にする。設定書込 API はエージェントの allowlist から除外 (自己昇格防止)。 【2027-01-01 追記】エージェントの接続先と既定の権限は #29 の画面 (.loamium/agent.json)。system/ へ移さない (ADR-0036)。",
+        "details": "旧実装: ADR-0010/0026 / SettingsView + 型付き設定 API (zod・REST↔CLI 1:1・監査ログ)。設定は vault の system/ を正本にする。設定書込 API はエージェントの allowlist から除外 (自己昇格防止)。 【2027-01-01 追記】エージェントの接続先と既定の権限は #29 の画面 (.loamium/agent.json)。system/ へ移さない (ADR-0036)。\n\n【2027-01-02 完了】大きいので分けた。ここでやったのは画面の土台と、すでにあった設定の集約。UI のスロット `settings` (feature.tsx の SettingsPane) に機能が項目を出し、features/src/settings/ui.tsx が並べる。エージェント (接続先・新しい会話の権限)・見せない場所・同期が入っている。フォームはダイアログと共用。保存先と API は変えていない。残りは #84 (タスクの語彙)・#85 (プロパティの定義)・#86 (テンプレート・スマートフォルダ・コマンドの管理)・#87 (全体設定)。",
         "testStrategy": "各セクションの保存が system/ のファイルに反映され、再起動後も保持される。",
         "priority": "medium",
         "dependencies": [],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-01T13:00:00.000Z"
+        "updatedAt": "2027-01-02T07:10:00.000Z"
       },
       {
         "id": "41",
@@ -1101,6 +1101,62 @@
         ],
         "status": "deferred",
         "subtasks": []
+      },
+      {
+        "id": "84",
+        "title": "設定の画面: タスクの語彙",
+        "description": "状態と優先度の選択肢 (キー・表示名・完了扱い・並び) を、設定の画面で変えられるようにする。",
+        "details": "#40 から分けた。正本は system/settings.yaml の tasks:。いまは GET /api/tasks/vocab だけなので PUT と CLI を足す。properties/server.ts の saveDef と同じく、ほかの設定・コメントを残し、壊れたファイルは上書きせず 409、assertMode(…, change)。エージェントのツールにはしない。task-fields.ts の語彙は画面で 1 回しか読まないので、変えたら読み直す。旧版は main:packages/ui/src/components/TaskVocabPanel.tsx。",
+        "testStrategy": "画面で足した状態が system/settings.yaml に入り、読み直さなくても本文のピルで選べる。ほかの設定とコメントが残る。",
+        "priority": "medium",
+        "dependencies": [
+          "40"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T07:10:00.000Z"
+      },
+      {
+        "id": "85",
+        "title": "設定の画面: プロパティの種類と選択肢",
+        "description": "vault で使っているプロパティのキーを一覧し、種類と選択肢をまとめて変えられるようにする。",
+        "details": "#40 から分けた。API は /api/property-types と /api/properties/keys がもうある (#60)。選択肢は OptionsDialog を使う。Memory #24668 の決まりに従う。",
+        "testStrategy": "一覧で種類を変えると system/settings.yaml に入り、ノートの見え方も変わる。",
+        "priority": "medium",
+        "dependencies": [
+          "40"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T07:10:00.000Z"
+      },
+      {
+        "id": "86",
+        "title": "設定の画面: テンプレート・スマートフォルダ・スマートコマンドの管理",
+        "description": "3 つの定義を、設定の画面で一覧・作成・編集・削除できるようにする。",
+        "details": "#40 から分けた。大きければさらに分ける。正本は system/ の下のファイル。スマートフォルダの作成・編集の画面はもうある (smart-folders/ui.tsx)。旧版は TemplatesPanel・SmartFoldersPanel・CommandsPanel (左に一覧、右に編集)。",
+        "testStrategy": "作る・直す・消すが system/ のファイルに反映され、読み直しても残る。",
+        "priority": "medium",
+        "dependencies": [
+          "40"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T07:10:00.000Z"
+      },
+      {
+        "id": "87",
+        "title": "設定の画面: 全体 (テーマ・新しいノートの置き場所)",
+        "description": "明るい/暗いの切り替えと、新しいノートを作るフォルダの既定を選べるようにする。",
+        "details": "#40 から分けた。旧版の appSettingsSchema (main:packages/shared/src/system-definitions.ts) の theme・defaultFolder に当たる。system/settings.yaml に置く。styles.css は prefers-color-scheme の @media で暗い色を決めているので、選べるようにするには書き方を変える必要がある。",
+        "testStrategy": "テーマを選ぶと OS の設定に関係なく変わり、読み直しても残る。",
+        "priority": "medium",
+        "dependencies": [
+          "40"
+        ],
+        "status": "pending",
+        "subtasks": [],
+        "updatedAt": "2027-01-02T07:10:00.000Z"
       }
     ],
     "metadata": {

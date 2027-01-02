@@ -75,6 +75,55 @@ afterEach(async () => {
   vi.unstubAllGlobals()
 })
 
+describe('設定の画面', () => {
+  const pane = async (id: string, over: Partial<Shell> = {}): Promise<void> => {
+    requests = []
+    const found = feature.settings?.find((item) => item.id === id)
+    await act(async () => { root.render(<ShellProvider value={{ ...shell, ...over }}>{found?.render()}</ShellProvider>) })
+    await settle()
+  }
+  const field = (label: string): HTMLInputElement =>
+    [...host.querySelectorAll('label')].find((item) => item.textContent?.startsWith(label))?.querySelector('input') as HTMLInputElement
+  const puts = (): unknown[] => requests.filter(({ method }) => method === 'PUT').map(({ path, body }) => ({ path, body }))
+
+  it('接続先を保存しても開いたまま。保存したと出し、変えたらその表示を消す', async () => {
+    await pane('agent')
+    const write = (value: string): Promise<void> => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')?.set?.call(field('モデル'), value)
+      field('モデル').dispatchEvent(new Event('input', { bubbles: true }))
+    })
+    await write('m2')
+    await press('保存')
+    expect(puts()).toEqual([{ path: '/api/agent/config', body: { api: 'openai', baseUrl: 'http://x', model: 'm2' } }])
+    expect(host.textContent).toContain('保存しました')
+    await write('m3')
+    expect(host.textContent).not.toContain('保存しました')
+  })
+
+  it('新しい会話の権限は、押した順にすぐ保存する', async () => {
+    await pane('agent')
+    await act(async () => { field('ノートを作る').click() })
+    await press('読み取りのみ')
+    expect(puts()).toEqual([
+      { path: '/api/agent/config', body: { permissions: ['read', 'note_create'] } },
+      { path: '/api/agent/config', body: { permissions: ['read'] } },
+    ])
+  })
+
+  it('今の設定を読めなかったら、空の欄を出さない (保存すると上書きになる)', async () => {
+    vi.stubGlobal('fetch', () => Promise.reject(new TypeError('down')))
+    await pane('agent-privacy')
+    expect(host.querySelector('textarea')).toBeNull()
+    expect(host.textContent).toContain('サーバーにつながりません')
+  })
+
+  it('書き込めないサーバーでは変えられない', async () => {
+    await pane('agent-privacy', { mode: 'append-only' })
+    expect(textarea().matches(':disabled')).toBe(true)
+    expect(button('保存')?.matches(':disabled')).toBe(true)
+  })
+})
+
 describe('見せない場所', () => {
   it('いくつ隠れるかを見せて保存し、開いているノートが当たれば名前を出さない', async () => {
     const overlay = document.createElement('div')

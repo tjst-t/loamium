@@ -91,6 +91,11 @@ const refreshSessions = async (): Promise<void> => {
   set({ sessions: (await apiJson<{ sessions: SessionSummary[] }>(agentApi.sessions())).sessions })
 }
 
+const readSettings = async (): Promise<void> => {
+  const [config, privacy] = await Promise.all([apiJson<AgentConfigView>(agentApi.config()), apiJson<AgentPrivacyView>(agentApi.privacy())])
+  set({ config, privacy, error: null })
+}
+
 /** サーバーの会話に合わせ直す。応答の途中なら、終わるまで追いかける */
 async function follow(id: string): Promise<void> {
   const mine = new AbortController()
@@ -124,10 +129,7 @@ export const chat = {
   /** パネルを出したとき。前に開いていた会話に戻る */
   async enter(): Promise<void> {
     try {
-      const [config, privacy] = await Promise.all([
-        apiJson<AgentConfigView>(agentApi.config()), apiJson<AgentPrivacyView>(agentApi.privacy()), refreshSessions(),
-      ])
-      set({ config, privacy, error: null })
+      await Promise.all([readSettings(), refreshSessions()])
       const last = window.localStorage.getItem(LAST)
       if (state.session === null && last !== null && state.sessions.some((item) => item.id === last)) await chat.open(last)
       // 応答を読んでいる途中でなければ、よそで進んだぶんを取り直す
@@ -184,6 +186,17 @@ export const chat = {
       set({ error: null })
     } catch (error: unknown) {
       set({ error: reasonOf(error) })
+    }
+  },
+
+  /** 接続先・既定の権限・見せない場所だけを読む (設定の画面)。読めたら true */
+  async loadSettings(): Promise<boolean> {
+    try {
+      await readSettings()
+      return true
+    } catch (error: unknown) {
+      set({ error: reasonOf(error) })
+      return false
     }
   },
 

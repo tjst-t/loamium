@@ -49,7 +49,7 @@
 ## 機能を書くときの規約
 
 - **モバイル用の分岐を機能に書かない。** 機能は `defineUiFeature` のスロット
-  (`sidebarItem` / `sidebarView` / `panelSection` / `panelTab` / `noteHeader` / `view` / `overlay` / `commands`) を宣言するだけで、
+  (`sidebarItem` / `sidebarView` / `panelSection` / `panelTab` / `noteHeader` / `view` / `overlay` / `settings` / `commands`) を宣言するだけで、
   どこに置かれるか (サイドバーかドロワーか) はシェルが決める
 - **画面遷移や本文内ジャンプを起こしたら `shell.dismiss()` を呼ぶ。**
   モバイルでは自分が本文に重なっているので、そのままだと結果が見えない

@@ -36,8 +36,8 @@ function Overlay(): JSX.Element | null {
   const shown = useSyncExternalStore(subscribeModal, () => modal)
   const close = (): void => { showModal(null) }
   if (shown === null) return null
-  if (shown.kind === 'connection') return <ConnectionDialog onClose={close} />
-  if (shown.kind === 'privacy') return <PrivacyDialog onClose={close} />
+  if (shown.kind === 'connection') return <Dialog title="エージェントの接続先" sub={CONNECTION_SUB} onClose={close}><ConnectionForm onClose={close} /></Dialog>
+  if (shown.kind === 'privacy') return <Dialog title="エージェントに見せない場所" sub={PRIVACY_SUB} onClose={close}><PrivacyForm onClose={close} /></Dialog>
   return (
     <ConfirmDialog
       title="会話を削除"
@@ -50,128 +50,201 @@ function Overlay(): JSX.Element | null {
   )
 }
 
+const CONNECTION_SUB = '話した内容と、エージェントが読んだノートの中身が、この接続先に送られます。'
+const PRIVACY_SUB = 'どの権限を付けても、読むことも変えることもできません。一覧や検索にも出ません。'
+
+interface Save {
+  busy: boolean
+  error: string | null
+  /** 保存したまま、まだ変えていない */
+  done: boolean
+  run: (save: () => Promise<void>) => void
+  touch: () => void
+}
+
+/** フォームの保存。ダイアログなら終わったら閉じ、設定の画面なら「保存しました」を出す */
+function useSave(onClose?: () => void): Save {
+  const [state, setState] = useState<Pick<Save, 'busy' | 'error' | 'done'>>({ busy: false, error: null, done: false })
+  return {
+    ...state,
+    touch: () => { if (state.done) setState({ ...state, done: false }) },
+    run: (save) => {
+      if (state.busy) return
+      setState({ busy: true, error: null, done: false })
+      save().then(() => {
+        setState({ busy: false, error: null, done: true })
+        onClose?.()
+      }, (cause: unknown) => { setState({ busy: false, error: cause instanceof Error ? cause.message : String(cause), done: false }) })
+    },
+  }
+}
+
+function SaveActions({ save, disabled = false, onClose }: { save: Save; disabled?: boolean; onClose?: (() => void) | undefined }): JSX.Element {
+  return (
+    <>
+      {save.error !== null && <p className="dialog-error" role="alert">{save.error}</p>}
+      <div className="dialog-actions">
+        {onClose !== undefined && <button type="button" className="btn" onClick={onClose}>キャンセル</button>}
+        {onClose === undefined && <span className="settings-saved" role="status">{save.done && '保存しました'}</span>}
+        <button type="submit" className="btn is-primary" disabled={save.busy || disabled}>保存</button>
+      </div>
+    </>
+  )
+}
+
 const APIS: { id: AgentApi; label: string; url: string }[] = [
   { id: 'openai', label: 'OpenAI 互換', url: 'https://api.openai.com/v1' },
   { id: 'anthropic', label: 'Anthropic 互換', url: 'https://api.anthropic.com' },
 ]
 
-function ConnectionDialog({ onClose }: { onClose: () => void }): JSX.Element {
+function ConnectionForm({ onClose }: { onClose?: () => void }): JSX.Element {
   const { config } = useChat()
   const [api, setApi] = useState<AgentApi>(config?.api ?? 'openai')
   const [baseUrl, setBaseUrl] = useState(config?.baseUrl === undefined || config.baseUrl === '' ? 'https://api.openai.com/v1' : config.baseUrl)
   const [model, setModel] = useState(config?.model ?? '')
   const [apiKey, setApiKey] = useState('')
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const save = useSave(onClose)
   const saved = config?.hasKey === true
 
   const submit = (event: FormEvent): void => {
     event.preventDefault()
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    chat.configure({ api, baseUrl, model, ...(apiKey === '' ? {} : { apiKey }) }).then(onClose, (cause: unknown) => {
-      setBusy(false)
-      setError(cause instanceof Error ? cause.message : String(cause))
+    save.run(async () => {
+      await chat.configure({ api, baseUrl, model, ...(apiKey === '' ? {} : { apiKey }) })
+      setApiKey('')
     })
   }
 
   return (
-    <Dialog title="エージェントの接続先" sub="話した内容と、エージェントが読んだノートの中身が、この接続先に送られます。" onClose={onClose}>
-      <form onSubmit={submit}>
-        <div className="dialog-field" role="radiogroup" aria-label="API の種類">
-          <span>API の種類</span>
-          <div className="dialog-choices">
-            {APIS.map((item) => (
-              <label key={item.id}>
-                <input
-                  type="radio"
-                  name="agent-api"
-                  checked={api === item.id}
-                  onChange={() => {
-                    setApi(item.id)
-                    // 自分で書いた URL は変えない
-                    if (baseUrl === '' || APIS.some((other) => other.url === baseUrl)) setBaseUrl(item.url)
-                  }}
-                />
-                {item.label}
-              </label>
-            ))}
-          </div>
+    <form onSubmit={submit} onChange={save.touch}>
+      <div className="dialog-field" role="radiogroup" aria-label="API の種類">
+        <span>API の種類</span>
+        <div className="dialog-choices">
+          {APIS.map((item) => (
+            <label key={item.id}>
+              <input
+                type="radio"
+                name="agent-api"
+                checked={api === item.id}
+                onChange={() => {
+                  setApi(item.id)
+                  // 自分で書いた URL は変えない
+                  if (baseUrl === '' || APIS.some((other) => other.url === baseUrl)) setBaseUrl(item.url)
+                }}
+              />
+              {item.label}
+            </label>
+          ))}
         </div>
-        <label className="dialog-field">
-          <span>URL</span>
-          <input type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} value={baseUrl} onChange={(event) => { setBaseUrl(event.target.value) }} />
-        </label>
-        <p className="dialog-hint">手元の LLM なら、そのサーバーの URL (Ollama は http://localhost:11434/v1)</p>
-        <label className="dialog-field">
-          <span>モデル</span>
-          <input type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} value={model} placeholder="接続先で使うモデルの名前" onChange={(event) => { setModel(event.target.value) }} />
-        </label>
-        <label className="dialog-field">
-          <span>API キー</span>
-          <input type="password" autoComplete="off" value={apiKey} placeholder={saved ? '保存済み (変えるときだけ入力)' : '要らなければ空のまま'} onChange={(event) => { setApiKey(event.target.value) }} />
-        </label>
-        <p className="dialog-hint">サーバーの .loamium/agent.json に保存します。$OPENAI_API_KEY のように書くと、サーバーの環境変数を使います</p>
-        {error !== null && <p className="dialog-error" role="alert">{error}</p>}
-        <div className="dialog-actions">
-          <button type="button" className="btn" onClick={onClose}>キャンセル</button>
-          <button type="submit" className="btn is-primary" disabled={busy || baseUrl.trim() === '' || model.trim() === ''}>保存</button>
-        </div>
-      </form>
-    </Dialog>
+      </div>
+      <label className="dialog-field">
+        <span>URL</span>
+        <input type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} value={baseUrl} onChange={(event) => { setBaseUrl(event.target.value) }} />
+      </label>
+      <p className="dialog-hint">手元の LLM なら、そのサーバーの URL (Ollama は http://localhost:11434/v1)</p>
+      <label className="dialog-field">
+        <span>モデル</span>
+        <input type="text" autoComplete="off" autoCapitalize="none" spellCheck={false} value={model} placeholder="接続先で使うモデルの名前" onChange={(event) => { setModel(event.target.value) }} />
+      </label>
+      <label className="dialog-field">
+        <span>API キー</span>
+        <input type="password" autoComplete="off" value={apiKey} placeholder={saved ? '保存済み (変えるときだけ入力)' : '要らなければ空のまま'} onChange={(event) => { setApiKey(event.target.value) }} />
+      </label>
+      <p className="dialog-hint">サーバーの .loamium/agent.json に保存します。$OPENAI_API_KEY のように書くと、サーバーの環境変数を使います</p>
+      <SaveActions save={save} disabled={baseUrl.trim() === '' || model.trim() === ''} onClose={onClose} />
+    </form>
   )
 }
 
 /** 見せない場所の設定。書いている間に、いくつのノートに当てはまるかを出す (書き間違いは、見せてしまってからでは遅い) */
-function PrivacyDialog({ onClose }: { onClose: () => void }): JSX.Element {
+function PrivacyForm({ onClose }: { onClose?: () => void }): JSX.Element {
   const { privacy } = useChat()
   const { notes, currentPath } = useShell()
   const [text, setText] = useState(privacy.deny.join('\n'))
-  const [busy, setBusy] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const save = useSave(onClose)
   const lines = text.split('\n').map((line) => line.trim()).filter((line) => line !== '')
   const found = notes.filter(privacyMatcher(lines))
   const unused = lines.filter((line) => !notes.some(privacyMatcher([line])))
 
   const submit = (event: FormEvent): void => {
     event.preventDefault()
-    if (busy) return
-    setBusy(true)
-    setError(null)
-    chat.hide(lines).then(onClose, (cause: unknown) => {
-      setBusy(false)
-      setError(cause instanceof Error ? cause.message : String(cause))
-    })
+    save.run(() => chat.hide(lines))
   }
 
   return (
-    <Dialog title="エージェントに見せない場所" sub="どの権限を付けても、読むことも変えることもできません。一覧や検索にも出ません。" onClose={onClose}>
-      <form onSubmit={submit}>
-        {privacy.problem !== undefined && (
-          <p className="dialog-error" role="alert">設定のファイルが壊れているので、いまは全部を隠しています。保存すると作り直します。({privacy.problem})</p>
-        )}
-        <label className="dialog-field">
-          <span>フォルダかノート (1 行に 1 つ)</span>
-          <textarea rows={5} autoCapitalize="none" spellCheck={false} value={text} placeholder={'日記\n仕事/給与'} onChange={(event) => { setText(event.target.value) }} />
-        </label>
-        {currentPath !== null && !privacyMatcher(lines)(currentPath) && (
-          <button type="button" className="btn" onClick={() => { setText([...lines, currentPath.replace(/\.md$/i, '')].join('\n')) }}>開いているノートを足す</button>
-        )}
-        <p className="dialog-hint" role="status">
-          {lines.length === 0 ? '何も隠していません' : `いまのノート ${String(found.length)} 件が隠れます`}
-          {unused.length > 0 && `。当てはまるノートが無い行: ${unused.join('、')}`}
-        </p>
-        <p className="dialog-hint">フォルダは中身ごと隠れます。* も使えます (例: **/*.secret.md)。すでに会話で読んだ中身は、その会話に残っています</p>
-        {error !== null && <p className="dialog-error" role="alert">{error}</p>}
-        <div className="dialog-actions">
-          <button type="button" className="btn" onClick={onClose}>キャンセル</button>
-          <button type="submit" className="btn is-primary" disabled={busy}>保存</button>
-        </div>
-      </form>
-    </Dialog>
+    <form onSubmit={submit} onChange={save.touch}>
+      {privacy.problem !== undefined && (
+        <p className="dialog-error" role="alert">設定のファイルが壊れているので、いまは全部を隠しています。保存すると作り直します。({privacy.problem})</p>
+      )}
+      <label className="dialog-field">
+        <span>フォルダかノート (1 行に 1 つ)</span>
+        <textarea rows={5} autoCapitalize="none" spellCheck={false} value={text} placeholder={'日記\n仕事/給与'} onChange={(event) => { setText(event.target.value) }} />
+      </label>
+      {currentPath !== null && !privacyMatcher(lines)(currentPath) && (
+        <button type="button" className="btn" onClick={() => { save.touch(); setText([...lines, currentPath.replace(/\.md$/i, '')].join('\n')) }}>開いているノートを足す</button>
+      )}
+      <p className="dialog-hint" role="status">
+        {lines.length === 0 ? '何も隠していません' : `いまのノート ${String(found.length)} 件が隠れます`}
+        {unused.length > 0 && `。当てはまるノートが無い行: ${unused.join('、')}`}
+      </p>
+      <p className="dialog-hint">フォルダは中身ごと隠れます。* も使えます (例: **/*.secret.md)。すでに会話で読んだ中身は、その会話に残っています</p>
+      <SaveActions save={save} onClose={onClose} />
+    </form>
   )
 }
+
+// ---------------------------------------------------------------- 設定の画面
+
+/** 今の設定が届いてから出す。古い中身のまま出すと、保存したときに上書きしてしまう */
+function Loaded({ children }: { children: () => ReactNode }): JSX.Element {
+  const { error } = useChat()
+  const { mode } = useShell()
+  const [state, setState] = useState<'loading' | 'ready' | 'failed'>('loading')
+  useEffect(() => {
+    let live = true
+    void chat.loadSettings().then((ok) => { if (live) setState(ok ? 'ready' : 'failed') })
+    return () => { live = false }
+  }, [])
+  if (state === 'loading') return <p className="dialog-hint">読み込んでいます…</p>
+  if (state === 'failed') return <p className="dialog-error" role="alert">{error ?? '設定を読めませんでした'}</p>
+  return <fieldset className="settings-fields" disabled={mode !== 'full'}>{children()}</fieldset>
+}
+
+/** 新しい会話に付ける権限。押すたびに保存する */
+function DefaultGrants(): JSX.Element {
+  const [granted, setGranted] = useState<readonly Capability[]>(() => chat.get().config?.permissions ?? [])
+  const [error, setError] = useState<string | null>(null)
+  const queue = useRef(Promise.resolve())
+  const change = (next: readonly Capability[]): void => {
+    setGranted(next)
+    setError(null)
+    // 続けて押しても、押した順に保存する
+    queue.current = queue.current.then(() => chat.configure({ permissions: [...next] })).catch((cause: unknown) => {
+      setGranted(chat.get().config?.permissions ?? [])
+      setError(cause instanceof Error ? cause.message : String(cause))
+    })
+  }
+  return (
+    <>
+      <Grants granted={granted} onChange={change} />
+      {error !== null && <p className="dialog-error" role="alert">{error}</p>}
+    </>
+  )
+}
+
+const AgentSettings = (): JSX.Element => (
+  <Loaded>
+    {() => (
+      <>
+        <h3>接続先</h3>
+        <p className="dialog-hint">{CONNECTION_SUB}</p>
+        <ConnectionForm />
+        <h3>新しい会話の権限</h3>
+        <p className="dialog-hint">選ぶとすぐに保存します。もう始めた会話の権限は、その会話の上にある盾のボタンで変えます</p>
+        <DefaultGrants />
+      </>
+    )}
+  </Loaded>
+)
 
 // ---------------------------------------------------------------- 上のバー
 
@@ -243,15 +316,13 @@ function Sessions({ onClose }: { onClose: () => void }): JSX.Element {
 const same = (a: readonly Capability[], b: readonly Capability[]): boolean =>
   sortGrants(a).join() === sortGrants(b).join()
 
-function Permissions({ granted, locked, onClose }: { granted: readonly Capability[]; locked: boolean; onClose: () => void }): JSX.Element {
-  const { config, privacy } = useChat()
+/** 権限を選ぶ欄 */
+function Grants({ granted, locked = false, onChange }: { granted: readonly Capability[]; locked?: boolean; onChange: (next: Capability[]) => void }): JSX.Element {
   const { mode } = useShell()
   const usable = grantsInMode(CAPABILITIES.map((item) => item.id), mode)
-  const change = (next: readonly Capability[]): void => { void chat.setPermissions(sortGrants(next)) }
-  const isDefault = config !== null && same(config.permissions, granted)
+  const change = (next: readonly Capability[]): void => { onChange(sortGrants(next)) }
   return (
-    <Popover label="エージェントの権限" onClose={onClose}>
-      <p className="agent-popover-title">この会話でエージェントにさせてよいこと</p>
+    <>
       <div className="agent-presets">
         {PRESETS.map((preset) => (
           <button key={preset.id} type="button" disabled={locked} aria-pressed={same(preset.grants, granted)} onClick={() => { change(preset.grants) }}>
@@ -275,6 +346,18 @@ function Permissions({ granted, locked, onClose }: { granted: readonly Capabilit
           </label>
         ))}
       </div>
+    </>
+  )
+}
+
+function Permissions({ granted, locked, onClose }: { granted: readonly Capability[]; locked: boolean; onClose: () => void }): JSX.Element {
+  const { config, privacy } = useChat()
+  const { mode } = useShell()
+  const isDefault = config !== null && same(config.permissions, granted)
+  return (
+    <Popover label="エージェントの権限" onClose={onClose}>
+      <p className="agent-popover-title">この会話でエージェントにさせてよいこと</p>
+      <Grants granted={granted} locked={locked} onChange={(next) => { void chat.setPermissions(next) }} />
       {locked && <p className="agent-popover-note">応答の途中は変えられません</p>}
       <button
         type="button"
@@ -515,5 +598,9 @@ export default defineUiFeature({
   requires: 'agent',
   panelTab: { label: 'Agent', icon: <Sparkles size={13} />, render: () => <Pane /> },
   overlay: () => <Overlay />,
+  settings: [
+    { id: 'agent', title: 'エージェント', icon: <Sparkles size={16} />, render: () => <AgentSettings /> },
+    { id: 'agent-privacy', title: '見せない場所', icon: <EyeOff size={16} />, sub: `エージェントに見せないノートを決めます。${PRIVACY_SUB}`, render: () => <Loaded>{() => <PrivacyForm />}</Loaded> },
+  ],
   commands: (shell) => [{ id: 'agent.open', title: 'エージェントを開く', run: () => { shell.openPanel('agent') } }],
 })

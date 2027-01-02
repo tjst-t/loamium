@@ -236,6 +236,49 @@ test.describe('スマホの幅', () => {
   })
 })
 
+test.describe('設定の画面', () => {
+  test.use({ notes: { 'いち.md': 'いちの本文\n' } })
+
+  test('検索の途中からでも開け、保存した接続先と権限が読み直しても残る', async ({ page, vault, openNote }) => {
+    await openNote('いち.md')
+    await page.keyboard.press('Control+Shift+F')
+    await expect(page.locator('.search-page')).toBeVisible()
+    await page.getByRole('button', { name: '設定', exact: true }).click()
+    const pages = page.getByRole('navigation', { name: '設定の項目' })
+    await pages.getByRole('button', { name: 'エージェント' }).click()
+    await page.getByLabel('URL').fill('http://localhost:11434/v1')
+    await page.getByLabel('モデル').fill('qwen')
+    await page.getByRole('button', { name: '保存', exact: true }).click()
+    await expect(page.getByText('保存しました')).toBeVisible()
+    await page.getByRole('button', { name: 'ノートの読み書き' }).click()
+    await expect.poll(() => vault.read('.loamium/agent.json')).toContain('note_edit')
+    expect(await vault.read('.loamium/agent.json')).toContain('qwen')
+
+    await page.reload()
+    await page.keyboard.press('Control+,')
+    await pages.getByRole('button', { name: 'エージェント' }).click()
+    await expect(page.getByLabel('モデル')).toHaveValue('qwen')
+    await expect(page.getByRole('button', { name: 'ノートの読み書き' })).toHaveAttribute('aria-pressed', 'true')
+    await page.getByRole('button', { name: '設定を閉じる' }).click()
+    await expect(page.locator('.settings-page')).toBeHidden()
+  })
+
+  test.describe('スマホ', () => {
+    test.use({ viewport: { width: 390, height: 844 }, hasTouch: true })
+    test('一覧から項目に入って、一覧へ戻れる', async ({ page, openNote }) => {
+      await openNote('いち.md')
+      await page.getByRole('button', { name: 'ノートを開く' }).tap()
+      await page.getByRole('button', { name: '設定', exact: true }).tap()
+      await page.getByRole('button', { name: '見せない場所' }).tap()
+      await page.getByRole('button', { name: '開いているノートを足す' }).tap()
+      await expect(page.getByText('いまのノート 1 件が隠れます')).toBeVisible()
+      await page.getByRole('button', { name: '設定の一覧へ' }).tap()
+      await expect(page.getByRole('button', { name: '同期', exact: true })).toBeInViewport()
+      expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth)).toBeLessThanOrEqual(0)
+    })
+  })
+})
+
 test.describe('タブレット', () => {
   test.use({
     viewport: { width: 820, height: 1180 }, hasTouch: true, isMobile: true,

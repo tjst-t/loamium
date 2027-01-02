@@ -32,6 +32,14 @@ describe('UI 機能レジストリ', () => {
       .toEqual(['toc', 'properties', 'tags', 'notes', 'links'])
   })
 
+  it('設定の画面の項目は、名前が重ならない', () => {
+    const ids = uiFeatures.flatMap((f) => f.settings ?? []).map(({ id }) => id)
+    expect(ids).toEqual(expect.arrayContaining(['sync', 'agent', 'agent-privacy']))
+    expect(new Set(ids).size).toBe(ids.length)
+    // 機能を外すと、その設定も消える
+    expect(enabledFeatures(['sync']).flatMap((f) => f.settings ?? []).map(({ id }) => id)).toEqual(['sync'])
+  })
+
   it('コマンドはシェルを受け取り、キーは Mod 表記で宣言される', () => {
     const keys = uiFeatures.flatMap((f) => f.commands?.({} as never) ?? []).map((c) => c.keys)
     expect(keys).toContain('Mod+k')

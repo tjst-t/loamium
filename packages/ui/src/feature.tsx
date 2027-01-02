@@ -62,6 +62,8 @@ export interface UiFeature {
   newNote?: NewNoteWay
   /** ツリーの行のメニューに足す項目 (ノート・フォルダ・添付)。足さないなら空 */
   entryMenu?: (node: TreeNode) => MenuItem[]
+  /** 設定の画面に足す項目。保存は機能がする */
+  settings?: SettingsPane[]
   /** 画面全体に重ねるもの (コマンドパレットなど)。開閉は機能側が持つ */
   overlay?: () => JSX.Element | null
   /**
@@ -94,6 +96,17 @@ export interface NewNoteWay {
   label: string
   icon: JSX.Element
   run: () => void
+}
+
+/** 設定の画面の 1 項目 */
+export interface SettingsPane {
+  id: string
+  title: string
+  icon: JSX.Element
+  /** 題の下に出す説明 */
+  sub?: string
+  /** 中身。サーバーが書き込みを断るとき (`shell.mode`) は、変えられないように出す */
+  render: () => JSX.Element
 }
 
 export interface UiCommand {
@@ -180,6 +193,8 @@ export interface Shell {
   createEntry: (parent: string, name: string, kind: 'folder' | 'note') => void
   /** 空のノートのほかに、機能が足した作り方 */
   newNoteWays: readonly NewNoteWay[]
+  /** 機能が足した、設定の画面の項目 */
+  settings: readonly SettingsPane[]
   /** 機能が足した、ツリーの行のメニューの項目 */
   entryMenu: (node: TreeNode) => MenuItem[]
   /** リネーム・移動 (本文中の [[リンク]] はサーバー側で追従する) */

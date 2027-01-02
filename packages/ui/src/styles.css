@@ -956,20 +956,20 @@ button.property-chip-label:hover { text-decoration: underline; }
 .dialog { width: 440px; max-width: 100%; padding: 20px 22px 18px; border-radius: var(--radius-dialog); background: var(--paper); box-shadow: var(--shadow-lg); }
 .dialog h2 { margin: 0 0 4px; font-size: 15.5px; }
 .dialog-sub { margin: 0 0 14px; font-size: 12.5px; color: var(--ink-2); overflow-wrap: anywhere; }
-.dialog :is(input[type='text'], input[type='password'], textarea) {
+:is(.dialog, .settings-page) :is(input[type='text'], input[type='password'], textarea) {
   display: block; width: 100%; padding: 8px 11px; outline: none; resize: vertical;
   border: 1.5px solid var(--rule-strong); border-radius: 8px; background: var(--paper);
 }
-.dialog textarea { font-size: 13px; }
-.dialog :is(input[type='text'], input[type='password'], textarea):focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
+:is(.dialog, .settings-page) textarea { font-size: 13px; }
+:is(.dialog, .settings-page) :is(input[type='text'], input[type='password'], textarea):focus { border-color: var(--accent); box-shadow: 0 0 0 3px var(--accent-soft); }
 .dialog-field { display: block; margin-top: 12px; }
 .dialog-field > span { display: block; margin-bottom: 4px; font-size: 12px; font-weight: 600; color: var(--ink-2); }
-.dialog :is(.dialog-warn, .dialog-note) { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; font-size: 12.5px; }
+:is(.dialog, .settings-page) :is(.dialog-warn, .dialog-note) { margin: 12px 0 0; padding: 10px 12px; border-radius: 8px; font-size: 12.5px; }
 .dialog-warn { background: var(--warn-soft); color: color-mix(in srgb, var(--warn) 70%, var(--ink)); }
 .dialog-note { background: var(--accent-soft); color: var(--accent-strong); }
 .dialog-error { margin: 10px 0 0; font-size: 12.5px; color: var(--flag); }
-.dialog :is(input[type='date'], input[type='number'], select) { padding: 7px 10px; border: 1.5px solid var(--rule-strong); border-radius: 8px; background: var(--paper); font: inherit; color: inherit; }
-.dialog select { width: 100%; }
+:is(.dialog, .settings-page) :is(input[type='date'], input[type='number'], select) { padding: 7px 10px; border: 1.5px solid var(--rule-strong); border-radius: 8px; background: var(--paper); font: inherit; color: inherit; }
+:is(.dialog, .settings-page) select { width: 100%; }
 .dialog-field .is-required { margin-left: 3px; color: var(--flag); }
 .dialog-hint { margin: 4px 0 0; font-size: 11.5px; color: var(--ink-2); }
 /* 少ない選択肢は、開かずに全部見せる */
@@ -1305,6 +1305,26 @@ button.markdown-wikilink:hover { text-decoration: underline; }
 .search-line-no { flex: none; min-width: 2.6em; font-family: var(--mono); font-size: 10.5px; color: var(--ink-3); }
 .search-line-text { min-width: 0; font-size: 12px; color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
+/* ============================================================ 設定の画面 */
+
+.settings-page { display: grid; grid-template-columns: 196px minmax(0, 1fr); }
+.settings-nav { padding: 14px 8px; border-right: 1px solid var(--rule); background: var(--panel); }
+.settings-nav button { display: flex; align-items: center; gap: 9px; width: 100%; padding: 6px 10px; border-radius: var(--radius); font-size: 13.5px; text-align: left; }
+.settings-nav button > span { flex: 1; min-width: 0; }
+.settings-nav svg { color: var(--ink-2); }
+.settings-nav button:hover { background: var(--hover); }
+.settings-nav button[aria-current] { background: var(--active); font-weight: 600; color: var(--accent-strong); }
+.settings-nav button[aria-current] svg { color: inherit; }
+.settings-pane { width: 100%; max-width: 640px; padding: 18px 32px 48px; }
+.settings-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.settings-head h2 { flex: 1; min-width: 0; margin: 0; font-size: 18px; }
+.settings-pane h3 { margin: 30px 0 2px; padding-top: 20px; border-top: 1px solid var(--rule); font-size: 14.5px; }
+.settings-fields { min-width: 0; margin: 0; padding: 0; border: 0; }
+.settings-fields > h3:first-child { margin-top: 12px; padding-top: 0; border-top: 0; }
+.settings-pane .dialog-field + .btn { margin-top: 8px; }
+.settings-saved { align-self: center; font-size: 12.5px; color: var(--ok); }
+.settings-pane .agent-presets { margin: 12px 0 8px; }
+
 /* ============================================================ 何も開いていない画面 */
 
 .empty { margin: 0; padding: 36px 24px; font-size: 13px; color: var(--ink-3); }
@@ -1375,7 +1395,7 @@ body.is-drawer-open { overflow: hidden; }
   .move-item { min-height: var(--tap); font-size: 15px; }
   .journal-date { min-height: var(--tap); font-size: 15px; }
   .calendar-day { min-height: 40px; font-size: 14px; }
-  .btn, .sidebar-footer-button, .menu-item, .task-menu-item, .save-conflict button, .unsaved-notice button, .sync-files button,
+  .btn, .settings-nav button, .sidebar-footer-button, .menu-item, .task-menu-item, .save-conflict button, .unsaved-notice button, .sync-files button,
   .search-result, .search-line, .outgoing-link, .toc-link, .info-section-header,
   .palette-footer button, .property-start, .property-toggle, .property-more,
   .panel-tabs .panel-title, .agent-bar-title, .agent-bar-grants, .agent-presets button, .agent-grants label, .agent-reasoning summary,
@@ -1416,7 +1436,7 @@ body.is-drawer-open { overflow: hidden; }
   .agent-messages { font-size: 14.5px; }
 
   /* 入力欄は 16px 以上 (iOS は小さいと勝手に拡大する) */
-  .property-key-input, .property-input, .property-new, .dialog :is(input[type='text'], input[type='password'], input[type='date'], input[type='number'], select, textarea),
+  .property-key-input, .property-input, .property-new, :is(.dialog, .settings-page) :is(input[type='text'], input[type='password'], input[type='date'], input[type='number'], select, textarea),
   .search-bar :is(input, select), .task-menu-input { min-height: var(--tap); font-size: 16px; }
   .property-key-input, .property-input { min-height: 36px; }
   /* 値と削除を 1 行に収める */
@@ -1473,6 +1493,12 @@ body.is-drawer-open { overflow: hidden; }
   .search-field { flex-basis: 100%; }
   .search-bar select { flex: 1 1 0; min-width: 0; max-width: none; }
   .search-results { padding-bottom: calc(24px + env(safe-area-inset-bottom)); }
+
+  .settings-page { display: block; }
+  .settings-nav { padding: 8px; border-right: 0; background: none; }
+  .settings-pane { padding: 6px 16px calc(32px + env(safe-area-inset-bottom)); }
+  .settings-pane .settings-head { margin-inline: -12px; }
+  .settings-page > .settings-head { padding: 6px 4px 0 18px; }
 
   .merge-sides { grid-template-columns: 1fr; }
   .merge-text { max-height: 30vh; }

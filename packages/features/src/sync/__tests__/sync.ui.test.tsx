@@ -122,6 +122,23 @@ describe('同期の画面', () => {
       expect(document.body.textContent).not.toContain('ぶつかりました')
     })
 
+    it('設定の画面からでも選べる。選んでいる途中で画面を離れたら、選ぶ画面も消える', async () => {
+      status = CONFLICT
+      conflicts = [NOTE]
+      const shell = { mode: 'full', openNote, dismiss: () => {} } as unknown as Shell
+      const show = async (page: boolean): Promise<void> => {
+        act(() => { root.render(<ShellProvider value={shell}>{page && feature.settings?.[0]?.render()}{feature.overlay?.()}</ShellProvider>) })
+        // 開いてから読むので、届くまで待つ
+        await act(async () => { await new Promise((done) => { setTimeout(done, 5) }) })
+      }
+      await show(true)
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+      await press('違いを見て選ぶ')
+      expect(document.querySelector('[role="dialog"]')).not.toBeNull()
+      await show(false)
+      expect(document.querySelector('[role="dialog"]')).toBeNull()
+    })
+
     it('残りをまとめて決められる', async () => {
       status = CONFLICT
       conflicts = [NOTE, IMAGE]

@@ -10,7 +10,10 @@ import { PickDialog } from './PickDialog'
 import { pickSide, type Side } from './picks'
 
 interface State {
+  /** ダイアログが出ている */
   open: boolean
+  /** 設定の画面に出ている */
+  page: boolean
   status: SyncStatus | null
   /** この画面から頼んだ同期が終わっていない */
   busy: boolean
@@ -37,7 +40,7 @@ const isFor = (pick: SyncPick, file: SyncConflict): boolean =>
 
 /** 同期の様子。バーの印とダイアログが同じものを見る */
 export class SyncStore {
-  private state: State = { open: false, status: null, busy: false, error: null, conflicts: [], picks: [], picking: null }
+  private state: State = { open: false, page: false, status: null, busy: false, error: null, conflicts: [], picks: [], picking: null }
   private listeners = new Set<() => void>()
   readonly get = (): State => this.state
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -54,6 +57,13 @@ export class SyncStore {
     void this.load()
   }
   close(): void { this.set({ open: false, picking: null }) }
+  enterPage(): void {
+    this.set({ page: true, error: null })
+    void this.load()
+  }
+  leavePage(): void { this.set({ page: false, picking: null }) }
+  /** 見ている人がいるか。閉じたあとに、選ぶ画面を急に出さない */
+  private get shown(): boolean { return this.state.open || this.state.page }
   /** ダイアログを開いて、できる状態ならそのまま同期する */
   async start(): Promise<void> {
     this.set({ open: true, error: null })
@@ -108,12 +118,12 @@ export class SyncStore {
         const { conflicts, picks } = this.state
         const rest = conflicts.filter((file) => !picks.some((pick) => isFor(pick, file)))
         this.set({ picks: [...picks, ...rest.map((file) => pickSide(file, side))] })
-      } else if (this.state.open) this.next(path)
+      } else if (this.shown) this.next(path)
     } catch (error: unknown) {
       this.set({ error: messageOf(error) })
     }
     this.set({ busy: false })
-    if (!this.state.open || this.state.error !== null || this.state.picking !== null) return
+    if (!this.shown || this.state.error !== null || this.state.picking !== null) return
     // もう全部決めてある (前はつながらず送れなかった)。ぶつかるものが無くなっていれば、ふつうに同期する
     await (this.state.picks.length > 0 ? this.sendPicks() : this.now())
   }
@@ -136,7 +146,7 @@ export class SyncStore {
     if (this.state.picking === null) await this.sendPicks()
   }
   /** 始めの状態に戻す (テスト用) */
-  reset(): void { this.set({ open: false, status: null, busy: false, error: null, conflicts: [], picks: [], picking: null }) }
+  reset(): void { this.set({ open: false, page: false, status: null, busy: false, error: null, conflicts: [], picks: [], picking: null }) }
   stopPicking(): void { this.set({ picking: null }) }
 
   async sendPicks(): Promise<void> {
@@ -311,12 +321,11 @@ function ConfigForm({ status, onDone }: { status: SyncStatus; onDone: () => void
   )
 }
 
-function SyncDialog(): JSX.Element | null {
-  const { open, status, busy, error, conflicts, picks, picking } = useSync()
-  const { openNote, dismiss, mode } = useShell()
-  const [editing, setEditing] = useState(false)
-  if (!open) return null
-  const close = (): void => { setEditing(false); syncStore.close() }
+const SUB = 'ノートを git の同期先とそろえ、ほかの端末と同じ中身にします。'
+
+function Overlay(): JSX.Element | null {
+  const { open, page, conflicts, picking } = useSync()
+  if (!open && !page) return null
   const file = conflicts.find(({ path }) => path === picking)
   if (file !== undefined) {
     return (
@@ -329,6 +338,22 @@ function SyncDialog(): JSX.Element | null {
       />
     )
   }
+  return open ? <Dialog title="同期" sub={SUB} onClose={() => { syncStore.close() }}><SyncPanel /></Dialog> : null
+}
+
+function SettingsPage(): JSX.Element {
+  useEffect(() => {
+    syncStore.enterPage()
+    return () => { syncStore.leavePage() }
+  }, [])
+  return <SyncPanel />
+}
+
+/** 同期の様子と操作。ダイアログと設定の画面で同じものを出す */
+function SyncPanel(): JSX.Element {
+  const { status, busy, error, picks } = useSync()
+  const { openNote, dismiss, mode } = useShell()
+  const [editing, setEditing] = useState(false)
   const last = status?.last ?? null
   const problem = status?.problem ?? last?.problem
   // まだ始めていないだけなので、困りごととしては出さない
@@ -338,7 +363,7 @@ function SyncDialog(): JSX.Element | null {
   const canConfigure = status !== null && mode === 'full' && status.problem?.code !== 'no_git' && status.problem?.code !== 'not_owner'
 
   return (
-    <Dialog title="同期" sub="ノートを git の同期先とそろえ、ほかの端末と同じ中身にします。" onClose={close}>
+    <>
       {status === null ? <p className="dialog-hint">確かめています…</p> : editing ? <ConfigForm status={status} onDone={() => { setEditing(false) }} /> : (
         <>
           {status.remoteUrl !== '' && (
@@ -356,7 +381,7 @@ function SyncDialog(): JSX.Element | null {
               conflicts={status.problem === undefined ? last?.conflicts ?? [] : []}
               picked={picks.map(({ path }) => path)}
               onRepick={(path) => { void syncStore.choose(path) }}
-              onOpen={(path) => { close(); openNote(path); dismiss() }}
+              onOpen={(path) => { syncStore.close(); openNote(path); dismiss() }}
             />
           )}
           {conflicted && !busy && (last?.conflicts.length ?? 0) - picks.length > 1 && (
@@ -397,7 +422,7 @@ function SyncDialog(): JSX.Element | null {
         </>
       )}
       {error !== null && <p className="dialog-error" role="alert">{error}</p>}
-    </Dialog>
+    </>
   )
 }
 
@@ -405,7 +430,8 @@ export default defineUiFeature({
   name: 'sync',
   requires: 'sync',
   sidebarAction: () => <SyncButton />,
-  overlay: () => <SyncDialog />,
+  overlay: () => <Overlay />,
+  settings: [{ id: 'sync', title: '同期', icon: <CloudSync size={16} />, sub: SUB, render: () => <SettingsPage /> }],
   commands: (shell) => [
     {
       id: 'sync.now', title: '今すぐ同期',
