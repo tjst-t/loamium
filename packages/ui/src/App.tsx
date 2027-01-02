@@ -7,6 +7,9 @@ import { Editor } from './editor/Editor'
 import { InfoPanel } from './components/InfoPanel'
 import { Resizer } from './components/Resizer'
 import { AppBar } from './components/AppBar'
+import { AppMenuButton } from './components/AppMenuButton'
+import { LogoMark } from './components/LogoMark'
+import { isFrameless } from './window-frame'
 import { PageLead } from './components/PageLead'
 import { SidebarActions, SidebarBody, SidebarBrand } from './components/Sidebar'
 import { Drawer } from './components/Drawer'
@@ -553,7 +556,13 @@ export function App(): JSX.Element {
     </div>
     {/* モバイルの 2 面はドロワーで重ねる (縦に積まない) */}
     {isMobile && (
-      <Drawer open={navOpen} onClose={() => { setNavOpen(false) }} side="left" title="ノート" actions={<SidebarActions features={features} />}>
+      <Drawer open={navOpen} onClose={() => { setNavOpen(false) }} side="left" title="ノート" actions={(
+        <>
+          {/* 狭い窓ではサイドバーの頭が無いので、アプリのメニューはここに出す */}
+          {isFrameless() && <AppMenuButton><LogoMark /></AppMenuButton>}
+          <SidebarActions features={features} />
+        </>
+      )}>
         <SidebarBody features={features} />
       </Drawer>
     )}

@@ -120,6 +120,69 @@ test('別のフォルダに替えられ、覚えていることは混ざらな�
   expect(existsSync(join(first, '二つ目.md'))).toBe(false)
 })
 
+test('枠なしの窓で、窓のボタンと画面のボタンが重ならない', async () => {
+  const vault = await makeVault('A', { 'メモ.md': '# メモ\n\n本文\n' })
+  const page = await launch({ vault, port: await freePort() })
+  await openNote(page, 'メモ')
+  await expect(page.locator('html')).toHaveAttribute('data-frameless', '')
+
+  /** 窓のボタンの下に入っている、画面のボタンの名前 */
+  const hidden = (): Promise<string[]> => page.evaluate(() => {
+    const bar = (navigator as unknown as { windowControlsOverlay: { getTitlebarAreaRect: () => DOMRect } }).windowControlsOverlay.getTitlebarAreaRect()
+    return [...document.querySelectorAll('button')].filter((button) => {
+      const box = button.getBoundingClientRect()
+      return box.width > 0 && box.top < bar.bottom && box.right > bar.right + 1
+    }).map((button) => button.getAttribute('aria-label') ?? button.textContent)
+  })
+  const resize = async (width: number): Promise<void> => {
+    await app?.evaluate(({ BrowserWindow }, size) => { BrowserWindow.getAllWindows()[0]?.setContentSize(size, 640) }, width)
+    // 幅が変わった直後の一瞬は、窓のボタンの場所がまだ 0 で届く
+    await expect.poll(() => page.evaluate((size) => {
+      const bar = (navigator as unknown as { windowControlsOverlay: { visible: boolean; getTitlebarAreaRect: () => DOMRect } }).windowControlsOverlay
+      const { width: free } = bar.getTitlebarAreaRect()
+      return window.innerWidth === size && bar.visible && free > 0 && free < size - 60
+    }, width)).toBe(true)
+  }
+
+  await resize(1000)
+  await expect(page.locator('.panel')).toBeVisible()
+  await expect.poll(hidden).toEqual([])
+  await page.getByRole('button', { name: '情報パネルを閉じる' }).click()
+  await expect.poll(hidden).toEqual([])
+  await resize(700)
+  await expect.poll(hidden).toEqual([])
+
+  await resize(420)
+  await expect.poll(hidden).toEqual([])
+  for (const name of ['ノートを開く', '情報パネルを開く']) {
+    await page.getByRole('button', { name, exact: true }).click()
+    await expect.poll(hidden).toEqual([])
+    await page.keyboard.press('Escape')
+  }
+})
+
+test('左上の名前からアプリのメニューが出て、窓のボタンはテーマに合う', async () => {
+  const vault = await makeVault('A', { 'メモ.md': '本文\n' })
+  const page = await launch({ vault, port: await freePort() })
+  await openNote(page, 'メモ')
+  await app?.evaluate(({ BrowserWindow, Menu }) => {
+    const seen: { labels: string[]; colors: unknown[] } = { labels: [], colors: [] }
+    Object.assign(globalThis, { seen })
+    Menu.prototype.popup = function popup(this: Electron.Menu) { seen.labels = this.items.map((item) => item.label) }
+    const target = BrowserWindow.getAllWindows()[0]
+    if (target !== undefined) target.setTitleBarOverlay = (options) => { seen.colors.push(options.symbolColor) }
+  })
+  const seen = (): Promise<{ labels: string[]; colors: unknown[] } | undefined> | undefined => (
+    app?.evaluate(() => (globalThis as unknown as { seen: { labels: string[]; colors: unknown[] } }).seen))
+  await page.getByRole('button', { name: 'アプリのメニュー' }).click()
+  await expect.poll(async () => (await seen())?.labels).toContain('別のフォルダを開く…')
+
+  await mkdir(join(vault, 'system'), { recursive: true })
+  await writeFile(join(vault, 'system', 'settings.yaml'), 'theme: dark\n')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark', { timeout: 15_000 })
+  await expect.poll(async () => (await seen())?.colors.at(-1)).toBe('#e2e3ec')
+})
+
 test('ほかのサイトは、いつものブラウザで開く', async () => {
   const vault = await makeVault('A', { 'メモ.md': '本文\n' })
   const page = await launch({ vault, port: await freePort() })

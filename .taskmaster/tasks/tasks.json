@@ -1215,15 +1215,15 @@
         "id": "92",
         "title": "デスクトップ版の見た目を旧版に合わせる (枠なし)",
         "description": "OS のタイトルバーとメニューバーをなくし、上の帯をつかんで動かせるようにする。#47 から分けた残り。",
-        "details": "旧版: git show main:packages/app-electron/src/main.ts と preload.ts。titleBarStyle hidden + titleBarOverlay、左上の名前を押すとアプリのメニュー。旧版は preload からクラス名あてに CSS を差し込んでいたが、画面側に「枠なしの窓の中」の印を持たせて styles.css に書くほうが壊れにくい。上の帯の色はアプリのテーマ (data-theme) に合わせる。今は desktop/src/main.ts が OS の枠とメニューバーを出している。",
+        "details": "旧版: git show main:packages/app-electron/src/main.ts と preload.ts。titleBarStyle hidden + titleBarOverlay、左上の名前を押すとアプリのメニュー。旧版は preload からクラス名あてに CSS を差し込んでいたが、画面側に「枠なしの窓の中」の印を持たせて styles.css に書くほうが壊れにくい。上の帯の色はアプリのテーマ (data-theme) に合わせる。今は desktop/src/main.ts が OS の枠とメニューバーを出している。 / 完了: desktop/src/preload.ts (メニューと色の 2 つだけ)、packages/ui/src/window-frame.ts、components/AppMenuButton.tsx、styles.css の「枠なしの窓」。あわせて、右パネルを閉じると開くボタンが画面の外に出て押せなかった不具合 (ブラウザ版も) を直した。確かめていないこと: 実際の Windows での見た目 (重なりの計算は CI の Windows で確かめる)。macOS は枠のまま (#93)。",
         "testStrategy": "make desktop-e2e。窓の最小化などのボタンと、右パネル・同期・メニューのボタンが、広い幅・狭い幅・右パネルを閉じたときに重ならない。",
         "priority": "low",
         "dependencies": [
           "47"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-02T11:05:00.000Z"
+        "updatedAt": "2027-01-02T11:10:00.000Z"
       },
       {
         "id": "93",

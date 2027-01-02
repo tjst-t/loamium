@@ -48,6 +48,7 @@ desktop-app:
 	cd desktop && $(NVM) [ -d node_modules ] || npm ci
 	cd desktop && $(NVM) npx --prefix .. tsc -p . --noEmit
 	$(BUN) build --target=node --format=esm --external electron ./desktop/src/main.ts --outfile desktop/build/main.js
+	$(BUN) build --target=node --format=cjs --external electron ./desktop/src/preload.ts --outfile desktop/build/preload.cjs
 
 ## 動かす機械向けのデスクトップ版を dist/desktop/ に作る。インストーラにせず試すなら DESKTOP_ARGS=--dir
 desktop: build desktop-app

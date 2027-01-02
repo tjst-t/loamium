@@ -48,6 +48,12 @@
       "by": "implementation (task #47)",
       "change": "枠は Tauri でなく Electron にする。サーバーは decision のまま、bun compile の loamium-server を別プロセスとして同梱する (ui/ もその隣に置き、サーバーが配る)。画面は loamium-server のポートをそのまま開く。旧版の独自スキーム (loamium://) と代理の通信は持たない。サーバーの終わりは標準入力を閉じて知らせる (LOAMIUM_EXIT_WITH_STDIN=1)。Windows に SIGTERM が無いためで、アプリが落ちたときもサーバーが残らない。",
       "rationale": "旧版 (main) は両方を試したうえで Electron を残していた。Electron は画面を描く Chromium が決まっているので、ブラウザ版で確かめたエディタの動き (IME・貼り付け・選択) がそのまま当てはまる。Tauri は OS ごとの WebView (Linux は WebKitGTK) になり、確かめる組み合わせが増える。代償は大きさ (展開して約 400MB)。殻は desktop/src の 3 ファイルだけなので、Tauri に替えるときの作り直しも小さい。"
+    },
+    {
+      "date": "2027-01-02",
+      "by": "implementation (task #92)",
+      "change": "Windows と Linux では OS の枠とメニューバーを出さず、画面の上の帯を窓の帯として使う (titleBarStyle hidden + titleBarOverlay)。preload を足し、画面へは窓のための 2 つ (アプリのメニューを出す・窓のボタンの色を伝える) だけを渡す。画面は packages/ui/src/window-frame.ts がそれを見て <html data-frameless> を付け、場所の空け方は styles.css に書く。",
+      "rationale": "見た目を旧版 (main) に合わせる。旧版は preload からクラス名あてに CSS を差し込んでいて、画面のクラス名が変わると黙って壊れた。画面側に置けば、画面を変える人の目に入り、e2e (desktop/e2e) で重なりを確かめられる。"
     }
   ]
 }

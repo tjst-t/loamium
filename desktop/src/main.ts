@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto'
 import { appendFileSync, mkdirSync, renameSync, statSync } from 'node:fs'
 import { basename, join } from 'node:path'
 import {
-  app, BrowserWindow, clipboard, dialog, Menu, nativeTheme, screen, session, shell, type MenuItemConstructorOptions,
+  app, BrowserWindow, clipboard, dialog, ipcMain, Menu, nativeTheme, screen, session, shell, type MenuItemConstructorOptions,
 } from 'electron'
 import { readConfig, writeConfig, type Config } from './config'
 import { choosePort, startServer, type RunningServer } from './server'
@@ -10,11 +10,15 @@ import { choosePort, startServer, type RunningServer } from './server'
 /**
  * デスクトップ版 (task #47 / ADR-0027)。**薄い殻に徹する。**
  * 同梱した loamium-server を選んだフォルダで起こし、その画面を開くだけで、機能はここに足さない。
- * 画面には Node も Electron も渡していない (preload も無い)。
+ * 画面に渡すのは、枠なしの窓のための 2 つだけ (preload.ts)。Node も Electron も渡していない。
  */
 
 const USUAL_PORT = 57312
 const SAVE_WAIT_MS = 3000
+/** 窓のボタンの高さ。画面の上の帯 (48px) の罫線にかからないようにする */
+const BAR_HEIGHT = 47
+/** OS の枠を出さず、画面の上の帯を使う (task #92)。macOS はまだ配っていないので、ふつうの枠のまま */
+const frameless = process.platform !== 'darwin'
 
 app.setName('Loamium')
 if (process.platform === 'win32') app.setAppUserModelId('com.loamium.app')
@@ -198,9 +202,19 @@ function createWindow(url: string): BrowserWindow {
     width, height, ...(onScreen ? { x, y } : {}),
     minWidth: 360, minHeight: 400,
     title: `${basename(vault)} - Loamium`,
-    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1e1e1e' : '#ffffff',
+    backgroundColor: nativeTheme.shouldUseDarkColors ? '#1a1b21' : '#f4f4f6',
+    ...(frameless ? {
+      titleBarStyle: 'hidden' as const,
+      // 色は画面が描いたものを透かす。記号の色は、画面がテーマに合わせて送ってくる
+      titleBarOverlay: {
+        color: '#00000000', symbolColor: nativeTheme.shouldUseDarkColors ? '#e2e3ec' : '#23242b', height: BAR_HEIGHT,
+      },
+    } : {}),
     // 辞書をほかのサイトへ取りに行くので使わない
-    webPreferences: { session: own, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false },
+    webPreferences: {
+      session: own, sandbox: true, contextIsolation: true, nodeIntegration: false, spellcheck: false,
+      ...(frameless ? { preload: join(app.getAppPath(), 'build', 'preload.cjs') } : {}),
+    },
     ...(process.platform === 'linux' ? { icon: join(app.getAppPath(), 'resources', 'icon.png') } : {}),
   })
   if (maximized === true) created.maximize()
@@ -275,6 +289,50 @@ function contextMenu(target: BrowserWindow, params: Electron.ContextMenuParams):
   Menu.buildFromTemplate(items).popup({ window: target })
 }
 
+const switchFolder = (): void => {
+  void pickFolder().then((folder) => (folder === null || folder === vault ? undefined : reopen(folder)))
+}
+const showFolder = (): void => { void shell.openPath(vault) }
+const showLog = (): void => { void shell.openPath(logFile) }
+
+/** 左上の名前から出すメニュー。キーは、見えないだけで効いている setMenu() のものを書いておく */
+function appMenu(): Menu {
+  return Menu.buildFromTemplate([
+    { id: 'switch-vault', label: '別のフォルダを開く…', accelerator: 'CmdOrCtrl+Shift+O', click: switchFolder },
+    { label: 'ノートのフォルダを表示', click: showFolder },
+    { type: 'separator' },
+    { label: '再読み込み', role: 'reload' },
+    { label: '拡大', role: 'zoomIn', accelerator: 'CmdOrCtrl+=' },
+    { label: '縮小', role: 'zoomOut' },
+    { label: '元の大きさ', role: 'resetZoom' },
+    { label: '全画面', role: 'togglefullscreen' },
+    { type: 'separator' },
+    { label: 'ログを開く', click: showLog },
+    { label: '開発者ツール', role: 'toggleDevTools' },
+    { label: `Loamium ${app.getVersion()}`, enabled: false },
+    { type: 'separator' },
+    { label: '終了', role: 'quit' },
+  ])
+}
+
+/** 画面から届くもの。ノートに埋め込まれたほかのページからのものは受けない */
+function listenToPage(): void {
+  const fromPage = (event: Electron.IpcMainEvent): boolean => (
+    win !== null && event.sender === win.webContents && event.senderFrame === win.webContents.mainFrame)
+  ipcMain.on('window:menu', (event, x: unknown, y: unknown) => {
+    if (win === null || !fromPage(event) || !Number.isFinite(x) || !Number.isFinite(y)) return
+    // 画面の拡大のぶんを、窓の中の位置に直す
+    const zoom = win.webContents.getZoomFactor()
+    appMenu().popup({ window: win, x: Math.round(Number(x) * zoom), y: Math.round(Number(y) * zoom) })
+  })
+  ipcMain.on('window:colors', (event, symbol: unknown, background: unknown) => {
+    const isColor = (value: unknown): value is string => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value)
+    if (win === null || !fromPage(event) || !isColor(symbol) || !isColor(background)) return
+    win.setBackgroundColor(background)
+    win.setTitleBarOverlay({ color: '#00000000', symbolColor: symbol, height: BAR_HEIGHT })
+  })
+}
+
 function setMenu(): void {
   Menu.setApplicationMenu(Menu.buildFromTemplate([
     {
@@ -282,9 +340,9 @@ function setMenu(): void {
       submenu: [
         {
           id: 'switch-vault', label: '別のフォルダを開く…', accelerator: 'CmdOrCtrl+Shift+O',
-          click: () => { void pickFolder().then((folder) => (folder === null || folder === vault ? undefined : reopen(folder))) },
+          click: switchFolder,
         },
-        { label: 'ノートのフォルダを表示', click: () => { void shell.openPath(vault) } },
+        { label: 'ノートのフォルダを表示', click: showFolder },
         { type: 'separator' },
         { label: '終了', role: 'quit' },
       ],
@@ -305,7 +363,7 @@ function setMenu(): void {
     {
       label: 'ヘルプ',
       submenu: [
-        { label: 'ログを開く', click: () => { void shell.openPath(logFile) } },
+        { label: 'ログを開く', click: showLog },
         { label: '開発者ツール', role: 'toggleDevTools' },
         { type: 'separator' },
         { label: `Loamium ${app.getVersion()}`, enabled: false },
@@ -337,6 +395,7 @@ if (!app.requestSingleInstanceLock()) {
     startLog()
     config = readConfig(configFile)
     setMenu()
+    listenToPage()
     switching = true
     const folder = await firstFolder()
     if (folder === null) { await leave(); return }

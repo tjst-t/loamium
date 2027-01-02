@@ -1,5 +1,6 @@
 import { Fragment, useState, type JSX } from 'react'
 import type { SidebarTab, UiFeature } from '../feature'
+import { AppMenuButton } from './AppMenuButton'
 import { LogoMark } from './LogoMark'
 
 /** ビルドのときに vite が埋め込む (テストでは無い) */
@@ -27,8 +28,10 @@ export function SidebarActions({ features }: { features: readonly UiFeature[] })
 export function SidebarBrand({ features }: { features: readonly UiFeature[] }): JSX.Element {
   return (
     <div className="sidebar-header">
-      <LogoMark />
-      <h1 className="brand-name">Loamium</h1>
+      <AppMenuButton>
+        <LogoMark />
+        <h1 className="brand-name">Loamium</h1>
+      </AppMenuButton>
       <span className="brand-version" title={version}>{version.replace(/-(\d+)-g[0-9a-f]+$/, '+$1')}</span>
       <SidebarActions features={features} />
     </div>
