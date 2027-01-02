@@ -35,7 +35,11 @@ export function scrollToText(root: HTMLElement, needle: string): boolean {
 
   let best: { block: HTMLElement; score: number } | null = null
   const seen = new Set<HTMLElement>()
-  const walker = document.createTreeWalker(root, NodeFilter.SHOW_TEXT)
+  const walker = document.createTreeWalker(root, NodeFilter.SHOW_ELEMENT | NodeFilter.SHOW_TEXT, (node) => {
+    if (node.nodeType === Node.TEXT_NODE) return NodeFilter.FILTER_ACCEPT
+    // 埋め込みの中は別のノートの文。検索で当たったのはこのノートの文なので、そちらへ行く
+    return (node as Element).classList.contains('embed-card') ? NodeFilter.FILTER_REJECT : NodeFilter.FILTER_SKIP
+  })
   for (let node = walker.nextNode(); node !== null; node = walker.nextNode()) {
     const block = node.parentElement?.closest<HTMLElement>('p, li, h1, h2, h3, h4, h5, h6, blockquote, pre, td, th')
       ?? node.parentElement

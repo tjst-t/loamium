@@ -126,6 +126,7 @@ describe('--json と終了コード', () => {
     [['new', 'a.md', 'x'], 1, 'conflict'],
     [['query', 'HOGE'], 1, 'invalid_query'],
     [['embed', '無い'], 1, 'not_found'],
+    [['embed', 'b#無い節'], 1, 'not_found'],
     [['cat'], 2, 'usage'],
     [['なにこれ'], 2, 'usage'],
     [['search', '--limt=3', 'x'], 2, 'usage'],

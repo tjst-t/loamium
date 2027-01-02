@@ -617,8 +617,27 @@ button.property-chip-label:hover { text-decoration: underline; }
   font-size: 12px; font-weight: 600; text-align: left; color: var(--accent-strong);
 }
 .embed-head:hover { text-decoration: underline; }
-.embed-body { max-height: 16em; padding: 10px 16px 12px; overflow: hidden; white-space: pre-wrap; font-size: 13.5px; line-height: 1.7; }
-.embed-body.is-truncated { mask-image: linear-gradient(to bottom, #000 70%, transparent); }
+/* 中身は本文と同じ部品で描く。字と間隔だけを一回り小さくする */
+.embed-body { padding: 10px 16px 12px; font-size: 13.5px; line-height: 1.7; white-space: normal; }
+.milkdown .ProseMirror .embed-body > * { margin-block: 0; }
+.milkdown .ProseMirror .embed-body > * + * { margin-top: .7em; }
+.milkdown .ProseMirror .embed-body .outline-task-checkbox { left: -1.65em; }
+.milkdown .ProseMirror .embed-body h1 { font-size: 1.25em; }
+.milkdown .ProseMirror .embed-body h2 { font-size: 1.1em; }
+.milkdown .ProseMirror .embed-body :is(h3, h4, h5, h6) { font-size: 1em; }
+.milkdown .ProseMirror .embed-body > :is(h1, h2, h3, h4, h5, h6):not(:first-child) { margin-top: 1em; }
+.milkdown .ProseMirror .embed-body :is(.embed-card, table, pre) { font-size: 12.5px; }
+.milkdown .ProseMirror .embed-body pre code { white-space: pre; }
+.embed-body .embed-card { background: var(--paper); }
+.embed-table { overflow-x: auto; }
+.embed-html { white-space: pre-wrap; color: var(--ink-3); }
+.embed-footnote { display: flex; gap: 6px; font-size: .9em; color: var(--ink-2); }
+.embed-missing-image { color: var(--flag); }
+.embed-more {
+  display: block; width: 100%; padding: 6px 16px; border-top: 1px solid var(--rule);
+  font-size: 12px; text-align: left; color: var(--link);
+}
+.embed-more:hover { text-decoration: underline; }
 
 /* --- 図と数式 --- */
 

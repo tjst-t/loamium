@@ -674,3 +674,18 @@ describe('REST: search の絞り込み (task #8)', () => {
     expect(await (await call('/api/search?q=')).json()).toMatchObject({ hits: [] })
   })
 })
+
+describe('REST: 埋め込みの中身', () => {
+  const embed = async (target: string): Promise<unknown> => (await call(`/api/embed?target=${encodeURIComponent(target)}`)).json()
+
+  it('長いノートは記法の切れ目で切り、無い見出しはそう返す', async () => {
+    const items = Array.from({ length: 300 }, (_, i) => `- **項目 ${String(i)}**`).join('\n')
+    await writeFile(join(root, 'ok.md'), `---\ntags: [a]\n---\n\n# ok\n\n${items}\n`)
+    const result = await embed('ok') as { excerpt: string; truncated: boolean }
+    expect(result.truncated).toBe(true)
+    expect(result.excerpt.startsWith('# ok\n')).toBe(true)
+    expect(result.excerpt).toMatch(/\n- \*\*項目 \d+\*\*$/)
+    expect(result.excerpt.split('\n').length).toBeLessThanOrEqual(40)
+    expect(await embed('ok#無い')).toMatchObject({ path: 'ok.md', headingMissing: true })
+  })
+})

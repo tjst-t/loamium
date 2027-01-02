@@ -1,10 +1,12 @@
-import { extractSection, normalizeVaultPath, resolveWikiLink, splitFrontmatter } from '@loamium/shared'
+import { clipMarkdown, extractSection, normalizeVaultPath, resolveWikiLink, splitFrontmatter } from '@loamium/shared'
 import { defineFeature } from '@loamium/server/src/feature'
 import type { Context } from 'cordis'
 import type { EmbedResult } from './contract'
 
 /** 埋め込みで見せる最大の長さ。全文を配らない (読ませたいなら開けばよい) */
 const MAX = 1200
+/** 短い行が続くノートは、文字数が少なくても画面を埋める */
+const MAX_LINES = 40
 
 /**
  * 埋め込み `![[ノート#見出し]]` の中身を返す (task #13)。
@@ -20,14 +22,13 @@ async function resolveEmbed(ctx: Context, target: string, from: string): Promise
   const content = await ctx.vault.read(path)
   const body = heading === null || heading === ''
     ? splitFrontmatter(content).body
-    : extractSection(content, heading)?.body ?? ''
-  const trimmed = body.trim()
-  return {
-    path,
-    heading: heading === undefined ? null : heading,
-    excerpt: trimmed.slice(0, MAX),
-    truncated: trimmed.length > MAX,
-  }
+    : extractSection(content, heading)?.body
+  if (body === undefined) return { path, heading, excerpt: '', truncated: false, headingMissing: true }
+  // 先頭の空行だけを落とす。行頭の空白は記法の一部なので残す
+  const source = body.replace(/^(?:[ \t]*\n)+/, '').trimEnd()
+  const max = Math.min(MAX, source.split('\n', MAX_LINES).join('\n').length)
+  const { text, truncated } = clipMarkdown(source, max)
+  return { path, heading, excerpt: text, truncated }
 }
 
 export const embedFeature = defineFeature({
@@ -65,6 +66,7 @@ export const embedFeature = defineFeature({
 
 - **正本は埋め込み元のファイル**です。埋め込み先を編集しても元は変わりません
 - 解決の規則は \`[[リンク]]\` と同じです (\`links\` トピック参照)
+- 中身は Markdown として描きます。中の \`![[…]]\` も開きます (行って戻る埋め込みと、深すぎるものは途中で止めます)
 - 長い節は途中まで表示します (全文が要るなら \`read_note\`)
 
 \`read_embed\` で、エージェントからも同じ解決規則で中身を読めます。

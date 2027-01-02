@@ -6,6 +6,7 @@ import { apiJson } from '@loamium/ui/src/api'
 import { vaultEvents } from '@loamium/ui/src/vault-events'
 import { getEditorEnv } from '@loamium/ui/src/editor/editor-env'
 import { embedApi, type EmbedResult } from './contract'
+import { renderMarkdown } from './render'
 
 /**
  * 埋め込み `![[ノート#見出し]]` の表示 (task #13)。
@@ -45,83 +46,152 @@ function embedsIn(state: EditorState): Found[] {
 
 /** 取ってきた中身。キーは「どのノートから見た target か」 */
 const cache = new Map<string, EmbedResult>()
-const pending = new Set<string>()
+const loading = new Map<string, Promise<EmbedResult | null>>()
 
-const cacheKey = (from: string, target: string): string => `${from} ${target}`
-/** 中身が変わった回数。widget の key に入れて描き直させる */
-const versions = new Map<string, number>()
+const cacheKey = (from: string, target: string): string => `${from}\n${target}`
+
+/** 取れなければ null */
+function load(from: string, target: string): Promise<EmbedResult | null> {
+  const key = cacheKey(from, target)
+  const job = loading.get(key) ?? apiJson<EmbedResult>(embedApi.resolve(target, from))
+    .then((result) => { cache.set(key, result); return result })
+    .catch(() => null)
+    .finally(() => { loading.delete(key) })
+  loading.set(key, job)
+  return job
+}
+
+/** 埋め込みの深さの上限 (開いているノートを 1 と数える)。旧版と同じ */
+const MAX_DEPTH = 5
+/** 1 つの埋め込みの中で開く数の上限。並べた埋め込みが入れ子になると、掛け算で増える */
+const MAX_CARDS = 40
+
+interface Step { path: string; heading: string | null }
+
+/** 本文にある埋め込み 1 つを描く間に共有するもの */
+interface Run {
+  left: number
+  /** 使った中身。変わったら描き直す */
+  used: Map<string, { from: string; target: string }>
+}
+
+/** 本文にあるカード。中の入れ子が変わったときも、ここから描き直す */
+interface RootCard { el: HTMLElement; run: Run; fill: () => void }
+const roots = new Set<RootCard>()
+
+function rootCard(target: string): HTMLElement {
+  const { currentPath } = getEditorEnv()
+  const el = emptyCard()
+  const root: RootCard = {
+    el,
+    run: { left: MAX_CARDS, used: new Map() },
+    fill: () => {
+      root.run = { left: MAX_CARDS, used: new Map() }
+      fillCard(el, target, currentPath, [{ path: currentPath, heading: null }], root.run)
+    },
+  }
+  root.fill()
+  roots.add(root)
+  return el
+}
+
+/** この画面に出ているカード。外れたものは忘れる */
+function rootsIn(view: EditorView): RootCard[] {
+  for (const root of roots) if (!root.el.isConnected) roots.delete(root)
+  return [...roots].filter((root) => view.dom.contains(root.el))
+}
 
 /** 埋め込み元が変わったかもしれない。届くまでいまの中身を出しておく */
 async function refreshEmbeds(view: EditorView): Promise<void> {
-  const { currentPath } = getEditorEnv()
-  const targets = new Set(embedsIn(view.state).map((found) => found.target))
-  await Promise.all([...targets].map(async (target) => {
-    const key = cacheKey(currentPath, target)
-    const before = cache.get(key)
-    if (before === undefined) return
-    try {
-      const after = await apiJson<EmbedResult>(embedApi.resolve(target, currentPath))
-      if (JSON.stringify(after) === JSON.stringify(before)) return
-      cache.set(key, after)
-      versions.set(key, (versions.get(key) ?? 0) + 1)
-      if (!view.isDestroyed) view.dispatch(view.state.tr)
-    } catch {
-      // 取り直せないだけ。前の中身を出し続ける
-    }
+  const used = new Map(rootsIn(view).flatMap((root) => [...root.run.used]))
+  const changed = new Set<string>()
+  await Promise.all([...used].map(async ([key, { from, target }]) => {
+    const before = JSON.stringify(cache.get(key))
+    const after = await load(from, target)
+    // 取り直せないだけなら、前の中身を出し続ける
+    if (after !== null && JSON.stringify(after) !== before) changed.add(key)
   }))
+  if (changed.size === 0) return
+  for (const root of rootsIn(view)) if ([...root.run.used.keys()].some((key) => changed.has(key))) root.fill()
 }
 
-function cardFor(view: EditorView, target: string): HTMLElement {
-  const env = getEditorEnv()
-  const key = cacheKey(env.currentPath, target)
+function emptyCard(): HTMLElement {
   const card = document.createElement('div')
   card.className = 'embed-card'
   card.contentEditable = 'false'
+  return card
+}
 
+function notice(card: HTMLElement, state: 'is-loading' | 'is-broken', text: string): void {
+  card.className = `embed-card ${state}`
+  card.textContent = text
+}
+
+const titleOf = (path: string): string => path.replace(/^.*\//, '').replace(/\.md$/i, '')
+const labelOf = ({ path, heading }: Step): string => (heading === null ? titleOf(path) : `${titleOf(path)} › ${heading}`)
+
+function fillCard(card: HTMLElement, target: string, from: string, chain: readonly Step[], run: Run): void {
+  const key = cacheKey(from, target)
+  run.used.set(key, { from, target })
   const found = cache.get(key)
   if (found === undefined) {
-    card.classList.add('is-loading')
-    card.textContent = '読み込んでいます…'
-    if (!pending.has(key)) {
-      pending.add(key)
-      apiJson<EmbedResult>(embedApi.resolve(target, env.currentPath))
-        .then((result) => {
-          cache.set(key, result)
-          pending.delete(key)
-          // 取れたら描き直す (空の transaction で decoration を貼り直す)
-          view.dispatch(view.state.tr)
-        })
-        .catch(() => { pending.delete(key) })
-    }
-    return card
+    notice(card, 'is-loading', '読み込んでいます…')
+    void load(from, target).then((result) => {
+      if (result === null) notice(card, 'is-broken', `${target} — 読み込めませんでした`)
+      else fillCard(card, target, from, chain, run)
+    })
+    return
   }
+  if (found.path === null) { notice(card, 'is-broken', `${target} — まだ無いノート`); return }
 
-  if (found.path === null) {
-    card.classList.add('is-broken')
-    card.textContent = `${target} — まだ無いノート`
-    return card
+  const { path } = found
+  const step: Step = { path, heading: found.heading === '' ? null : found.heading }
+  const route = [...chain, step].map(labelOf).join(' → ')
+  // 同じノートの別の節は、埋め込んでも終わりがある
+  if (chain.some((seen) => seen.path === path && (step.heading === null || seen.heading === step.heading))) {
+    notice(card, 'is-broken', `埋め込みが一周しています: ${route}`)
+    return
   }
+  if (chain.length >= MAX_DEPTH) { notice(card, 'is-broken', `埋め込みが深すぎます: ${route}`); return }
+  if (found.headingMissing === true) { notice(card, 'is-broken', `${labelOf(step)} — 見出しが見つかりません`); return }
+  if (run.left <= 0) { notice(card, 'is-broken', `${labelOf(step)} — 埋め込みが多すぎるため、ここでは開きません`); return }
+  run.left -= 1
 
+  const open = (event: Event): void => {
+    event.preventDefault()
+    event.stopPropagation()
+    getEditorEnv().open(path)
+  }
   const head = document.createElement('button')
   head.type = 'button'
   head.className = 'embed-head'
-  const title = found.path.replace(/^.*\//, '').replace(/\.md$/, '')
-  head.title = found.path
-  head.textContent = found.heading === null || found.heading === ''
-    ? title
-    : `${title} › ${found.heading}`
-  head.addEventListener('mousedown', (event) => {
-    event.preventDefault()
-    if (found.path !== null) env.open(found.path)
-  })
+  head.title = path
+  head.textContent = labelOf(step)
+  head.addEventListener('mousedown', open)
 
   const body = document.createElement('div')
   body.className = 'embed-body'
-  body.textContent = found.excerpt === '' ? '(空のノート)' : found.excerpt
-  if (found.truncated) body.classList.add('is-truncated')
+  if (found.excerpt === '') body.textContent = '(空のノート)'
+  else {
+    body.append(renderMarkdown(found.excerpt, {
+      from: path,
+      embed: (nested) => {
+        const inner = emptyCard()
+        fillCard(inner, nested, path, [...chain, step], run)
+        return inner
+      },
+    }))
+  }
 
-  card.append(head, body)
-  return card
+  card.className = 'embed-card'
+  card.replaceChildren(head, body)
+  if (!found.truncated) return
+  const more = document.createElement('button')
+  more.type = 'button'
+  more.className = 'embed-more'
+  more.textContent = '続きは元のノートで'
+  more.addEventListener('mousedown', open)
+  card.append(more)
 }
 
 const embedPlugin = new Plugin({
@@ -129,7 +199,18 @@ const embedPlugin = new Plugin({
   view(view) {
     // 別のノートを直して戻ってきたときのために、開いた時点でも確かめる
     void refreshEmbeds(view)
-    return { destroy: vaultEvents.subscribe(() => { void refreshEmbeds(view) }) }
+    let { notes } = getEditorEnv()
+    return {
+      update() {
+        // ノートが増減すると、中の `[[リンク]]` の行き先 (と、無いことの赤い印) が変わる
+        const next = getEditorEnv().notes
+        if (next === notes) return
+        const same = next.length === notes.length && next.every((path, index) => path === notes[index])
+        notes = next
+        if (!same) for (const root of rootsIn(view)) root.fill()
+      },
+      destroy: vaultEvents.subscribe(() => { void refreshEmbeds(view) }),
+    }
   },
   props: {
     decorations(state) {
@@ -148,13 +229,10 @@ const embedPlugin = new Plugin({
         }
         // カードは**常に**出す。埋め込みだけの行にカーソルが来ただけで中身が消えると、
         // 「ノートの先頭に埋め込みを置く」よくある書き方で何も見えなくなる
-        // ⚠️ key に読み込み状態を含める。同じ key の widget は DOM が再利用され、
-        //    中身が届いても「読み込んでいます…」のまま止まる (実機で発生)
-        const key = cacheKey(getEditorEnv().currentPath, found.target)
-        const loaded = cache.has(key)
-        decorations.push(Decoration.widget(found.to, (view) => cardFor(view, found.target), {
+        // 中身はカードが自分で入れ替えるので、key は「どこから見た何か」だけでよい
+        decorations.push(Decoration.widget(found.to, () => rootCard(found.target), {
           side: 1,
-          key: `embed-${found.target}-${loaded ? `ready-${String(versions.get(key) ?? 0)}` : 'loading'}`,
+          key: `embed-${cacheKey(getEditorEnv().currentPath, found.target)}`,
           ignoreSelection: true,
         }))
         // 記法そのものは、カーソルが**中に入っている**ときだけ見せる

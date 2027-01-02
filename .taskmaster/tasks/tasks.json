@@ -790,13 +790,13 @@
         "id": "61",
         "title": "埋め込みノート ![[…]] を Markdown として描画する",
         "description": "埋め込んだノートが、記号のままではなく見出し・太字・リストとして読める。",
-        "details": "2026-12-31 実測: 埋め込みカードの中身が「# B」「**太字** と」「- 項目」と生の Markdown で出る (embed.ts が textContent に入れている)。1200 字での切り詰めも Markdown の途中で切れうる。main: Markdown として描画し、入れ子の埋め込みも展開、循環と深さ 5 超えはエラーカードで打ち切る。HTML をそのまま流し込まない。",
+        "details": "2026-12-31 実測: 埋め込みカードの中身が「# B」「**太字** と」「- 項目」と生の Markdown で出る (embed.ts が textContent に入れている)。1200 字での切り詰めも Markdown の途中で切れうる。main: Markdown として描画し、入れ子の埋め込みも展開、循環と深さ 5 超えはエラーカードで打ち切る。HTML をそのまま流し込まない。 【2027-01-02 完了】embed/render.ts が parseMarkdown の木から DOM を組み立てる (HTML は文字のまま)。入れ子は 5 段まで・1 枚の中で 40 個まで、一周したら道筋を出して止める。抜粋は 1200 字か 40 行で、記法の切れ目で切る (shared の clipMarkdown)。取得に失敗したときと見出しが無いときの表示も分けた。dataview のクエリは書いた文のまま出す (#80)。",
         "testStrategy": "見出し・リスト・画像・リンクが描画される / A→B→A で止まる / 本文の round-trip に影響しない。",
         "priority": "medium",
         "dependencies": [
           "13"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
         "updatedAt": "2026-12-31T01:20:00.000Z"
       },
@@ -1047,6 +1047,19 @@
         "status": "deferred",
         "subtasks": [],
         "updatedAt": "2027-01-02T05:03:00.000Z"
+      },
+      {
+        "id": "80",
+        "title": "【提案】埋め込みの中の dataview クエリを結果で出す",
+        "description": "埋め込んだノートに dataview のクエリがあるとき、書いた文ではなく結果を出す。",
+        "details": "#61 で見つけた。いまはコードとして文のまま出る。query-block.ts の結果の描画は本文の編集 (操作バー・位置) と結びついているので、読むだけの描画を分ける必要がある。",
+        "testStrategy": "クエリのあるノートを埋め込むと結果の一覧が出る / 結果から元のノートを開ける。",
+        "priority": "low",
+        "dependencies": [
+          "61"
+        ],
+        "status": "deferred",
+        "subtasks": []
       }
     ],
     "metadata": {

@@ -54,7 +54,7 @@ function readVar(name: string, fallback: string): string {
 const cache = new Map<string, string>()
 const failed = new Map<string, string>()
 /** 描画中のもの。打鍵のたびに同じ図を何本も描き始めないようにする */
-const pending = new Set<string>()
+const pending = new Map<string, Promise<void>>()
 let counter = 0
 
 /**
@@ -62,9 +62,7 @@ let counter = 0
  * ただし**押しただけで編集に入れない** — ホバー/タップで操作バーを出す。
  */
 function diagramFor(view: EditorView, code: string, editPos: number): HTMLElement {
-  const box = document.createElement('div')
-  box.className = 'diagram'
-  box.contentEditable = 'false'
+  const box = emptyBox()
   attachActions(box, [
     {
       label: '編集',
@@ -78,37 +76,55 @@ function diagramFor(view: EditorView, code: string, editPos: number): HTMLElemen
     { label: 'テキストをコピー', run: async () => copyText(code) },
   ])
 
+  // ⚠️ 描画中にエディタが畳まれることがある (ノート切り替え・アンマウント)。
+  //    破棄済みの view に dispatch すると Milkdown の ctx が無く例外になる
+  if (!draw(box, code)) void render(code).then(() => { if (!view.isDestroyed) view.dispatch(view.state.tr) })
+  return box
+}
+
+/** 読むだけの図 (埋め込んだノートの中) */
+export function readOnlyDiagram(code: string): HTMLElement {
+  const box = emptyBox()
+  if (!draw(box, code)) void render(code).then(() => { draw(box, code) })
+  return box
+}
+
+function emptyBox(): HTMLElement {
+  const box = document.createElement('div')
+  box.className = 'diagram'
+  box.contentEditable = 'false'
+  return box
+}
+
+/** いま出せるものを入れる。まだ描けていなければ false */
+function draw(box: HTMLElement, code: string): boolean {
+  box.classList.remove('is-loading')
   const svg = cache.get(code)
   if (svg !== undefined) {
     box.innerHTML = svg
-    return box
+    return true
   }
   const error = failed.get(code)
   if (error !== undefined) {
     box.classList.add('is-broken')
     box.textContent = error
-    return box
+    return true
   }
 
   box.classList.add('is-loading')
   box.textContent = '図を描いています…'
-  if (pending.has(code)) return box
-  pending.add(code)
-  void loadMermaid()
+  return false
+}
+
+/** 図を描いて `cache` か `failed` に入れる。同じ図は 1 回だけ描く */
+async function render(code: string): Promise<void> {
+  const job = pending.get(code) ?? loadMermaid()
     .then(async (api) => api.render(`loamium-diagram-${String(counter++)}`, code))
-    .then((result) => {
-      cache.set(code, result.svg)
-    })
-    .catch((cause: unknown) => {
-      failed.set(code, cause instanceof Error ? cause.message : '図を描けません')
-    })
-    .finally(() => {
-      pending.delete(code)
-      // ⚠️ 描画中にエディタが畳まれることがある (ノート切り替え・アンマウント)。
-      //    破棄済みの view に dispatch すると Milkdown の ctx が無く例外になる
-      if (!view.isDestroyed) view.dispatch(view.state.tr)
-    })
-  return box
+    .then((result) => { cache.set(code, result.svg) })
+    .catch((cause: unknown) => { failed.set(code, cause instanceof Error ? cause.message : '図を描けません') })
+    .finally(() => { pending.delete(code) })
+  pending.set(code, job)
+  return job
 }
 
 /** テスト用: 描画結果を差し込む */

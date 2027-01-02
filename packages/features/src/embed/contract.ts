@@ -8,6 +8,8 @@ export interface EmbedResult {
   excerpt: string
   /** 切り詰めたか */
   truncated: boolean
+  /** ノートはあるが、指した見出しが無い */
+  headingMissing?: true
 }
 
 export const embedApi = {

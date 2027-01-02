@@ -20,6 +20,7 @@ import { filesApi, ASSETS_DIR, type VaultFile } from './contract'
 let files: VaultFile[] = []
 let filePaths: string[] = []
 let filesLoaded = false
+let filesLoading: Promise<void> | null = null
 
 async function loadFiles(): Promise<void> {
   files = (await apiJson<{ files: VaultFile[] }>(filesApi.list())).files
@@ -95,8 +96,15 @@ function addResizeHandle(view: EditorView, box: HTMLElement, img: HTMLImageEleme
   box.append(handle)
 }
 
-function previewFor(view: EditorView, found: Found): HTMLElement {
-  const target = found.target
+interface Preview {
+  box: HTMLElement
+  /** 見つかっていれば、そのパス */
+  path: string | null
+  img: HTMLImageElement | null
+}
+
+/** 添付の見た目だけ。中身があとから届いたら `redraw` を呼ぶ */
+function buildPreview(target: string, width: number | null, redraw: () => void): Preview {
   const box = document.createElement('div')
   box.className = 'attachment'
   box.contentEditable = 'false'
@@ -105,21 +113,22 @@ function previewFor(view: EditorView, found: Found): HTMLElement {
   if (path === null) {
     box.classList.add('is-missing')
     box.textContent = filesLoaded ? `見つかりません: ${target}` : '読み込んでいます…'
-    return box
+    return { box, path, img: null }
   }
 
   const url = filesApi.raw(path)
   const name = path.slice(path.lastIndexOf('/') + 1)
   const kind = attachmentKind(path)
+  let image: HTMLImageElement | null = null
 
   if (kind === 'image') {
     const img = document.createElement('img')
     img.src = url
     img.alt = name
     img.loading = 'lazy'
-    if (found.width !== null) img.style.width = `${String(found.width)}px`
+    if (width !== null) img.style.width = `${String(width)}px`
     box.append(img)
-    addResizeHandle(view, box, img, found)
+    image = img
   } else if (kind === 'pdf') {
     const frame = document.createElement('iframe')
     frame.src = url
@@ -144,7 +153,7 @@ function previewFor(view: EditorView, found: Found): HTMLElement {
           texts.set(path, '(読めませんでした)')
         }).finally(() => {
           pending.delete(path)
-          if (!view.isDestroyed) view.dispatch(view.state.tr)
+          redraw()
         })
       }
     } else if (kind === 'csv') {
@@ -164,9 +173,27 @@ function previewFor(view: EditorView, found: Found): HTMLElement {
     link.textContent = name
     box.append(link)
   }
+  return { box, path, img: image }
+}
+
+/** 読むだけの添付 (埋め込んだノートの中)。本文の `![[…]]` とはつながっていない */
+export function attachmentPreview(target: string, width: number | null): HTMLElement {
+  const host = document.createElement('div')
+  const draw = (): void => { host.replaceChildren(buildPreview(target, width, draw).box) }
+  draw()
+  if (!filesLoaded) void (filesLoading ??= loadFiles()).catch(() => { filesLoaded = true }).then(draw)
+  return host
+}
+
+function previewFor(view: EditorView, found: Found): HTMLElement {
+  const { box, path, img } = buildPreview(found.target, found.width, () => {
+    if (!view.isDestroyed) view.dispatch(view.state.tr)
+  })
+  if (path === null) return box
+  if (img !== null) addResizeHandle(view, box, img, found)
 
   attachActions(box, [
-    { label: '開く', run: () => { window.open(url, '_blank', 'noreferrer'); return false } },
+    { label: '開く', run: () => { window.open(filesApi.raw(path), '_blank', 'noreferrer'); return false } },
     { label: 'パスをコピー', run: async () => copyPath(path) },
     // ⚠️ 記法は隠れているので、キーボードだけだと消し方が分からない。
     //    ファイルは残し、本文の `![[…]]` だけを消す
@@ -312,7 +339,8 @@ const attachPlugin = new Plugin({
   view(view) {
     // 一覧はプレビューの解決に要る。取れたら描き直す
     const load = (): void => {
-      void loadFiles().then(() => { if (!view.isDestroyed) view.dispatch(view.state.tr) }).catch(() => { filesLoaded = true })
+      filesLoading = loadFiles()
+      void filesLoading.then(() => { if (!view.isDestroyed) view.dispatch(view.state.tr) }).catch(() => { filesLoaded = true })
     }
     load()
     return { destroy: vaultEvents.subscribe(load) }

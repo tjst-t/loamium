@@ -20,6 +20,7 @@ import { tasksApi, type TaskVocab, type VocabItem } from './contract'
 
 let vocab: TaskVocab = { status: [], priority: [] }
 let vocabLoaded = false
+let vocabLoading: Promise<void> | null = null
 
 async function loadVocab(): Promise<void> {
   try {
@@ -39,6 +40,22 @@ function itemsFor(key: string): VocabItem[] {
 
 const labelOf = (key: string, value: string): string =>
   itemsFor(key).find((item) => item.key === value)?.label ?? value
+
+/** ピルの見た目。本文と埋め込みで同じものを使う */
+function dressPill(pill: HTMLElement, key: string, value: string): void {
+  pill.className = `task-field is-${key} is-value-${value.replace(/[^\w-]/g, '')}`
+  pill.textContent = key === 'due' ? `期限 ${value}` : labelOf(key, value)
+}
+
+/** 変えられないピル (埋め込みの中) */
+export function readOnlyField(key: string, value: string): HTMLElement {
+  const pill = document.createElement('span')
+  pill.title = `${key}: ${value}`
+  dressPill(pill, key, value)
+  // 語彙が届く前に描くと、`progress` のようなファイル上の値がそのまま出る
+  if (!vocabLoaded) void (vocabLoading ??= loadVocab()).then(() => { dressPill(pill, key, value) })
+  return pill
+}
 
 interface Found {
   from: number
@@ -213,11 +230,10 @@ function openMenu(view: EditorView, anchor: HTMLElement, found: Found): void {
 function pillFor(view: EditorView, found: Found): HTMLElement {
   const pill = document.createElement('button')
   pill.type = 'button'
-  pill.className = `task-field is-${found.key} is-value-${found.value.replace(/[^\w-]/g, '')}`
   pill.contentEditable = 'false'
   pill.dataset['from'] = String(found.from)
   pill.title = `${found.key}: ${found.value} (押すと変えられます)`
-  pill.textContent = found.key === 'due' ? `期限 ${found.value}` : labelOf(found.key, found.value)
+  dressPill(pill, found.key, found.value)
   pill.addEventListener('mousedown', (event) => {
     event.preventDefault()
     event.stopPropagation()
@@ -264,7 +280,8 @@ const fieldsPlugin = new Plugin<number | null>({
   },
 
   view(view) {
-    void loadVocab().then(() => { if (!view.isDestroyed) view.dispatch(view.state.tr) })
+    vocabLoading = loadVocab()
+    void vocabLoading.then(() => { if (!view.isDestroyed) view.dispatch(view.state.tr) })
     let shown: number | null = null
     return {
       update(updated, prev) {

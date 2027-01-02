@@ -32,6 +32,11 @@ describe('検索結果から開いたときの行き先', () => {
     expect(root.innerHTML).toBe('<p>監査</p>')
   })
 
+  it('埋め込んだノートの中ではなく、このノートの文へ行く', () => {
+    scrollToText(rendered('<p>![[別]]<div class="embed-card"><p>監査 ログ</p></div></p><p>監査</p>'), '監査 ログ')
+    expect(scrolled).toEqual(['監査'])
+  })
+
   it('どの語も無ければ動かない', () => {
     expect(scrollToText(rendered('<p>ほか</p>'), '監査 ログ')).toBe(false)
     expect(scrollToText(rendered('<p>ほか</p>'), '  ')).toBe(false)

@@ -32,9 +32,9 @@ function linksInDoc(state: EditorState): Link[] {
 }
 
 /** 行き先は見えないので、重ねたときに出す */
-function describe(href: string): { title: string; broken: boolean } {
+export function describeLink(href: string, from = getEditorEnv().currentPath): { title: string; broken: boolean } {
   const env = getEditorEnv()
-  const target = resolveHref(href, env.notes, env.currentPath)
+  const target = resolveHref(href, env.notes, from)
   if (target === null) return { title: `${href} — ここからは開けないリンク`, broken: false }
   switch (target.kind) {
     case 'external': return { title: target.url, broken: false }
@@ -43,9 +43,9 @@ function describe(href: string): { title: string; broken: boolean } {
   }
 }
 
-function follow(href: string): void {
+export function followLink(href: string, from = getEditorEnv().currentPath): void {
   const env = getEditorEnv()
-  const target = resolveHref(href, env.notes, env.currentPath)
+  const target = resolveHref(href, env.notes, from)
   if (target === null) return
   switch (target.kind) {
     case 'external': window.open(target.url, '_blank', 'noopener,noreferrer'); return
@@ -68,7 +68,7 @@ const markdownLinkPlugin = new Plugin({
   props: {
     decorations(state) {
       return DecorationSet.create(state.doc, linksInDoc(state).map((link) => {
-        const { title, broken } = describe(link.href)
+        const { title, broken } = describeLink(link.href)
         return Decoration.inline(link.from, link.to, {
           class: broken ? 'md-link is-broken' : 'md-link', 'data-href': link.href, title,
         })
@@ -90,7 +90,7 @@ const markdownLinkPlugin = new Plugin({
         if (event.button !== 0 || dragged) return false
         const href = el.dataset['href'] ?? el.querySelector<HTMLElement>('.md-link')?.dataset['href']
         if (href === undefined) return false
-        follow(href)
+        followLink(href)
         return true
       },
     },

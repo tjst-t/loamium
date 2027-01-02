@@ -76,8 +76,9 @@ export const findCommands: Record<string, Command> = {
     options: ['from'],
     async run(args, io) {
       const target = need(args.rest[0], '埋め込み先')
-      const { path, excerpt, truncated } = await api.embed(target, args.value('from') ?? '')
+      const { path, excerpt, truncated, headingMissing } = await api.embed(target, args.value('from') ?? '')
       if (path === null) throw new FailedError(`見つかりません: ${target}`, 'not_found')
+      if (headingMissing === true) throw new FailedError(`見出しが見つかりません: ${target}`, 'not_found')
       io.out(`${excerpt}\n`)
       if (truncated) io.note(`(長いため途中までです。全部は loamium cat ${path})\n`)
     },
