@@ -83,16 +83,23 @@ export function attachActions(host: HTMLElement, actions: BlockAction[]): void {
 
   const reposition = (): void => { if (bar.isConnected) place(bar, host) }
 
+  // ⚠️ **対象が消えたらバーも消す。** クエリの結果が届く・ノートを移ると対象の DOM は
+  //    作り直されるが、そのとき pointerleave は来ない。残すと座標が全部 0 になり、
+  //    バーだけが画面の左上に飛んで居座る (実機で発生)
+  const gone = new MutationObserver(() => { if (!host.isConnected) hide() })
+
   // ⚠️ 表示中かは **DOM に繋がっているか**で見る。boolean で憶えると、外から
   //    バーを消されたときに「出したつもり」のまま二度と出なくなる
   const show = (): void => {
     if (bar.isConnected) return
     document.body.append(bar)
     place(bar, host)
+    gone.observe(document.body, { childList: true, subtree: true })
     window.addEventListener('scroll', reposition, true)
     window.addEventListener('resize', reposition)
   }
   const hide = (): void => {
+    gone.disconnect()
     if (!bar.isConnected) return
     bar.remove()
     window.removeEventListener('scroll', reposition, true)
