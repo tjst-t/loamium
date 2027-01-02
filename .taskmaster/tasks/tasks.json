@@ -415,15 +415,15 @@
         "id": "32",
         "title": "エージェントの Web アクセス (opt-in)",
         "description": "明示的に許可した場合のみ web_search / web_fetch を使えるようにする。",
-        "details": "旧実装: ADR-0017 / agent-web-tools + egress-guard (許可ドメイン制御)。 【2027-01-01 追記】設定は .loamium/agent.json に足す (知らない欄は残る)。権限を新しく足し、既定では付けない。",
+        "details": "旧実装: ADR-0017 / agent-web-tools + egress-guard (許可ドメイン制御)。 【2027-01-01 追記】設定は .loamium/agent.json に足す (知らない欄は残る)。権限を新しく足し、既定では付けない。 【2027-01-02 完了】packages/features/src/web。権限 web を足し、ツール web_search / web_fetch を出す。既定では付かず、まとめて選ぶ「Web 以外のすべて」(full) にも入れない (旧版は full に入れていた。スマートコマンドの permissions: full が黙って広がるのを避けるため)。名前を引いた先のアドレスを確かめてそこへ直接つなぐので、外の名前を内側に向けても届かない。転送の先も同じ。REST・CLI には取得の口を出さない (踏み台になる)。行き先は監査ログに残し、中身は残さない。検索先は .loamium/agent.json の webSearch (旧版と同じ名前)。",
         "testStrategy": "既定では拒否。許可すると取得でき、遮断対象への通信はブロックされる。",
         "priority": "low",
         "dependencies": [
           "30"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2027-01-01T13:00:00.000Z"
+        "updatedAt": "2027-01-02T10:30:00.000Z"
       },
       {
         "id": "33",

@@ -1,15 +1,16 @@
-import { CAPABILITIES, normalizePrivacyPattern, PRESETS } from '@loamium/shared'
+import { CAPABILITIES, normalizePrivacyPattern, PRESETS, WEB_WARNING } from '@loamium/shared'
 import { api } from '../client'
 import { FailedError, need, textOf, UsageError, type Args, type Command, type Io } from '../command'
 
 /** 権限の指定を読む。プリセットの名前か、権限の名前のカンマ区切り。知らない名前があれば断る */
-function grantsOf(text: string): string | string[] {
+function grantsOf(text: string, io: Io): string | string[] {
   if (PRESETS.some((preset) => preset.id === text)) return text
   const names = text.split(',').map((name) => name.trim()).filter((name) => name !== '')
   const unknown = names.find((name) => !CAPABILITIES.some((item) => item.id === name))
   if (unknown !== undefined) {
     throw new UsageError(`権限「${unknown}」はありません。使えるもの: ${[...PRESETS, ...CAPABILITIES].map((item) => item.id).join(' ')}`)
   }
+  if (names.includes('web')) io.note(`注意: ${WEB_WARNING}\n`)
   return names
 }
 
@@ -49,12 +50,14 @@ async function config(args: Args, io: Io): Promise<void> {
   const allow = args.value('allow')
   const change = Object.fromEntries(Object.entries({
     api: args.value('api'), baseUrl: args.value('url'), model: args.value('model'), apiKey: args.value('key'),
-    permissions: allow === undefined ? undefined : grantsOf(allow),
+    permissions: allow === undefined ? undefined : grantsOf(allow, io),
+    searchUrl: args.value('search-url'), searchKey: args.value('search-key'),
   }).filter(([, value]) => value !== undefined))
   const now = Object.keys(change).length === 0 ? await api.agentConfig() : await api.setAgentConfig(change)
   io.out(`接続先: ${now.baseUrl === '' ? '(未設定)' : `${now.baseUrl} (${now.api})`}\n`)
   io.out(`モデル: ${now.model === '' ? '(未設定)' : now.model}\nAPI キー: ${now.hasKey ? 'あり' : 'なし'}\n`)
   io.out(`新しい会話の権限: ${now.permissions.join(' ')}\n`)
+  io.out(`Web の検索先: ${now.searchUrl === '' ? '組み込み (DuckDuckGo)' : `${now.searchUrl} (API キー: ${now.hasSearchKey ? 'あり' : 'なし'})`}\n`)
   if (now.problem !== undefined) io.note(`${now.problem}\n`)
 }
 
@@ -95,9 +98,9 @@ export const agentCommands: Record<string, Command> = {
       ['agent rm <id>', '会話を削除する'],
       ['agent hide [path...]', 'エージェントに見せない場所を表示する・足す'],
       ['agent unhide <path...>', '見せない場所から外す'],
-      ['agent config', '接続先を表示・変更する (--api openai|anthropic --url --model --key --allow 新しい会話の権限)'],
+      ['agent config', '接続先を表示・変更する (--api openai|anthropic --url --model --key --allow 新しい会話の権限 --search-url --search-key Web の検索先)'],
     ],
-    options: ['session', 'allow', 'note', 'api', 'url', 'model', 'key'],
+    options: ['session', 'allow', 'note', 'api', 'url', 'model', 'key', 'search-url', 'search-key'],
     async run(args, io) {
       const [action, ...rest] = args.rest
       switch (action) {
@@ -110,7 +113,7 @@ export const agentCommands: Record<string, Command> = {
         case 'ask': {
           const text = need((await textOf(rest, io)).trim(), '頼むこと')
           const allow = args.value('allow')
-          const grants = allow === undefined ? undefined : grantsOf(allow)
+          const grants = allow === undefined ? undefined : grantsOf(allow, io)
           let id = args.value('session')
           if (id === undefined) {
             id = (await api.newAgentSession(grants)).id
@@ -125,7 +128,7 @@ export const agentCommands: Record<string, Command> = {
       if (action === 'show') return show(id, io)
       if (action === 'stop') { await api.stopAgent(id); io.out('中断しました\n'); return }
       if (action === 'rm') { await api.removeAgentSession(id); io.out(`削除しました: ${id}\n`); return }
-      io.out(`この会話の権限: ${(await api.allowAgent(id, grantsOf(need(rest[1], '権限')))).permissions.join(' ')}\n`)
+      io.out(`この会話の権限: ${(await api.allowAgent(id, grantsOf(need(rest[1], '権限'), io))).permissions.join(' ')}\n`)
     },
   },
 }

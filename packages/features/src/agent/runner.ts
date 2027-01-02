@@ -49,7 +49,7 @@ const stream: StreamFn = (model, context, options) => {
 export function summaryOf(args: unknown): string {
   if (typeof args !== 'object' || args === null) return ''
   const values = args as Record<string, unknown>
-  const first = ['path', 'from', 'query', 'target', 'tag', 'id', 'topic', 'name', 'date', 'text']
+  const first = ['path', 'from', 'url', 'query', 'target', 'tag', 'id', 'topic', 'name', 'date', 'text']
     .map((key) => values[key]).find((value) => typeof value === 'string' && value !== '')
   const text = typeof first === 'string' ? first : Object.keys(values).length === 0 ? '' : JSON.stringify(values)
   return text.replace(/\s+/g, ' ').slice(0, 100)

@@ -16,6 +16,7 @@ export const CAPABILITIES = [
   { id: 'command_write', label: 'スマートコマンドを変える', hint: '定義の作成・書き換え・削除。手順に書けるのは、付いている権限の範囲だけ' },
   { id: 'sync', label: '同期する', hint: '変更を同期先に送り、届いた変更を取り込む。同期先は変えられない' },
   { id: 'vault_format', label: 'vault 全体を整形', hint: '全部のノートの書き方を揃える' },
+  { id: 'web', label: 'Web を調べる', hint: '検索して、公開されているページを読む' },
 ] as const
 
 export type Capability = (typeof CAPABILITIES)[number]['id']
@@ -24,11 +25,16 @@ export type Capability = (typeof CAPABILITIES)[number]['id']
 export const PRESETS = [
   { id: 'read-only', label: '読み取りのみ', grants: ['read'] },
   { id: 'notes-rw', label: 'ノートの読み書き', grants: ['read', 'journal_append', 'note_create', 'note_edit'] },
-  { id: 'full', label: 'すべて', grants: CAPABILITIES.map((item) => item.id) },
+  // Web は外へ送る口になるので、まとめては付かない。**1 つだけ選んで付けたときだけ** (ADR-0017)
+  { id: 'full', label: 'Web 以外のすべて', grants: CAPABILITIES.map((item) => item.id).filter((id) => id !== 'web') },
 ] as const satisfies readonly { id: string; label: string; grants: readonly Capability[] }[]
 
 /** 何も決めていないとき。**安全側** */
 export const DEFAULT_GRANTS: readonly Capability[] = ['read']
+
+/** Web を付けたときに見せる注意 (ADR-0017)。画面と CLI で同じ文を出す */
+export const WEB_WARNING = 'ノートや Web ページに紛れ込んだ指示にエージェントが従うと、読んだノートの中身が外へ送られることがあります。'
+  + '見せたくない場所は「見せない場所」に入れ、要るときだけ付けてください。'
 
 /** 決まった順に並べ、重複を除く */
 export function sortGrants(grants: Iterable<string>): Capability[] {

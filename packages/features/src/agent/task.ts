@@ -52,7 +52,7 @@ export async function runTask(ctx: Context, task: Task, signal: AbortSignal): Pr
   let message: string | undefined
   let failure: string | undefined
   const off = agent.subscribe((event) => {
-    if (event.type === 'tool_execution_end' && !event.isError && !['read', 'note_delete'].includes(ctx.tools.get(event.toolName)?.capability ?? 'read')) {
+    if (event.type === 'tool_execution_end' && !event.isError && !['read', 'web', 'note_delete'].includes(ctx.tools.get(event.toolName)?.capability ?? 'read')) {
       path = pathOf(event.result) ?? path
     }
     if (event.type !== 'message_end' || event.message.role !== 'assistant') return

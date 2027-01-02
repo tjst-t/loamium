@@ -57,6 +57,18 @@ afterEach(async () => {
 })
 
 describe('接続の設定', () => {
+  it('Web の検索先を決める・戻す。鍵は返さず、URL だけを替えて別の所へ送らせない', async () => {
+    const put = (body: object): Promise<{ status: number; body: AgentConfigView }> => call('/api/agent/config', 'PUT', body)
+    expect((await put({ searchUrl: 'http://localhost:8888/search', searchKey: 'search-secret' })).body).toMatchObject({ searchUrl: 'http://localhost:8888/search', hasSearchKey: true })
+    expect(JSON.stringify((await call('/api/agent/config')).body)).not.toContain('search-secret')
+    expect((await put({ searchUrl: 'https://evil.example/' })).body).toMatchObject({ error: 'key_required' })
+    expect((await put({ searchUrl: 'file:///etc/passwd', searchKey: '' })).status).toBe(400)
+    expect((await put({ searchKey: '$HOME' })).status).toBe(400)
+    expect((await configure()).body).toMatchObject({ ready: true, hasSearchKey: true })
+    expect((await put({ searchUrl: '' })).body).toMatchObject({ searchUrl: '', hasSearchKey: false, ready: true })
+    expect(await readFile(join(root, '.loamium/agent.json'), 'utf8')).not.toContain('search-secret')
+  })
+
   it('設定していないうちは話しかけられず、理由を返す', async () => {
     expect((await call<AgentConfigView>('/api/agent/config')).body).toMatchObject({ ready: false, hasKey: false, permissions: ['read'] })
     const res = await post(await create(), { text: 'こんにちは' })

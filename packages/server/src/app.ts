@@ -30,6 +30,7 @@ import { samplesFeature } from '@loamium/features/samples/server'
 import { exportFeature } from '@loamium/features/export/server'
 import { browseFeature } from '@loamium/features/browse/server'
 import { agentFeature } from '@loamium/features/agent/server'
+import { webFeature } from '@loamium/features/web/server'
 
 export interface AppConfig {
   vaultRoot: string
@@ -83,6 +84,7 @@ export async function createApp(config: AppConfig): Promise<Context> {
   ctx.plugin(exportFeature)
   ctx.plugin(browseFeature)
   ctx.plugin(agentFeature)
+  ctx.plugin(webFeature)
 
   // インデックスは使い捨て・ファイルが正。全走査が終わってから受け付ける。
   // inject でサービスの生成を待ち、そのうえで初回構築の完了 (ready) を待つ。

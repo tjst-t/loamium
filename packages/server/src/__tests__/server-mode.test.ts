@@ -105,7 +105,9 @@ describe('LOAMIUM_MODE の読み方', () => {
 
   it('エージェントの権限は、付けたものとモードの両方にあるものだけ', () => {
     expect(grantsInMode(ALL, 'full')).toEqual(ALL)
-    expect(grantsInMode(ALL, 'read-only')).toEqual(['read'])
+    // Web を読むことは vault に書かないので、モードでは止めない (付けるかどうかは人が決める)
+    expect(grantsInMode(ALL, 'read-only')).toEqual(['read', 'web'])
+    expect(grantsInMode(['read'], 'read-only')).toEqual(['read'])
     expect(grantsInMode(['journal_append', 'note_edit', 'note_delete'], 'append-only')).toEqual(['journal_append'])
   })
 })

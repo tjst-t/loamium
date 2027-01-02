@@ -7,7 +7,7 @@ import { applyEvent, chat } from '../chat'
 import type { ChatMessage, SessionDetail } from '../contract'
 import feature from '../ui'
 
-const config = { ready: true, api: 'openai', baseUrl: 'http://x', model: 'm', hasKey: false, permissions: ['read'] }
+const config = { ready: true, api: 'openai', baseUrl: 'http://x', model: 'm', hasKey: false, permissions: ['read'], searchUrl: '', hasSearchKey: false }
 const detail = (id: string, messages: ChatMessage[] = [], running = false): SessionDetail =>
   ({ id, title: id, updatedAt: '2027-01-01T00:00:00Z', permissions: ['read'], messages, running })
 const json = (body: unknown, status = 200): Response => new Response(JSON.stringify(body), { status })
@@ -86,6 +86,21 @@ describe('設定の画面', () => {
     [...host.querySelectorAll('label')].find((item) => item.textContent?.startsWith(label))?.querySelector('input') as HTMLInputElement
   const puts = (): unknown[] => requests.filter(({ method }) => method === 'PUT').map(({ path, body }) => ({ path, body }))
 
+  it('Web を付けると注意が出て、外すと消える。まとめて選んでも付かない', async () => {
+    await pane('agent')
+    const warning = (): Element | null => host.querySelector('.agent-web-warning')
+    expect(warning()).toBeNull()
+    await act(async () => { field('Web を調べる').click() })
+    await settle()
+    expect(warning()?.textContent).toContain('外へ送られる')
+    await press('Web 以外のすべて')
+    expect(warning()).toBeNull()
+    expect(puts()).toEqual([
+      { path: '/api/agent/config', body: { permissions: ['read', 'web'] } },
+      { path: '/api/agent/config', body: { permissions: expect.not.arrayContaining(['web']) } },
+    ])
+  })
+
   it('接続先を保存しても開いたまま。保存したと出し、変えたらその表示を消す', async () => {
     await pane('agent')
     const write = (value: string): Promise<void> => act(async () => {
@@ -131,7 +146,7 @@ describe('見せない場所', () => {
     const second = createRoot(overlay)
     await act(async () => { second.render(<ShellProvider value={shell}>{feature.overlay?.()}</ShellProvider>) })
     expect(host.querySelector('.agent-context')?.textContent).toBe('メモ')
-    await press('権限 (1 / 13)')
+    await press('権限 (1 / 14)')
     await act(async () => { [...host.querySelectorAll('button')].find((item) => item.textContent === '見せない場所')?.click() })
     const box = document.querySelector<HTMLTextAreaElement>('.dialog textarea')
     await act(async () => {

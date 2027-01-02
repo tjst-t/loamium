@@ -1187,6 +1187,8 @@ button.outgoing-link:hover svg { opacity: 1; }
 .agent-grants input { flex: none; margin: 3px 0 0; accent-color: var(--accent); }
 .agent-grants small { display: block; font-size: 11px; color: var(--ink-2); }
 
+.agent-web-warning { margin: 6px 4px 4px; padding: 8px 10px; border-radius: 8px; font-size: 12px; line-height: 1.6; }
+
 .agent-scroll { position: relative; display: flex; flex: 1; min-height: 0; }
 .agent-messages { display: flex; flex-direction: column; gap: 14px; flex: 1; min-width: 0; padding: 14px 12px; overflow-y: auto; overscroll-behavior: contain; font-size: 13px; }
 .agent-messages:focus-visible { outline-offset: -2px; }

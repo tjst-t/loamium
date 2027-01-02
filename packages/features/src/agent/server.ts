@@ -205,6 +205,7 @@ export const agentFeature = defineFeature({
 | \`command_run\` | スマートコマンドを実行する |
 | \`command_write\` | スマートコマンドの定義を変える (手順に書けるのは、自分に付いている権限の範囲だけ) |
 | \`vault_format\` | vault 全体を整形する |
+| \`web\` | Web を検索し、公開されているページを読む |
 
 ## 権限があっても変えられない場所
 

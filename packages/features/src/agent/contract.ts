@@ -16,6 +16,9 @@ export interface AgentConfigView {
   hasKey: boolean
   /** 新しい会話に付ける権限 */
   permissions: Capability[]
+  /** Web の検索先。空なら組み込みのもの */
+  searchUrl: string
+  hasSearchKey: boolean
 }
 
 /** 渡した欄だけ変える */
@@ -26,6 +29,9 @@ export interface AgentConfigRequest {
   /** 空文字で消す。`$OPENAI_API_KEY` のように書くと、サーバーの環境変数から読む */
   apiKey?: string
   permissions?: string | string[]
+  /** 検索語を `q` に付けて呼ぶと JSON を返す URL。空文字で組み込みのものに戻す */
+  searchUrl?: string
+  searchKey?: string
 }
 
 /** エージェントに見せない場所 (ADR-0018)。書き方は shared の `privacy.ts` */

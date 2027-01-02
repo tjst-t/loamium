@@ -77,6 +77,14 @@ function problemOf(raw: Record<string, unknown>): string | null {
   return null
 }
 
+/** Web の検索先 (旧版と同じ `webSearch: { endpoint, apiKey }`) */
+function searchOf(raw: Record<string, unknown>): { url: string; apiKey: string } {
+  const search = isRecord(raw['webSearch']) ? raw['webSearch'] : {}
+  return { url: textOf(search['endpoint']), apiKey: textOf(search['apiKey']) }
+}
+
+const secretOf = (key: string): string => (key.startsWith('$') ? process.env[key.slice(1)] ?? '' : key)
+
 function viewOf(raw: Record<string, unknown>): AgentConfigView {
   const problem = problemOf(raw)
   return {
@@ -87,6 +95,8 @@ function viewOf(raw: Record<string, unknown>): AgentConfigView {
     model: textOf(raw['model']),
     hasKey: textOf(raw['apiKey']) !== '',
     permissions: parseGrants(raw['permissions']) ?? [],
+    searchUrl: searchOf(raw).url,
+    hasSearchKey: searchOf(raw).apiKey !== '',
   }
 }
 
@@ -109,14 +119,50 @@ export async function connectionOf(ctx: Context): Promise<Connection> {
     baseUrl: textOf(raw['baseUrl']),
     model: textOf(raw['model']),
     // ローカルの LLM は鍵が要らないが、SDK は空だと動かない
-    apiKey: (key.startsWith('$') ? process.env[key.slice(1)] : key) || 'none',
+    apiKey: secretOf(key) || 'none',
   }
+}
+
+/** Web の検索先。決めていなければ null (組み込みのものを使う) */
+export async function searchTargetOf(ctx: Context): Promise<{ url: string; apiKey: string } | null> {
+  const { url, apiKey } = searchOf(await readRaw(ctx))
+  if (url === '') return null
+  if (!isHttpUrl(url)) throw new InputError('invalid_config', 'Web の検索先の URL は http:// か https:// で始めてください')
+  const secret = secretOf(apiKey)
+  if (apiKey !== '' && secret === '') throw new InputError('invalid_config', `環境変数 ${apiKey.slice(1)} がサーバーにありません`)
+  return { url, apiKey: secret }
+}
+
+/** 画面から好きな環境変数を読んで外へ送れないように、鍵らしい名前だけを受ける */
+function assertKey(key: string): void {
+  if (key.startsWith('$') && !/^\$[A-Za-z0-9_]*API_KEY$/.test(key)) {
+    throw new InputError('invalid_config', '環境変数は、名前が API_KEY で終わるものだけ使えます')
+  }
+}
+
+function withSearch(before: Record<string, unknown>, { searchUrl, searchKey }: AgentConfigRequest): Record<string, unknown> {
+  if (searchUrl === undefined && searchKey === undefined) return before
+  for (const value of [searchUrl, searchKey]) {
+    if (value !== undefined && typeof value !== 'string') throw new InputError('invalid_config', '検索先は文字で書いてください')
+  }
+  const { webSearch: _, ...rest } = before
+  const old = searchOf(before)
+  const url = (searchUrl ?? old.url).trim()
+  if (url === '') return rest
+  if (!isHttpUrl(url)) throw new InputError('invalid_config', 'Web の検索先の URL は http:// か https:// で始めてください')
+  // 接続先と同じ。URL だけを替えて、保存してある鍵を別のサーバーへ送らせない
+  if (url !== old.url && old.apiKey !== '' && searchKey === undefined) {
+    throw new InputError('key_required', '検索先を変えるときは、検索の API キーも入れ直してください')
+  }
+  const apiKey = (searchKey ?? old.apiKey).trim()
+  if (searchKey !== undefined) assertKey(apiKey)
+  return { ...rest, webSearch: { endpoint: url, ...(apiKey === '' ? {} : { apiKey }) } }
 }
 
 /** 知らない欄 (旧版の設定など) は残す */
 export async function writeConfig(ctx: Context, request: AgentConfigRequest): Promise<AgentConfigView> {
   const before = await readRaw(ctx)
-  const next = { ...before }
+  const next = { ...withSearch(before, request) }
   if (request.api !== undefined) next['api'] = request.api
   for (const key of ['baseUrl', 'model', 'apiKey'] as const) {
     if (request[key] === undefined) continue
@@ -134,10 +180,7 @@ export async function writeConfig(ctx: Context, request: AgentConfigRequest): Pr
   if (moved && textOf(before['apiKey']) !== '' && request.apiKey === undefined) {
     throw new InputError('key_required', '接続先を変えるときは、API キーも入れ直してください')
   }
-  // 画面から好きな環境変数を読んで外へ送れないように、鍵らしい名前だけを受ける
-  if (request.apiKey !== undefined && key.startsWith('$') && !/^\$[A-Za-z0-9_]*API_KEY$/.test(key)) {
-    throw new InputError('invalid_config', '環境変数は、名前が API_KEY で終わるものだけ使えます')
-  }
+  if (request.apiKey !== undefined) assertKey(key)
   const connecting = request.api !== undefined || request.baseUrl !== undefined || request.model !== undefined
   const problem = problemOf(next)
   if (connecting && problem !== null) throw new InputError('invalid_config', problem === '' ? '接続先の URL とモデルを入れてください' : problem)

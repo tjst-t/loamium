@@ -114,7 +114,7 @@ describe('agent-run', () => {
       permissions: ['read', 'journal_append', 'note_create', 'note_edit'], maxTurns: 5, timeoutSec: 600,
     })
     // 旧版の定義にある、まだ無い権限は捨てる
-    expect(action(', permissions: [read, web]')).toMatchObject({ permissions: ['read'] })
+    expect(action(', permissions: [read, まだ無い権限]')).toMatchObject({ permissions: ['read'] })
   })
 
   it.each([', permissions: everything', ', maxTurns: 51', ', timeoutSec: 5', ', timeoutSec: 1.5'])('書き間違いは断る:%s', (extra) => {

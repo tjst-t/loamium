@@ -6,6 +6,8 @@ import type { Capability } from './capability'
  * - `read-only`: 何も書かない
  * - `append-only`: 新しく作る・足すだけ。上書き・部分置換・移動・削除はしない
  * - `full`: 制限なし
+ *
+ * 決めるのは vault への書き込みだけ。エージェントが Web を読むこと (`web`) は、どのモードでも妨げない
  */
 export const SERVER_MODES = ['full', 'append-only', 'read-only'] as const
 export type ServerMode = (typeof SERVER_MODES)[number]
@@ -19,8 +21,8 @@ export function parseServerMode(raw: string | undefined): ServerMode | null {
 const ALLOWED: Record<ServerMode, (id: Capability) => boolean> = {
   full: () => true,
   // スマートコマンドは、足すだけの手順でできているものだけが動く (手順ごとに確かめる)
-  'append-only': (id) => ['read', 'journal_append', 'note_create', 'template_write', 'command_run'].includes(id),
-  'read-only': (id) => id === 'read',
+  'append-only': (id) => ['read', 'journal_append', 'note_create', 'template_write', 'command_run', 'web'].includes(id),
+  'read-only': (id) => id === 'read' || id === 'web',
 }
 
 /** エージェントに実際に許す権限 = 付けた権限 ∩ サーバーのモード (ADR-0015) */

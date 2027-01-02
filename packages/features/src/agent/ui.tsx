@@ -4,7 +4,7 @@ import {
 import {
   ArrowDown, ArrowUp, Check, ChevronDown, ChevronRight, EyeOff, FileText, LoaderCircle, Pencil, Plug, Plus, ShieldCheck, Sparkles, Square, Trash2, X,
 } from 'lucide-react'
-import { CAPABILITIES, grantsInMode, PRESETS, privacyMatcher, sortGrants, type Capability } from '@loamium/shared'
+import { CAPABILITIES, grantsInMode, PRESETS, privacyMatcher, sortGrants, WEB_WARNING, type Capability } from '@loamium/shared'
 import { ConfirmDialog, Dialog } from '@loamium/ui/src/components/Dialog'
 import { SaveActions, useSave } from '@loamium/ui/src/components/SaveForm'
 import { Markdown } from '@loamium/ui/src/components/Markdown'
@@ -117,6 +117,35 @@ function ConnectionForm({ onClose }: { onClose?: () => void }): JSX.Element {
   )
 }
 
+/** Web の検索先。空なら組み込みのものを使う */
+function SearchForm(): JSX.Element {
+  const { config } = useChat()
+  const [url, setUrl] = useState(config?.searchUrl ?? '')
+  const [key, setKey] = useState('')
+  const save = useSave()
+  const submit = (event: FormEvent): void => {
+    event.preventDefault()
+    save.run(async () => {
+      await chat.configure({ searchUrl: url, ...(key === '' ? {} : { searchKey: key }) })
+      setKey('')
+    })
+  }
+  return (
+    <form onSubmit={submit} onChange={save.touch}>
+      <label className="dialog-field">
+        <span>検索先の URL</span>
+        <input type="text" inputMode="url" autoComplete="off" autoCapitalize="none" spellCheck={false} value={url} placeholder="空なら DuckDuckGo" onChange={(event) => { setUrl(event.target.value) }} />
+      </label>
+      <p className="dialog-hint">検索語を q に付けて呼ぶと JSON で返すもの (SearXNG は http://localhost:8888/search?format=json)</p>
+      <label className="dialog-field">
+        <span>検索の API キー</span>
+        <input type="password" autoComplete="off" value={key} placeholder={config?.hasSearchKey === true ? '保存済み (変えるときだけ入力)' : '要らなければ空のまま'} onChange={(event) => { setKey(event.target.value) }} />
+      </label>
+      <SaveActions save={save} />
+    </form>
+  )
+}
+
 /** 見せない場所の設定。書いている間に、いくつのノートに当てはまるかを出す (書き間違いは、見せてしまってからでは遅い) */
 function PrivacyForm({ onClose }: { onClose?: () => void }): JSX.Element {
   const { privacy } = useChat()
@@ -203,6 +232,9 @@ const AgentSettings = (): JSX.Element => (
         <h3>新しい会話の権限</h3>
         <p className="dialog-hint">選ぶとすぐに保存します。もう始めた会話の権限は、その会話の上にある盾のボタンで変えます</p>
         <DefaultGrants />
+        <h3>Web の検索先</h3>
+        <p className="dialog-hint">「Web を調べる」を付けた会話で使います。検索語がここに送られます</p>
+        <SearchForm />
       </>
     )}
   </Loaded>
@@ -308,6 +340,7 @@ function Grants({ granted, locked = false, onChange }: { granted: readonly Capab
           </label>
         ))}
       </div>
+      <div role="status">{granted.includes('web') && <p className="dialog-warn agent-web-warning">{WEB_WARNING}</p>}</div>
     </>
   )
 }

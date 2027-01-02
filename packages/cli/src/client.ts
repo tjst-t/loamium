@@ -95,6 +95,8 @@ export interface AgentConfigDto {
   model: string
   hasKey: boolean
   permissions: string[]
+  searchUrl: string
+  hasSearchKey: boolean
 }
 
 export interface AgentSessionDto {
