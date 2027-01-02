@@ -15,15 +15,15 @@ describe('UI 機能レジストリ', () => {
 
   it('サーバー機能に対応するものは requires を書く (outline のようにエディタ内で完結するものは書かない)', () => {
     const requiring = uiFeatures.filter((f) => f.requires !== undefined).map((f) => f.name)
-    expect(requiring).toEqual(['general', 'journal', 'notes', 'templates', 'commands', 'smartFolders', 'bookmarks', 'search', 'sync', 'properties', 'links', 'tags', 'embed', 'files', 'tasks', 'dataview', 'export', 'agent', 'samples'])
+    expect(requiring).toEqual(['general', 'journal', 'notes', 'templates', 'commands', 'browse', 'smartFolders', 'bookmarks', 'search', 'sync', 'properties', 'links', 'tags', 'embed', 'files', 'tasks', 'dataview', 'export', 'agent', 'samples'])
     expect(uiFeatures.find((f) => f.name === 'outline')?.requires).toBeUndefined()
   })
 
   it('サイドバーは上にジャーナル、その下がノートとスマートのタブ', () => {
     expect(uiFeatures.filter((f) => f.sidebarItem !== undefined).map((f) => f.name)).toEqual(['journal'])
     const inTab = (tab: string): string[] => uiFeatures.filter((f) => f.sidebarView?.tab === tab).map((f) => f.name)
-    // samples は、まだ何も書いていない vault でだけ一覧の下に出る
-    expect(inTab('notes')).toEqual(['notes', 'samples'])
+    // browse は下の帯のボタンだけ。samples は、まだ何も書いていない vault でだけ一覧の下に出る
+    expect(inTab('notes')).toEqual(['notes', 'browse', 'samples'])
     expect(inTab('smart')).toEqual(['smartFolders', 'bookmarks'])
   })
 

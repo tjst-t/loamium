@@ -61,7 +61,7 @@ export interface UiFeature {
   /** 新規ノートの作り方を足す (テンプレートなど)。「新規ノート」のボタンを押したときに並ぶ */
   newNote?: NewNoteWay
   /** ツリーの行のメニューに足す項目 (ノート・フォルダ・添付)。足さないなら空 */
-  entryMenu?: (node: TreeNode) => MenuItem[]
+  entryMenu?: (node: TreeNode, shell: Shell) => MenuItem[]
   /** 設定の画面に足す項目。保存は機能がする */
   settings?: SettingsPane[]
   /** 画面全体に重ねるもの (コマンドパレットなど)。開閉は機能側が持つ */

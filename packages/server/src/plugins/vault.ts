@@ -368,6 +368,17 @@ export class VaultService extends Service {
    * `noteIndex` は Markdown の索引で、画像を混ぜるとリンク解決が壊れる。
    */
   async listFiles(): Promise<{ path: string; size: number; mtime: string }[]> {
+    return (await this.measure((name) => !name.endsWith('.md'))).sort((a, b) => byPath(a.path, b.path))
+  }
+
+  /** ノートと添付を、大きさと更新時刻つきで全部 (ファイルの一覧の画面) */
+  async entries(): Promise<{ path: string; type: 'note' | 'file'; size: number; mtime: string }[]> {
+    return (await this.measure(() => true))
+      .map((file) => ({ ...file, type: file.path.endsWith('.md') ? 'note' as const : 'file' as const }))
+      .sort((a, b) => byPath(a.path, b.path))
+  }
+
+  private async measure(wanted: (name: string) => boolean): Promise<{ path: string; size: number; mtime: string }[]> {
     await this.ensureDir(this.config.root)
     const out: { path: string; size: number; mtime: string }[] = []
     const walk = async (dir: string): Promise<void> => {
@@ -376,14 +387,14 @@ export class VaultService extends Service {
         const full = join(dir, e.name)
         if (isHidden(this.toRel(full))) continue
         if (e.isDirectory()) { await walk(full); continue }
-        if (e.name.endsWith('.md')) continue
+        if (!wanted(e.name)) continue
         const info = await this.statOrNull(full)
         if (info === null) continue
         out.push({ path: this.toRel(full), size: info.size, mtime: info.mtime.toISOString() })
       }
     }
     await walk(this.config.root)
-    return out.sort((a, b) => byPath(a.path, b.path))
+    return out
   }
 
   /** 最終更新時刻 (ISO 8601)。クエリの並べ替えに使う。取れなければ null */

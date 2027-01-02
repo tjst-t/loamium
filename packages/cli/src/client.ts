@@ -1,5 +1,6 @@
 import { encodePath, normalizeVaultPath, type Property, type PropertyType, type ServerMode } from '@loamium/shared'
 import { bookmarksApi, type Bookmark } from '@loamium/features/bookmarks/contract'
+import { browseApi, type BrowseResult } from '@loamium/features/browse/contract'
 import { commandsApi } from '@loamium/features/commands/contract'
 import { dataviewApi, type QueryResponse } from '@loamium/features/dataview/contract'
 import { embedApi, type EmbedResult } from '@loamium/features/embed/contract'
@@ -216,6 +217,7 @@ export const api = {
 
   // 添付
   files: async () => (await call<{ files: VaultFile[] }>(filesApi.list())).files,
+  browse: (folder: string, deep: boolean) => call<BrowseResult>(browseApi.list(folder, deep)),
   readFile: async (path: string) => new Uint8Array(await (await request(filesApi.raw(normalizeVaultPath(path)))).arrayBuffer()),
   upload: (path: string, body: Uint8Array<ArrayBuffer>) => call<{ path: string; size: number }>(filesApi.upload(normalizeVaultPath(path)), { method: 'POST', body }),
 

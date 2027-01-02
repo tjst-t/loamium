@@ -392,7 +392,7 @@ export function App(): JSX.Element {
     createEntry: onCreate,
     newNoteWays: features.flatMap((feature) => feature.newNote ?? []),
     settings: features.flatMap((feature) => feature.settings ?? []),
-    entryMenu: (node) => features.flatMap((feature) => feature.entryMenu?.(node) ?? []),
+    entryMenu: (node) => features.flatMap((feature) => feature.entryMenu?.(node, shell) ?? []),
     renameEntry: onRename,
     copyEntry: onCopy,
     deleteEntry: onDelete,

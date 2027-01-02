@@ -26,6 +26,7 @@ import math from '@loamium/features/math/ui'
 import diagram from '@loamium/features/diagram/ui'
 import links from '@loamium/features/links/ui'
 import exporting from '@loamium/features/export/ui'
+import browse from '@loamium/features/browse/ui'
 import samples from '@loamium/features/samples/ui'
 import settings from '@loamium/features/settings/ui'
 import sync from '@loamium/features/sync/ui'
@@ -39,7 +40,7 @@ import tags from '@loamium/features/tags/ui'
  *
  * **並び順がそのままサイドバーの並び順**になる。
  */
-export const uiFeatures: UiFeature[] = [general, journal, notes, templates, commands, smartFolders, bookmarks, search, sync, properties, outline, toc, slash, format, links, tags, emoji, callout, embed, code, math, diagram, table, files, tasks, dataview, exporting, agent, samples, settings]
+export const uiFeatures: UiFeature[] = [general, journal, notes, templates, commands, browse, smartFolders, bookmarks, search, sync, properties, outline, toc, slash, format, links, tags, emoji, callout, embed, code, math, diagram, table, files, tasks, dataview, exporting, agent, samples, settings]
 
 /**
  * サーバー側に無い機能は UI からも消す (リロードで反映される)。

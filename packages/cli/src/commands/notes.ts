@@ -138,6 +138,15 @@ export const noteCommands: Record<string, Command> = {
       io.out(`追記しました: ${path}\n`)
     },
   },
+  dir: {
+    usage: [['dir [フォルダ] [--deep]', 'フォルダの中身 (フォルダは件数、ほかはバイト数と更新時刻。--deep で下の階層まで)']],
+    flags: ['deep'],
+    async run(args, io) {
+      const { folders, files } = await api.browse(args.rest[0] ?? '', args.has('deep'))
+      for (const folder of folders) io.out(`${folder.path}/\t${String(folder.files)} 件\n`)
+      for (const { path, size, mtime } of files) io.out(`${path}\t${String(size)}\t${mtime}\n`)
+    },
+  },
   files: {
     usage: [['files', '添付ファイルの一覧 (パス・バイト数・更新時刻)']],
     async run(_args, io) {

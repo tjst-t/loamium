@@ -259,13 +259,13 @@
         "id": "21",
         "title": "ファイル/フォルダブラウザページ",
         "description": "ノートと添付ファイルをフォルダ単位で一覧・プレビューする画面。",
-        "details": "旧実装: FilesPage + FileTree + FilePreview + 絞り込み/件数表示。",
+        "details": "旧実装: FilesPage + FileTree + FilePreview + 絞り込み/件数表示。\n\n[2027-01-02 完了] features/src/browse。GET /api/browse?folder=&deep=1、CLI `dir [フォルダ] [--deep]`、ツール list_folder (読むだけ)、画面「ファイルの一覧」(ツリーの下の「一覧で見る」・フォルダのメニュー・Ctrl+K)。並べ替え・下の階層までの絞り込み・件数と合計・隣のプレビュー。行の操作はツリーと同じメニュー。旧版にあった画面内のフォルダツリーは、左のサイドバーと同じものが並ぶので作らず、階層の表示とフォルダの行で辿る。",
         "testStrategy": "フォルダを辿ってファイル一覧とプレビューが出る。",
         "priority": "low",
         "dependencies": [
           "1"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": []
       },
       {
@@ -1185,6 +1185,19 @@
         "status": "done",
         "subtasks": [],
         "updatedAt": "2027-01-02T08:30:00.000Z"
+      },
+      {
+        "id": "90",
+        "title": "【提案】一覧や設定の画面も「戻る」で戻れるようにする",
+        "description": "ファイルの一覧・スマートフォルダ・設定などの画面が、ブラウザの履歴と URL に載っていない。",
+        "details": "一覧からノートを開いて「戻る」を押すと、一覧ではなくその前のノートに戻る。再読み込みでも一覧は閉じる。いまは App.tsx の featureView が持っているだけなので、route.ts に載せる (例: ?view=browse)。全部の機能の画面に効く変更。#21 で気づいた。見ていたフォルダや絞り込みは憶えているので、一覧を開き直せば続きから見られる。",
+        "testStrategy": "一覧 → ノート → 戻る で一覧に戻る。一覧で再読み込みしても一覧のまま。",
+        "priority": "low",
+        "dependencies": [
+          "21"
+        ],
+        "status": "deferred",
+        "subtasks": []
       }
     ],
     "metadata": {

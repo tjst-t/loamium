@@ -70,11 +70,9 @@ export function SidebarBody({ features }: { features: readonly UiFeature[] }): J
           <div className="sidebar-view" role="tabpanel" aria-label={current.label}>
             {views.map((feature) => <Fragment key={feature.name}>{feature.sidebarView?.render()}</Fragment>)}
           </div>
-          {views.map((feature) => (
-            feature.sidebarView?.footer === undefined
-              ? null
-              : <div key={feature.name} className="sidebar-footer">{feature.sidebarView.footer()}</div>
-          ))}
+          <div className="sidebar-footer">
+            {views.map((feature) => <Fragment key={feature.name}>{feature.sidebarView?.footer?.()}</Fragment>)}
+          </div>
         </>
       )}
     </>

@@ -104,12 +104,12 @@ interface Preview {
 }
 
 /** 添付の見た目だけ。中身があとから届いたら `redraw` を呼ぶ */
-function buildPreview(target: string, width: number | null, redraw: () => void): Preview {
+function buildPreview(target: string, width: number | null, redraw: () => void, known?: string): Preview {
   const box = document.createElement('div')
   box.className = 'attachment'
   box.contentEditable = 'false'
 
-  const path = resolveAttachment(target, filePaths)
+  const path = known ?? resolveAttachment(target, filePaths)
   if (path === null) {
     box.classList.add('is-missing')
     box.textContent = filesLoaded ? `見つかりません: ${target}` : '読み込んでいます…'
@@ -182,6 +182,15 @@ export function attachmentPreview(target: string, width: number | null): HTMLEle
   const draw = (): void => { host.replaceChildren(buildPreview(target, width, draw).box) }
   draw()
   if (!filesLoaded) void (filesLoading ??= loadFiles()).catch(() => { filesLoaded = true }).then(draw)
+  return host
+}
+
+/** パスの分かっている添付 (ファイルの一覧)。外で書き換わっていることがあるので、中身は読み直す */
+export function filePreview(path: string): HTMLElement {
+  const host = document.createElement('div')
+  const draw = (): void => { host.replaceChildren(buildPreview(path, null, draw, path).box) }
+  texts.delete(path)
+  draw()
   return host
 }
 
