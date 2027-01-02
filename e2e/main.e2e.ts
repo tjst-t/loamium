@@ -796,7 +796,8 @@ test.describe('同期', () => {
 
       await sync.getByRole('button', { name: '今すぐ同期' }).click()
       await sync.getByRole('button', { name: '違いを見て選ぶ' }).click()
-      await sync.getByRole('button', { name: /^同期先/ }).click()
+      // 選ぶ欄の中に絞る。まだ開いていない間は、後ろの「同期先を変える」も同じ名前で始まる
+      await sync.getByRole('group', { name: '1 か所目' }).getByRole('button', { name: /^同期先/ }).click()
       await sync.getByRole('button', { name: 'これに決める' }).click()
       await expect(sync.getByRole('button', { name: '違いを見て選ぶ' })).toBeHidden()
       await expect(sync.getByText(/受け取りました|送りました/)).toBeVisible()
