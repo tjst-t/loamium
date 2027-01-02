@@ -60,7 +60,7 @@ describe('REST と 1:1', () => {
   it('どのエンドポイントにも、呼ぶコマンドがある', async () => {
     const all: string[][] = [
       ['health'], ['ls'], ['tree'], ['cat', 'a.md'], ['write', 'w.md', 'x'], ['new', 'n.md', 'x'], ['append', 'w.md', 'y'],
-      ['patch', 'w.md', 'x', 'z'], ['mv', 'w.md', 'w2.md'], ['rm', 'w2.md'], ['mkdir', 'dir'], ['rm', 'dir'],
+      ['patch', 'w.md', 'x', 'z'], ['mv', 'w.md', 'w2.md'], ['cp', 'w2.md'], ['rm', 'w2.md'], ['mkdir', 'dir'], ['rm', 'dir'],
       ['journal', '2026-01-01'], ['journal-append', 'x', '--date', '2026-01-01'], ['fmt', '--dry-run'],
       ['search', 'A'], ['query', 'LIST'], ['backlinks', 'b.md'], ['links', 'a.md'], ['broken-links'], ['tags'], ['tag', '仕事'], ['embed', 'b'],
       ['props'], ['props', 'a.md'], ['prop', 'set', 'a.md', 'k', 'v'], ['bookmarks'], ['bookmark', 'a.md'],

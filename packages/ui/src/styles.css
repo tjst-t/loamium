@@ -313,6 +313,14 @@ body.is-resizing { cursor: col-resize; user-select: none; }
 /* 行の操作は普段は隠す。場所も取らない (名前を優先する) */
 .tree-row > .icon-button { position: absolute; right: 2px; width: 24px; height: 22px; opacity: 0; background: var(--hover); }
 .tree-row:hover > .icon-button, .tree-row > .icon-button:focus-visible, .tree-row > .icon-button[aria-expanded='true'] { opacity: 1; }
+/* ドラッグでの移動。落とすと入るフォルダを、中身ごと囲んで示す */
+.tree-row.is-dragged { opacity: .45; }
+li:has(> .tree-row.is-drop) { border-radius: var(--radius); background: var(--accent-soft); box-shadow: inset 0 0 0 1.5px var(--accent); }
+.tree-drop-root {
+  position: sticky; bottom: 0; margin-top: 6px; padding: 8px; border: 1.5px dashed var(--rule-strong); border-radius: var(--radius);
+  background: var(--paper); font-size: 12px; text-align: center; color: var(--ink-2);
+}
+.tree-drop-root.is-drop { border: 1.5px solid var(--accent); background: var(--accent-soft); color: var(--accent-strong); }
 .tree-row:hover .tree-count { visibility: hidden; }
 
 /* ============================================================ 本文の上のバー */
@@ -906,6 +914,14 @@ button.property-chip-label:hover { text-decoration: underline; }
 .sync-files button { text-align: left; text-decoration: underline; color: inherit; }
 .dialog-warn details { margin-top: 8px; }
 .dialog-warn pre { margin: 6px 0 0; max-height: 160px; overflow: auto; font-family: var(--mono); font-size: 11.5px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.move-list { max-height: min(300px, 40vh); margin: 10px 0 0; padding: 4px; overflow: auto; overscroll-behavior: contain; list-style: none; border: 1px solid var(--rule); border-radius: 8px; }
+.move-item { display: flex; align-items: center; gap: 8px; padding: 6px 9px; border-radius: var(--radius); font-size: 13px; cursor: pointer; }
+.move-item svg { flex: none; color: var(--ink-3); }
+.move-item > span { min-width: 0; overflow-wrap: anywhere; }
+.move-item small { flex: none; margin-left: auto; font-size: 11px; }
+.move-item:hover { background: var(--hover); }
+.move-item[aria-selected='true'] { background: var(--accent-soft); font-weight: 600; color: var(--accent-strong); }
+.move-item[aria-disabled='true'] { background: none; color: var(--ink-3); cursor: default; }
 .dialog-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 16px; }
 @keyframes fade { from { opacity: 0 } }
 
@@ -1229,6 +1245,9 @@ body.is-drawer-open { overflow: hidden; }
   .tree-label { min-height: var(--tap); padding-right: var(--tap); font-size: 15px; }
   .tree-row > .icon-button { position: absolute; right: 0; width: var(--tap); height: var(--tap); background: none; opacity: 1; }
   .tree-row:hover .tree-count { visibility: visible; }
+  /* 長押しはメニュー。文字の選択と iOS の吹き出しを出さない */
+  .tree-row { -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; }
+  .move-item { min-height: var(--tap); font-size: 15px; }
   .journal-date { min-height: var(--tap); font-size: 15px; }
   .calendar-day { min-height: 40px; font-size: 14px; }
   .btn, .sidebar-footer-button, .menu-item, .task-menu-item, .save-conflict button, .unsaved-notice button, .sync-files button,

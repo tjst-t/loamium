@@ -233,7 +233,7 @@ describe('REST: agent', () => {
         'get_properties', 'help', 'journal_append', 'journal_read', 'list_backlinks',
         'list_bookmarks', 'list_files', 'list_links', 'list_notes', 'list_property_keys',
         'list_smart_folders', 'list_tags', 'list_tasks', 'list_tree',
-        'note_append', 'note_convert_list', 'note_create', 'note_delete', 'note_move', 'note_patch', 'notes_by_tag', 'read_embed', 'read_file',
+        'note_append', 'note_convert_list', 'note_copy', 'note_create', 'note_delete', 'note_move', 'note_patch', 'notes_by_tag', 'read_embed', 'read_file',
         'read_note', 'remove_property', 'run_query', 'run_smart_folder', 'save_command', 'save_smart_folder', 'save_template',
         'search', 'set_bookmark', 'set_property', 'set_task', 'sync_now', 'sync_status', 'task_vocab', 'template_instantiate', 'template_options',
         'templates_list', 'write_file', 'write_note',
@@ -329,6 +329,35 @@ describe('REST: ツリーと基本操作', () => {
       method: 'POST', body: JSON.stringify({ from: 'nope.md', to: 'x.md' }),
     })
     expect(r.status).toBe(404)
+  })
+
+  it('POST /copy は同じフォルダに番号を付けて複製し、上書きしない', async () => {
+    await ctx.vault.write('箱/v1.2.md', '# 元\n')
+    const copy = async (body: unknown): Promise<{ status: number; path?: string }> => {
+      const res = await call('/api/copy', { method: 'POST', body: JSON.stringify(body) })
+      return { status: res.status, ...(await res.json()) as { path?: string } }
+    }
+    expect((await copy({ path: '箱/v1.2.md' })).path).toBe('箱/v1.2_2.md')
+    expect((await copy({ path: '箱/v1.2.md' })).path).toBe('箱/v1.2_3.md')
+    expect(await (await call(`/api/notes/${encodeURIComponent('箱/v1.2_3.md')}`)).text()).toBe('# 元\n')
+    // ツリーでは元のノートのすぐ後ろに並ぶ
+    const box = (await ctx.vault.tree()).find((node) => node.path === '箱')
+    expect(box?.children?.map((node) => node.name)).toEqual(['v1.2.md', 'v1.2_2.md', 'v1.2_3.md'])
+    expect((await copy({ path: '箱/v1.2.md', to: '別/写し.md' })).path).toBe('別/写し.md')
+    expect((await copy({ path: '箱/v1.2.md', to: '別/写し.md' })).status).toBe(409)
+    expect((await copy({ path: '箱' })).status).toBe(400)
+    expect((await copy({ path: '無い.md' })).status).toBe(404)
+    expect((await copy({})).status).toBe(400)
+  })
+
+  it('添付の複製はバイト列のまま。拡張子が無くてもよい', async () => {
+    const bytes = new Uint8Array([0, 255, 13, 10, 128])
+    await ctx.vault.writeBytes('assets/図.png', bytes)
+    await ctx.vault.writeBytes('a.b/LICENSE', bytes)
+    expect(await ctx.vault.copy('assets/図.png')).toBe('assets/図_2.png')
+    expect(await ctx.vault.copy('a.b/LICENSE')).toBe('a.b/LICENSE_2')
+    expect(await ctx.vault.readBytes('assets/図_2.png')).toEqual(bytes)
+    await expect(ctx.vault.copy('assets/図.png', 'x.md')).rejects.toThrow()
   })
 
   it('DELETE でノートが消え、インデックスからも消える', async () => {

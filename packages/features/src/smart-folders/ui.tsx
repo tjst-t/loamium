@@ -1,10 +1,10 @@
-import { useEffect, useState, useSyncExternalStore, type JSX, type MouseEvent } from 'react'
+import { useEffect, useState, useSyncExternalStore, type JSX } from 'react'
 import {
   Bookmark, CalendarDays, ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, FileText, Flame, Folder,
   FolderSearch, Hash, Inbox, List, MoreHorizontal, Pencil, Plus, Star, Trash2, type LucideIcon,
 } from 'lucide-react'
 import { apiJson } from '@loamium/ui/src/api'
-import { ContextMenu, menuPointOf, type MenuPoint } from '@loamium/ui/src/components/ContextMenu'
+import { ContextMenu, menuPointOf, useMenuTrigger, type MenuPoint } from '@loamium/ui/src/components/ContextMenu'
 import { ConfirmDialog, Dialog } from '@loamium/ui/src/components/Dialog'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import { useVaultRevision } from '@loamium/ui/src/vault-events'
@@ -131,14 +131,12 @@ function SmartRow({ folder }: { folder: SmartFolder }): JSX.Element {
   const found = useStore(() => contents.get(folder.id))
   const { openNote, currentPath } = useShell()
   const Icon = iconOf(folder)
-  const openMenu = (event: MouseEvent): void => {
-    event.preventDefault()
-    show({ menu: { folder, at: menuPointOf(event) } })
-  }
+  const openMenu = (at: MenuPoint): void => { show({ menu: { folder, at } }) }
+  const trigger = useMenuTrigger(openMenu)
 
   return (
     <li>
-      <div className="tree-row" onContextMenu={openMenu}>
+      <div className="tree-row" {...trigger}>
         <button type="button" className="tree-label" aria-expanded={isOpen} title={folder.query} onClick={() => { toggle(folder.id) }}>
           {isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />}
           <Icon size={14} />
@@ -151,7 +149,7 @@ function SmartRow({ folder }: { folder: SmartFolder }): JSX.Element {
           title={`${folder.name} の操作`}
           aria-label={`${folder.name} の操作`}
           aria-haspopup="menu"
-          onClick={openMenu}
+          onClick={(event) => { openMenu(menuPointOf(event)) }}
         >
           <MoreHorizontal size={15} />
         </button>

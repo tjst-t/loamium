@@ -28,6 +28,11 @@ export function useIsMobile(): boolean {
   return useMediaQuery(`(max-width: ${String(BREAKPOINT.mobile)}px)`)
 }
 
+/** 主に指で触る端末か。幅では決めない (横に広いタブレットもある) */
+export function useIsTouch(): boolean {
+  return useMediaQuery('(pointer: coarse)')
+}
+
 /** 本文 + 左サイドバーまでは並べられるが、右パネルは重ねる */
 export function useIsTablet(): boolean {
   return useMediaQuery(

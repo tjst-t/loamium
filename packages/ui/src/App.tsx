@@ -20,7 +20,7 @@ import { pathFromSearch, searchParamsFromSearch, useRoute } from './route'
 import { forgetNoteViewState, renameNoteViewState } from './editor/view-state'
 import {
   ApiError, createFolder, createNote, fetchJournal, fetchServerInfo, fetchTags, fetchTree,
-  fileUrl, listNotes, movePath, readNote, removePath, type TreeNode,
+  copyPath, fileUrl, listNotes, movePath, readNote, removePath, type TreeNode,
 } from './api'
 
 const PANEL_KEY = 'loamium.panel-open'
@@ -335,6 +335,16 @@ export function App(): JSX.Element {
     })
   }, [current, navigate, refresh, run])
 
+  const onCopy = useCallback((path: string) => {
+    void run(async () => {
+      // 打ったばかりの文字も複製に入れる
+      await drafts.flushAll()
+      const copied = await copyPath(path)
+      await refresh()
+      if (copied.endsWith('.md')) open(copied)
+    })
+  }, [open, refresh, run])
+
   const onDelete = useCallback((node: TreeNode) => {
     void run(async () => {
       // 書き込み途中のものが、消したあとにファイルを作り直さないように待つ
@@ -382,6 +392,7 @@ export function App(): JSX.Element {
     createEntry: onCreate,
     newNoteWays: features.flatMap((feature) => feature.newNote ?? []),
     renameEntry: onRename,
+    copyEntry: onCopy,
     deleteEntry: onDelete,
   }
   const view = features.find((feature) =>

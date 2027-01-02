@@ -182,9 +182,11 @@ export class VaultService extends Service {
       }
       // フォルダ先 → 名前順 (日本語を辞書順に並べる)
       // フォルダ → ノート → 添付 の順。同じ種類なら名前順 (日本語を辞書順に)
+      // 拡張子まで比べると `名前_2.md` が `名前.md` より前に来る
+      const stem = (node: TreeNode): string => (node.type === 'note' ? node.name.slice(0, -'.md'.length) : node.name)
       const rank = (t: TreeNode['type']): number => (t === 'folder' ? 0 : t === 'note' ? 1 : 2)
       return nodes.sort((a, b) =>
-        rank(a.type) === rank(b.type) ? a.name.localeCompare(b.name, 'ja') : rank(a.type) - rank(b.type))
+        rank(a.type) === rank(b.type) ? stem(a).localeCompare(stem(b), 'ja') : rank(a.type) - rank(b.type))
     }
     return walk(this.config.root)
   }
@@ -214,6 +216,30 @@ export class VaultService extends Service {
     for (let n = 1; ; n += 1) {
       try {
         return await this.create(n === 1 ? path : path.replace(/\.md$/i, `_${String(n)}.md`), body)
+      } catch (error: unknown) {
+        if (!(error instanceof VaultConflictError)) throw error
+      }
+    }
+  }
+
+  /**
+   * ノートか添付を複製する。`to` を省くと同じフォルダに `名前_2` の形で作る。**上書きはしない。**
+   * 添付は中身を解釈せずに写す
+   */
+  async copy(path: string, to?: string): Promise<string> {
+    const rel = this.relOf(path)
+    const info = await this.statOrNull(this.fullOf(rel))
+    if (info === null) throw new VaultNotFoundError(`存在しません: ${rel}`)
+    if (info.isDirectory()) throw new VaultPathError(`フォルダは複製できません: ${rel}`)
+    const write = async (target: string): Promise<string> => (rel.endsWith('.md')
+      ? this.create(target, await this.read(rel))
+      : this.writeBytes(target, await this.readBytes(rel), { createOnly: true }))
+    if (to !== undefined) return write(to)
+    // 拡張子の前に番号を付ける。`.` で始まる名前は relOf で断っている
+    const [, stem = rel, ext = ''] = /^(.*?[^/])(\.[^./]*)?$/.exec(rel) ?? []
+    for (let n = 2; ; n += 1) {
+      try {
+        return await write(`${stem}_${String(n)}${ext}`)
       } catch (error: unknown) {
         if (!(error instanceof VaultConflictError)) throw error
       }

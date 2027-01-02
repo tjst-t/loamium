@@ -6,6 +6,7 @@ import type { MenuPoint } from '@loamium/ui/src/components/ContextMenu'
 export type TreeDialog =
   | { kind: 'create'; what: 'note' | 'folder'; parent: string }
   | { kind: 'rename'; node: TreeNode }
+  | { kind: 'move'; node: TreeNode }
   | { kind: 'delete'; node: TreeNode }
 
 /**
@@ -21,6 +22,10 @@ interface TreeState {
   folder: string
   dialog: TreeDialog | null
   menu: { node: TreeNode; at: MenuPoint } | null
+  /** ドラッグしている行 */
+  drag: TreeNode | null
+  /** いま落とすと入るフォルダ (一番上の階層は空文字)。落とせない所なら null */
+  dropFolder: string | null
   /** 「新規ノート」で作り方を選ぶメニュー */
   newNoteMenu: MenuPoint | null
 }
@@ -43,6 +48,8 @@ let state: TreeState = {
   folder: '',
   dialog: null,
   menu: null,
+  drag: null,
+  dropFolder: null,
   newNoteMenu: null,
 }
 const listeners = new Set<() => void>()

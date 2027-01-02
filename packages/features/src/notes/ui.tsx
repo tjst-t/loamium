@@ -1,20 +1,26 @@
-import { useEffect, useMemo, useState, type JSX, type MouseEvent } from 'react'
+import { useEffect, useMemo, useState, type DragEvent, type JSX } from 'react'
 import {
-  ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, FilePlus2, FileText, Folder, FolderPlus,
+  ChevronDown, ChevronRight, ChevronsDownUp, ChevronsUpDown, Clock, CopyPlus, FilePlus2, FileText, Folder, FolderInput, FolderPlus,
   MoreHorizontal, Paperclip, Pencil, Trash2,
 } from 'lucide-react'
 import { fetchModifiedAt, type TreeNode } from '@loamium/ui/src/api'
-import { ContextMenu, menuPointOf, type MenuItem } from '@loamium/ui/src/components/ContextMenu'
+import { ContextMenu, menuPointOf, useMenuTrigger, type MenuItem, type MenuPoint } from '@loamium/ui/src/components/ContextMenu'
 import { ConfirmDialog, NameDialog } from '@loamium/ui/src/components/Dialog'
 import { PanelSection } from '@loamium/ui/src/components/PanelSection'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
+import { useIsTouch } from '@loamium/ui/src/use-media'
 import { useVaultRevision } from '@loamium/ui/src/vault-events'
 import { splitFrontmatter } from '@loamium/shared'
+import { joinPath, movedPath, parentOf } from './move'
+import { MoveDialog } from './MoveDialog'
 import { currentFolder, revealPath, setTree, toggleFolder, useTree } from './store'
 import { visibleNodes } from './visible'
 
-const joinPath = (parent: string, name: string): string => (parent === '' ? name : `${parent}/${name}`)
-const parentOf = (path: string): string => path.slice(0, Math.max(0, path.lastIndexOf('/')))
+/** ドラッグの中身の種類。**独自の名前だけ**にして、本文やほかのアプリに落としても何も入らないようにする */
+const DRAG_TYPE = 'application/x-loamium-path'
+/** 閉じたフォルダの上で止まると開くまでの時間 */
+const SPRING_MS = 700
+
 /** ノートは拡張子を出さない。添付は中身が分かるように残す */
 const labelOf = (node: TreeNode): string => (node.type === 'note' ? node.name.replace(/\.md$/i, '') : node.name)
 
@@ -25,8 +31,10 @@ const foldersIn = (nodes: readonly TreeNode[]): string[] =>
 
 /** サイドバーのフォルダツリー (task #1)。並びはディスクのまま。添付と設定はふだん出さない */
 function NotesTree(): JSX.Element {
-  const { tree, currentPath } = useShell()
-  const { showAll } = useTree()
+  const { tree, currentPath, renameEntry } = useShell()
+  const { showAll, collapsed, drag, dropFolder } = useTree()
+  // 指では長押しがメニューなので、ドラッグと取り合わせない
+  const canDrag = !useIsTouch()
 
   // 検索やリンクから開いたノートも、ツリーの中のどこにあるか分かるようにする
   useEffect(() => { if (currentPath !== null) revealPath(currentPath) }, [currentPath])
@@ -35,32 +43,91 @@ function NotesTree(): JSX.Element {
     document.querySelector('.tree-label[aria-current="true"]')?.scrollIntoView({ block: 'nearest' })
   }, [currentPath, tree, showAll])
 
+  // 閉じたフォルダの上で止まったら開く (中のフォルダにも落とせるように)
+  useEffect(() => {
+    if (dropFolder === null || !collapsed.has(dropFolder)) return undefined
+    const timer = setTimeout(() => { revealPath(`${dropFolder}/`) }, SPRING_MS)
+    return () => { clearTimeout(timer) }
+  }, [dropFolder, collapsed])
+
+  /** その場所に落としたときの行き先。落とせなければ null */
+  const landing = (event: DragEvent): { folder: string; to: string } | null => {
+    const folder = (event.target as Element).closest('[data-drop]')?.getAttribute('data-drop') ?? null
+    const to = drag === null || folder === null ? null : movedPath(drag, folder)
+    return folder === null || to === null ? null : { folder, to }
+  }
+  const hover = (folder: string | null): void => { if (folder !== dropFolder) setTree({ dropFolder: folder }) }
+
   if (visibleNodes(tree, showAll).length === 0) return <p className="sidebar-empty">まだノートがありません</p>
-  return <Level nodes={tree} root />
+  return (
+    <div
+      onDragOver={(event) => {
+        const found = landing(event)
+        hover(found?.folder ?? null)
+        if (found === null) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'move'
+      }}
+      onDragLeave={(event) => {
+        if (!(event.relatedTarget instanceof Node && event.currentTarget.contains(event.relatedTarget))) hover(null)
+      }}
+      onDrop={(event) => {
+        const found = landing(event)
+        if (drag === null || found === null) return
+        event.preventDefault()
+        setTree({ drag: null, dropFolder: null })
+        moveInto(drag, found.folder, renameEntry)
+      }}
+    >
+      <Level nodes={tree} canDrag={canDrag} root />
+      {drag !== null && parentOf(drag.path) !== '' && (
+        <div className={`tree-drop-root${dropFolder === '' ? ' is-drop' : ''}`} data-drop="">一番上の階層へ移動</div>
+      )}
+    </div>
+  )
 }
 
-function Level({ nodes, root = false }: { nodes: readonly TreeNode[]; root?: boolean }): JSX.Element {
+/** フォルダへ移して、移した先を開いておく */
+function moveInto(node: TreeNode, folder: string, rename: (from: string, to: string) => void): void {
+  const to = movedPath(node, folder)
+  if (to === null) return
+  revealPath(to)
+  rename(node.path, to)
+}
+
+function Level({ nodes, canDrag, root = false }: { nodes: readonly TreeNode[]; canDrag: boolean; root?: boolean }): JSX.Element {
   const { showAll } = useTree()
   return (
     <ul className={root ? 'tree-list' : 'tree-children'}>
-      {visibleNodes(nodes, showAll).map((node) => <Row key={node.path} node={node} />)}
+      {visibleNodes(nodes, showAll).map((node) => <Row key={node.path} node={node} canDrag={canDrag} />)}
     </ul>
   )
 }
 
-function Row({ node }: { node: TreeNode }): JSX.Element {
-  const { collapsed, menu } = useTree()
+function Row({ node, canDrag }: { node: TreeNode; canDrag: boolean }): JSX.Element {
+  const { collapsed, menu, drag, dropFolder } = useTree()
   const { currentPath, openNote } = useShell()
   const isFolder = node.type === 'folder'
   const isOpen = isFolder && !collapsed.has(node.path)
-  const openMenu = (event: MouseEvent): void => {
-    event.preventDefault()
-    setTree({ menu: { node, at: menuPointOf(event) } })
-  }
+  const openMenu = (at: MenuPoint): void => { setTree({ menu: { node, at } }) }
+  const trigger = useMenuTrigger(openMenu)
+  const state = `${drag?.path === node.path ? ' is-dragged' : ''}${isFolder && dropFolder === node.path ? ' is-drop' : ''}`
 
   return (
     <li>
-      <div className="tree-row" onContextMenu={openMenu}>
+      <div
+        className={`tree-row${state}`}
+        data-drop={isFolder ? node.path : parentOf(node.path)}
+        draggable={canDrag}
+        onDragStart={(event) => {
+          event.dataTransfer.setData(DRAG_TYPE, node.path)
+          event.dataTransfer.effectAllowed = 'move'
+          // ⚠️ この場で DOM を変えると Chrome がドラッグをやめるので、始まったあとに描く
+          setTimeout(() => { setTree({ drag: node }) }, 0)
+        }}
+        onDragEnd={() => { setTimeout(() => { setTree({ drag: null, dropFolder: null }) }, 0) }}
+        {...trigger}
+      >
         <button
           type="button"
           className="tree-label"
@@ -68,6 +135,11 @@ function Row({ node }: { node: TreeNode }): JSX.Element {
           title={node.path}
           {...(isFolder ? { 'aria-expanded': isOpen } : {})}
           onClick={() => { if (isFolder) toggleFolder(node.path); else openNote(node.path) }}
+          onKeyDown={(event) => {
+            if (event.key !== 'F2') return
+            event.preventDefault()
+            setTree({ dialog: { kind: 'rename', node } })
+          }}
         >
           {isFolder
             ? (isOpen ? <ChevronDown size={14} /> : <ChevronRight size={14} />)
@@ -81,12 +153,12 @@ function Row({ node }: { node: TreeNode }): JSX.Element {
           aria-label={`${labelOf(node)} の操作`}
           aria-haspopup="menu"
           aria-expanded={menu?.node.path === node.path}
-          onClick={openMenu}
+          onClick={(event) => { openMenu(menuPointOf(event)) }}
         >
           <MoreHorizontal size={15} />
         </button>
       </div>
-      {isOpen && node.children !== undefined && node.children.length > 0 && <Level nodes={node.children} />}
+      {isOpen && node.children !== undefined && node.children.length > 0 && <Level nodes={node.children} canDrag={canDrag} />}
     </li>
   )
 }
@@ -155,7 +227,7 @@ function ActionButton({ label, onClick, children }: { label: string; onClick: ()
 /** ツリーのメニューとダイアログ。サイドバーに切られないように画面全体に重ねる */
 function TreeOverlay(): JSX.Element | null {
   const { menu, dialog, newNoteMenu } = useTree()
-  const { openNote, newNoteWays } = useShell()
+  const { openNote, newNoteWays, copyEntry } = useShell()
   const newParent = useParentFolder()
   if (newNoteMenu !== null) {
     return (
@@ -194,6 +266,10 @@ function TreeOverlay(): JSX.Element | null {
       }] : []),
       'separator',
       { label: '名前の変更…', icon: <Pencil size={14} />, run: () => { setTree({ dialog: { kind: 'rename', node } }) } },
+      { label: '移動…', icon: <FolderInput size={14} />, run: () => { setTree({ dialog: { kind: 'move', node } }) } },
+      ...(node.type === 'folder' ? [] : [
+        { label: '複製', icon: <CopyPlus size={14} />, run: () => { copyEntry(node.path) } },
+      ]),
       'separator',
       { label: '削除…', icon: <Trash2 size={14} />, danger: true, run: () => { setTree({ dialog: { kind: 'delete', node } }) } },
     ]
@@ -249,6 +325,18 @@ function TreeDialogs(): JSX.Element | null {
           const to = joinPath(parentOf(node.path), node.type === 'note' && !name.endsWith('.md') ? `${name}.md` : name)
           if (to !== node.path) renameEntry(node.path, to)
         }}
+      />
+    )
+  }
+
+  if (dialog.kind === 'move') {
+    return (
+      <MoveDialog
+        node={node}
+        tree={tree}
+        showAll={showAll}
+        onClose={close}
+        onMove={(folder) => { close(); moveInto(node, folder, renameEntry) }}
       />
     )
   }

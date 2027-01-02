@@ -56,6 +56,15 @@ export const notesFeature = defineFeature({
       return c.json({ ok: true, ...(await ctx.vault.move(from, to)) })
     })
 
+    /** ノートか添付を複製する。`to` を省くと同じフォルダに `名前_2` の形で作る */
+    app.post('/api/copy', async (c) => {
+      const { path, to } = await c.req.json<Record<string, unknown>>()
+      if (typeof path !== 'string' || path === '' || (to !== undefined && (typeof to !== 'string' || to === ''))) {
+        return c.json({ error: 'path_required' }, 400)
+      }
+      return c.json({ ok: true, path: await ctx.vault.copy(path, to) })
+    })
+
     /** 全文を書き戻さずに足す (末尾・先頭・見出しの下) */
     app.post('/api/append', async (c) => {
       const { path, text, at, section } = await c.req.json<Record<string, unknown>>()
@@ -229,6 +238,18 @@ export const notesFeature = defineFeature({
       run: (ctx, args) => ctx.vault.move(String(args['from']), String(args['to'])),
     },
     {
+      name: 'note_copy',
+      description: 'ノートか添付を複製する。to を省くと同じフォルダに「名前_2」の形で作る。今あるものは上書きしない。作ったパスを返す。',
+      capability: 'note_create',
+      parameters: {
+        path: { type: 'string', description: '元の vault 相対パス', required: true },
+        to: { type: 'string', description: '作る先の vault 相対パス (拡張子も)' },
+      },
+      run: async (ctx, args) => ({
+        path: await ctx.vault.copy(String(args['path']), typeof args['to'] === 'string' && args['to'] !== '' ? args['to'] : undefined),
+      }),
+    },
+    {
       name: 'note_delete',
       description: 'ノートまたはフォルダを削除する。フォルダは中身ごと消える。',
       capability: 'note_delete',
@@ -257,6 +278,7 @@ vault 内のノートは標準 Markdown ファイルです。パスは vault ル
 - \`write_note\` — 既存のノートの全文を書き換える (無ければ失敗する)
 - \`note_append\` — 追記する (末尾・先頭・見出しの下)
 - \`note_patch\` — 1 か所だけ置き換える
+- \`note_copy\` — ノートか添付を複製する (上書きはしない)
 - \`note_convert_list\` — リストを箇条書き ⇄ 番号付きに変える (節だけも可)
 - \`note_create\` — 新規作成 (既存なら失敗する)
 - \`note_move\` — リネーム / 移動 (ノート・フォルダ・添付のどれでも同じ)

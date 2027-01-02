@@ -179,6 +179,8 @@ export interface Shell {
   newNoteWays: readonly NewNoteWay[]
   /** リネーム・移動 (本文中の [[リンク]] はサーバー側で追従する) */
   renameEntry: (from: string, to: string) => void
+  /** ノートか添付を同じフォルダに複製する。ノートなら複製したほうを開く */
+  copyEntry: (path: string) => void
   /** 削除 (フォルダは中身ごと)。**確認は呼ぶ側が済ませる** */
   deleteEntry: (node: TreeNode) => void
 }

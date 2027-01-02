@@ -94,6 +94,14 @@ export const noteCommands: Record<string, Command> = {
       if (linksUpdated.length > 0) io.note(`(リンクを書き換えたノート: ${linksUpdated.length} 件)\n`)
     },
   },
+  cp: {
+    usage: [['cp <path> [to]', 'ノート/添付を複製する (to を省くと同じフォルダに「名前_2」。上書きはしない)']],
+    async run({ rest: [target, to] }, io) {
+      const { path } = await api.copy(need(target, 'パス'), to)
+      io.out(`${path}\n`)
+      return { json: { path } }
+    },
+  },
   rm: {
     usage: [['rm <path>', 'ノート/フォルダ/添付を削除する (フォルダは中身ごと)']],
     async run({ rest: [target] }, io) {

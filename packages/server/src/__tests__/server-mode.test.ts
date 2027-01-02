@@ -73,6 +73,7 @@ const ADDS: [string, string, unknown?][] = [
   ['POST', '/api/append', { path: 'b.md', text: '- 先頭', at: 'top' }],
   ['POST', '/api/journal/append', { text: '- メモ', section: 'ログ' }],
   ['POST', '/api/folders/箱'],
+  ['POST', '/api/copy', { path: 'a.md' }],
   ['POST', '/api/files/新.png', 'png'],
   ['POST', '/api/smart-folders', { name: '新しいの', query: 'LIST' }],
   ['POST', '/api/templates/instantiate', { name: 't' }],

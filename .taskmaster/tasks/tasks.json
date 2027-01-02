@@ -272,13 +272,13 @@
         "id": "22",
         "title": "コンテキストメニューとドラッグ移動",
         "description": "ツリー上の右クリックメニュー (新規/リネーム/複製/削除/移動/エクスポート) と、ドラッグ&ドロップでのフォルダ移動。",
-        "details": "旧実装: ContextMenu / MoveDialog / folder-move。モバイルは長押し。 【2026-12-31 追記】右クリックと行の … のメニュー (新規ノート / 新規フォルダ / 名前の変更 / 削除) と、名前・確認のダイアログは #69 で入った。残りは ドラッグでの移動・移動先を選ぶダイアログ・複製・エクスポート・モバイルの長押し。",
+        "details": "旧実装: ContextMenu / MoveDialog / folder-move。モバイルは長押し。 【2026-12-31 追記】右クリックと行の … のメニュー (新規ノート / 新規フォルダ / 名前の変更 / 削除) と、名前・確認のダイアログは #69 で入った。残りは ドラッグでの移動・移動先を選ぶダイアログ・複製・エクスポート・モバイルの長押し。 【2027-01-02 完了】ドラッグでの移動 (notes/ui.tsx。落とす先は data-drop)、移動先を選ぶダイアログ (MoveDialog.tsx・move.ts)、複製 (vault.copy・POST /api/copy・CLI の cp・note_copy)、長押し (ContextMenu.tsx の useMenuTrigger。スマートフォルダの行も同じ)、F2 で名前の変更。エクスポートは #36 (PDF / HTML) でまとめて作る。メニューへの項目の追加も #36 に含める。",
         "testStrategy": "右クリックメニューの各項目が動作。ドラッグでフォルダ間移動ができリンクも追従。",
         "priority": "medium",
         "dependencies": [
           "1"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
         "updatedAt": "2026-12-31T07:10:00.000Z"
       },
@@ -472,7 +472,7 @@
         "id": "36",
         "title": "ノートのエクスポート (PDF / HTML)",
         "description": "ノートを PDF または HTML として書き出す。",
-        "details": "旧実装: ADR-0006 (サーバーサイド生成) / export.ts。図・数式・ハイライトも反映される。",
+        "details": "旧実装: ADR-0006 (サーバーサイド生成) / export.ts。図・数式・ハイライトも反映される。 【2027-01-02】ツリーの行のメニュー (notes/ui.tsx の TreeOverlay) にも書き出しの項目を足す (#22 から移した)。",
         "testStrategy": "PDF/HTML を書き出し、Mermaid/KaTeX/コードが描画されていること。",
         "priority": "low",
         "dependencies": [],

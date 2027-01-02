@@ -113,6 +113,16 @@ export async function movePath(from: string, to: string): Promise<void> {
   })
 }
 
+/** 同じフォルダに複製する。作ったパスを返す */
+export async function copyPath(path: string): Promise<string> {
+  const r = await request('/api/copy', {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: JSON.stringify({ path }),
+  })
+  return ((await r.json()) as { path: string }).path
+}
+
 export async function removePath(path: string, type: TreeNode['type']): Promise<void> {
   const base = type === 'folder' ? '/api/folders' : type === 'file' ? '/api/files' : '/api/notes'
   await request(`${base}/${encodePath(path)}`, { method: 'DELETE' })

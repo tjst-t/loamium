@@ -154,6 +154,7 @@ export const api = {
     call('/api/append', json('POST', { path, text, ...position })),
   patch: (path: string, old: string, next: string) => call('/api/patch', json('POST', { path, old, new: next })),
   move: (from: string, to: string) => call<{ linksUpdated: string[] }>('/api/move', json('POST', { from, to })),
+  copy: (path: string, to?: string) => call<{ path: string }>('/api/copy', json('POST', { path, ...(to === undefined ? {} : { to }) })),
   removeNote: (path: string) => call(noteUrl(path), { method: 'DELETE' }),
   createFolder: (path: string) => call(`/api/folders/${inUrl(path)}`, { method: 'POST' }),
   removeFolder: (path: string) => call(`/api/folders/${inUrl(path)}`, { method: 'DELETE' }),
