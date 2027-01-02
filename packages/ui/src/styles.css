@@ -419,6 +419,61 @@ li:has(> .tree-row.is-drop) { border-radius: var(--radius); background: var(--ac
 button.property-chip-label:hover { text-decoration: underline; }
 .property-chip-remove { display: grid; place-items: center; width: 15px; height: 15px; border-radius: 4px; opacity: .55; }
 .property-chip-remove:hover { opacity: 1; background: color-mix(in srgb, var(--accent) 18%, transparent); }
+/* 選択肢のピル。色は名前で決め、濃さは下地との混ぜ方だけで作る */
+.property-pill {
+  --tone: var(--slate);
+  display: inline-block; max-width: 100%; padding: 0 8px; border-radius: 8px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  background: color-mix(in srgb, var(--tone) 14%, var(--paper)); font-size: 11.5px; font-weight: 600; line-height: 19px;
+  color: color-mix(in srgb, var(--tone) 75%, var(--ink));
+}
+:is(.property-pill, .option-color).is-green { --tone: var(--green); }
+:is(.property-pill, .option-color).is-blue { --tone: var(--blue); }
+:is(.property-pill, .option-color).is-amber { --tone: var(--amber); }
+:is(.property-pill, .option-color).is-purple { --tone: var(--violet); }
+:is(.property-pill, .option-color).is-red { --tone: var(--red); }
+.property-chip.property-pill { display: inline-flex; padding-right: 4px; }
+.property-pills { display: inline-flex; flex-wrap: wrap; gap: 4px; }
+.property-summary .property-pill { line-height: 17px; vertical-align: middle; }
+.property-summary .property-pills { flex-wrap: nowrap; vertical-align: middle; }
+.property-pick { display: inline-flex; max-width: 100%; padding: 2px 4px; border-radius: var(--radius); }
+.property-pick:hover { background: var(--hover); }
+.property-empty { font-size: 12.5px; color: var(--ink-3); }
+.property-link { min-width: 0; font-size: 12.5px; text-align: left; overflow-wrap: anywhere; color: var(--link); }
+/* 直す・消すのボタンと同じ行に収める */
+.property-value > .property-link { max-width: calc(100% - 50px); }
+.property-link:hover { text-decoration: underline; }
+.property-link svg { margin-left: 3px; vertical-align: -1px; }
+.property-link.is-broken { color: var(--flag); text-decoration: underline dashed; text-underline-offset: 3px; }
+.property-chip .property-link { font-size: inherit; }
+.property-stars { display: inline-flex; }
+.property-stars button { display: grid; place-items: center; width: 22px; height: 22px; border-radius: 4px; color: var(--ink-3); }
+.property-stars button:hover { background: var(--hover); }
+.property-stars .is-on { color: var(--amber); }
+.property-stars .is-on svg { fill: currentcolor; }
+.property-stars-text { letter-spacing: 1px; color: var(--amber); }
+.property-progress { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; font-variant-numeric: tabular-nums; }
+.property-progress input { width: 160px; accent-color: var(--accent); }
+.property-progress progress { width: 64px; height: 6px; accent-color: var(--accent); }
+.property-combo, .property-combo-slot { position: relative; display: flex; flex: 0 1 auto; min-width: 0; }
+.property-combo .property-input { flex: 1 1 auto; width: 150px; }
+.property-menu {
+  position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; display: flex; flex-direction: column;
+  width: max-content; min-width: 180px; max-width: min(340px, 80vw); padding: 5px;
+  border: 1px solid var(--rule-strong); border-radius: var(--radius-card); background: var(--paper); box-shadow: var(--shadow-lg);
+}
+.property-menu-list { display: block; max-height: 240px; overflow-y: auto; overscroll-behavior: contain; }
+.property-menu-item, .property-menu-footer { display: flex; align-items: center; gap: 6px; width: 100%; padding: 4px 9px; border-radius: var(--radius); font-size: 13px; text-align: left; overflow-wrap: anywhere; cursor: pointer; }
+.property-menu-item:hover, .property-menu-footer:hover { background: var(--hover); }
+.property-menu-item[aria-selected='true'] { background: var(--active); }
+.property-menu-footer { font-size: 12px; color: var(--ink-2); }
+.property-menu-list:not(:empty) + .property-menu-footer { margin-top: 4px; border-top: 1px solid var(--rule); border-radius: 0 0 var(--radius) var(--radius); }
+.option-list { display: grid; gap: 6px; max-height: 46vh; margin: 0 0 6px; padding: 2px; overflow-y: auto; list-style: none; }
+.option-list li { display: flex; align-items: center; gap: 4px; }
+.dialog .option-list input { flex: 1; width: auto; min-width: 0; padding: 5px 9px; }
+/* 色の丸の上に、透明な選択欄を重ねる */
+.option-color { --tone: var(--slate); position: relative; flex: none; width: 22px; height: 22px; margin-right: 4px; border-radius: 50%; background: var(--tone); }
+.option-color:focus-within { outline: 2px solid var(--accent); outline-offset: 2px; }
+.dialog .option-color select { position: absolute; inset: 0; width: 100%; height: 100%; padding: 0; opacity: 0; cursor: pointer; }
 .property-remove { display: grid; place-items: center; width: 18px; height: 18px; border-radius: 4px; color: var(--ink-3); opacity: 0; }
 .property-row:hover .property-remove, .property-remove:focus-visible { opacity: 1; }
 .property-remove:hover { background: var(--hover); color: var(--flag); }
@@ -1323,8 +1378,16 @@ body.is-drawer-open { overflow: hidden; }
   .property-row { grid-template-columns: 110px minmax(0, 1fr); gap: 8px; min-height: var(--tap); }
   .property-type, .property-remove { width: 28px; height: 36px; }
   .property-remove { opacity: 1; }
+  .property-value > .property-remove:last-child { margin-left: auto; }
+  .property-value > .property-link { max-width: calc(100% - 72px); }
   .property-body { padding-left: 0; }
   .property-chip { line-height: 28px; }
+  .property-pick, .property-menu-item, .property-menu-footer { min-height: var(--tap); align-items: center; }
+  .property-stars button { width: 36px; height: var(--tap); }
+  .property-stars svg { width: 20px; height: 20px; }
+  .property-progress input { height: var(--tap); }
+  .property-value > .property-link { display: inline-flex; align-items: center; min-height: var(--tap); }
+  .option-color { width: 32px; height: 32px; }
   .property-chip-remove { width: 26px; height: 28px; }
 
   .agent-bar-grants { min-width: var(--tap); }
@@ -1345,6 +1408,8 @@ body.is-drawer-open { overflow: hidden; }
   .property-key-input, .property-input { min-height: 36px; }
   /* 値と削除を 1 行に収める */
   .property-input { flex: 1 1 100px; }
+  .property-combo-slot, .property-value > .property-combo { flex: 1 1 60px; }
+  .property-combo { flex: 1; }
 
   /* クエリのタスク: 1 段目に本文、2 段目にピル。ピルは小さいまま、当たり判定を広げる */
   .query-task { gap: 6px 10px; padding: 2px 6px 8px 8px; }

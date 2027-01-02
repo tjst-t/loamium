@@ -174,3 +174,41 @@ test.describe('スマホの幅', () => {
     expect(overflow).toBeLessThanOrEqual(0)
   })
 })
+
+test.describe('プロパティ', () => {
+  test.use({ notes: {
+    'メモ.md': '---\nstatus: 未着手\ntags:\n  - 家\n---\n\n本文\n',
+    'ほか.md': '---\nstatus: 完了\n---\n\n#仕事 の話\n',
+    '企画.md': '# 企画の中身\n',
+  } })
+
+  test('選択肢・タグの候補・ノートリンクを選ぶと、普通の YAML で保存される', async ({ page, vault, openNote }) => {
+    await openNote('メモ.md')
+    await page.getByRole('button', { name: 'プロパティを開く' }).click()
+
+    await page.getByRole('button', { name: 'status の値: 未着手' }).click()
+    // 開いてすぐの Enter は、今の値のまま
+    await expect(page.getByRole('option', { name: '未着手' })).toHaveAttribute('aria-selected', 'true')
+    await page.keyboard.press('Enter')
+    await page.getByRole('button', { name: 'status の値: 未着手' }).click()
+    await page.getByRole('option', { name: '完了' }).click()
+    await expect.poll(() => vault.read('メモ.md')).toContain('status: 完了\n')
+
+    await page.getByRole('combobox', { name: 'tags に追加' }).fill('仕')
+    await page.getByRole('option', { name: '#仕事' }).click()
+    await expect.poll(() => vault.read('メモ.md')).toContain('tags:\n  - 家\n  - 仕事\n')
+
+    await page.getByRole('button', { name: 'プロパティを追加' }).click()
+    await page.getByRole('textbox', { name: '追加するプロパティの名前' }).or(page.getByRole('combobox', { name: '追加するプロパティの名前' })).fill('親')
+    await page.keyboard.press('Enter')
+    await page.getByRole('combobox', { name: '親 の種類' }).selectOption('note-link')
+    await page.getByRole('button', { name: '親 の値: 空' }).click()
+    await page.getByRole('combobox', { name: '親 の値' }).fill('企')
+    await page.keyboard.press('Enter')
+    await expect.poll(() => vault.read('メモ.md')).toContain('親: "[[企画]]"\n')
+    expect(await vault.read('system/settings.yaml')).toContain('親:\n    type: note-link')
+
+    await page.locator('.property-row').getByRole('button', { name: '企画', exact: true }).click()
+    await expect(page.locator('.ProseMirror')).toContainText('企画の中身')
+  })
+})

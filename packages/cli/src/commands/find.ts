@@ -1,9 +1,26 @@
-import type { PropertyType, QueryResult } from '@loamium/shared'
+import { OPTION_COLORS, PROPERTY_TYPES as TYPES, type PropertyDef, type PropertyOption, type PropertyType, type QueryResult } from '@loamium/shared'
 import type { SmartFolder } from '@loamium/features/smart-folders/contract'
 import { api } from '../client'
 import { FailedError, need, textOf, UsageError, wholeNumber, type Command, type Io } from '../command'
 
-const TYPES: readonly PropertyType[] = ['text', 'number', 'date', 'boolean', 'list', 'tags']
+function typeOf(wanted: string): PropertyType {
+  const type = TYPES.find((item) => item === wanted)
+  if (type === undefined) throw new UsageError(`種類は ${TYPES.join(' / ')} のどれかです: ${wanted}`)
+  return type
+}
+
+/** `未着手:gray,進行中` → 選択肢。色の名前でない `:` は値の一部 */
+const optionsOf = (text: string): PropertyOption[] => text.split(',').map((item) => item.trim()).filter((item) => item !== '').map((item) => {
+  const at = item.lastIndexOf(':')
+  const color = OPTION_COLORS.find((name) => at > 0 && name === item.slice(at + 1))
+  return color === undefined ? { value: item } : { value: item.slice(0, at), color }
+})
+
+function printTypes(types: Readonly<Record<string, PropertyDef>>, io: Io): void {
+  for (const [key, { type, options = [] }] of Object.entries(types)) {
+    io.out(`${key}\t${type}\t${options.map(({ value, color }) => (color === undefined ? value : `${value}:${color}`)).join(',')}\n`)
+  }
+}
 
 const show = (value: unknown): string => Array.isArray(value) ? value.join(', ') : value === null ? '' : String(value)
 
@@ -97,14 +114,26 @@ export const findCommands: Record<string, Command> = {
   },
   prop: {
     usage: [
-      ['prop set <path> <key> <値>', `プロパティを設定する (--type ${TYPES.join('|')}。list と tags はカンマ区切り)`],
+      ['prop set <path> <key> <値>', `プロパティを設定する (--type ${TYPES.join('|')}。list・tags・multi-select はカンマ区切り)`],
       ['prop unset <path> <key>', 'プロパティを消す'],
       ['prop rename <path> <key> <新しいkey>', 'プロパティの名前を変える'],
+      ['prop types', 'キーごとに決めてある種類と選択肢'],
+      ['prop type <key> <種類>', 'キーの種類を決める (--options 未着手:gray,進行中:blue で選択肢。auto で決めた種類を消す)'],
     ],
-    options: ['type'],
+    options: ['type', 'options'],
     async run(args, io) {
       const [action, target, name, value] = args.rest
-      if (action !== 'set' && action !== 'unset' && action !== 'rename') throw new UsageError('prop set / unset / rename のどれかを指定してください')
+      if (action === 'types') { printTypes(await api.propertyTypes(), io); return }
+      if (action === 'type') {
+        const key = need(target, 'プロパティの名前')
+        const wanted = need(name, '種類')
+        const options = args.value('options')
+        printTypes(await api.savePropertyType({
+          key, type: wanted === 'auto' ? null : typeOf(wanted), ...(options === undefined ? {} : { options: optionsOf(options) }),
+        }), io)
+        return
+      }
+      if (action !== 'set' && action !== 'unset' && action !== 'rename') throw new UsageError('prop set / unset / rename / types / type のどれかを指定してください')
       const path = need(target, 'パス')
       const key = need(name, 'プロパティの名前')
       if (action === 'unset') await api.editProperty(path, key, { remove: true })
@@ -112,11 +141,8 @@ export const findCommands: Record<string, Command> = {
       else {
         if (value === undefined) throw new UsageError('値を指定してください')
         const wanted = args.value('type')
-        const type = TYPES.find((item) => item === wanted)
-        if (wanted !== undefined && type === undefined) throw new UsageError(`--type は ${TYPES.join(' / ')} のどれかです: ${wanted}`)
-        // 型を書かなければ今の型のまま (数や真偽を、黙って文字に変えない)
-        const current = type ?? (await api.properties(path)).find((item) => item.key === key)?.type
-        await api.editProperty(path, key, { type: current ?? (key === 'tags' ? 'tags' : 'text'), value })
+        const type = wanted === undefined ? undefined : typeOf(wanted)
+        await api.editProperty(path, key, { value, ...(type === undefined ? {} : { type }) })
       }
       io.out(`${action === 'unset' ? '消しました' : '変更しました'}: ${path}\n`)
     },

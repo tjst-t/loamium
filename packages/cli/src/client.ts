@@ -5,7 +5,7 @@ import { dataviewApi, type QueryResponse } from '@loamium/features/dataview/cont
 import { embedApi, type EmbedResult } from '@loamium/features/embed/contract'
 import { filesApi, type VaultFile } from '@loamium/features/files/contract'
 import { linksApi, type Backlink, type OutgoingLink } from '@loamium/features/links/contract'
-import { propertiesApi, type NoteProperties, type PropertyKeyCount } from '@loamium/features/properties/contract'
+import { propertiesApi, type NoteProperties, type PropertyKeyCount, type PropertyTypeChange, type PropertyTypes } from '@loamium/features/properties/contract'
 import { smartFoldersApi, type SmartFolder, type SmartFolderInput, type SmartFolderResult } from '@loamium/features/smart-folders/contract'
 import { syncApi, type SyncConfigRequest, type SyncResult, type SyncStatus } from '@loamium/features/sync/contract'
 import { tagsApi, type TagCount } from '@loamium/features/tags/contract'
@@ -179,7 +179,9 @@ export const api = {
   // プロパティ・ブックマーク・タスク
   propertyKeys: async () => (await call<{ keys: PropertyKeyCount[] }>(propertiesApi.keys())).keys,
   properties: async (path: string): Promise<Property[]> => (await call<NoteProperties>(propertiesApi.ofNote(path))).properties,
-  editProperty: (path: string, key: string, change: { type: PropertyType; value: string } | { remove: true } | { renameTo: string }) =>
+  propertyTypes: async () => (await call<PropertyTypes>(propertiesApi.types())).types,
+  savePropertyType: async (change: PropertyTypeChange) => (await call<PropertyTypes>(propertiesApi.types(), json('PUT', change))).types,
+  editProperty: (path: string, key: string, change: { type?: PropertyType; value: string } | { remove: true } | { renameTo: string }) =>
     call(propertiesApi.edit(), json('PUT', { path, key, ...change })),
   bookmarks: async () => (await call<{ bookmarks: Bookmark[] }>(bookmarksApi.list())).bookmarks,
   setBookmark: (path: string, bookmark: boolean) => call(bookmarksApi.toggle(), json('PUT', { path, bookmark })),

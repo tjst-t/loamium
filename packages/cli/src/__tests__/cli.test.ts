@@ -63,7 +63,7 @@ describe('REST と 1:1', () => {
       ['patch', 'w.md', 'x', 'z'], ['mv', 'w.md', 'w2.md'], ['cp', 'w2.md'], ['rm', 'w2.md'], ['mkdir', 'dir'], ['rm', 'dir'],
       ['journal', '2026-01-01'], ['journal-append', 'x', '--date', '2026-01-01'], ['fmt', '--dry-run'],
       ['search', 'A'], ['query', 'LIST'], ['backlinks', 'b.md'], ['links', 'a.md'], ['broken-links'], ['tags'], ['tag', '仕事'], ['embed', 'b'],
-      ['props'], ['props', 'a.md'], ['prop', 'set', 'a.md', 'k', 'v'], ['bookmarks'], ['bookmark', 'a.md'],
+      ['props'], ['props', 'a.md'], ['prop', 'set', 'a.md', 'k', 'v'], ['prop', 'types'], ['prop', 'type', 'k', 'select'], ['bookmarks'], ['bookmark', 'a.md'],
       ['tasks'], ['task', 'vocab'], ['task', 'done', 'b.md', '0'],
       ['smart-folders'], ['smart-folder', 'run', 'work'], ['smart-folder', 'save', 'x', 'LIST'], ['smart-folder', 'order', 'x'], ['smart-folder', 'rm', 'x'],
       ['templates'], ['template-options', 'memo', 'x'], ['new', '--template', 'memo'],
@@ -196,6 +196,15 @@ describe('書き込み', () => {
     expect(await note('a.md')).toContain('[[c]]')
   })
 
+  it('プロパティの種類と選択肢を決められ、auto で消せる', async () => {
+    const { out } = await cli(['prop', 'type', 'genre', 'multi-select', '--options', 'SF:blue, 短編, 9:30'])
+    expect(out).toBe('genre\tmulti-select\tSF:blue,短編,9:30\n')
+    await cli(['prop', 'set', 'a.md', 'genre', 'SF, 短編'])
+    expect(await note('a.md')).toContain('genre:\n  - SF\n  - 短編\n')
+    expect((await cli(['prop', 'type', 'genre', 'auto'])).out).toBe('')
+    expect((await cli(['prop', 'type', 'genre', '色'])).code).not.toBe(0)
+  })
+
   it('プロパティは、型を書かなければ今の型のまま変わる', async () => {
     await cli(['prop', 'set', 'a.md', 'rating', '5'])
     await cli(['prop', 'set', 'a.md', 'due', '2026-01-02', '--type', 'date'])
@@ -203,7 +212,7 @@ describe('書き込み', () => {
     await cli(['prop', 'rename', 'a.md', 'status', '状態'])
     expect(await rest('/api/properties?path=a.md')).toMatchObject({
       properties: [
-        { key: '状態', value: '進行中' }, { key: 'rating', type: 'number', value: 5 },
+        { key: '状態', value: '進行中' }, { key: 'rating', type: 'star', value: 5 },
         { key: 'due', type: 'date' }, { key: 'tags', type: 'tags', value: ['仕事', '家'] },
       ],
     })

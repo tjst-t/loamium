@@ -3,7 +3,9 @@
  * 一番大事なのは **触っていない行が原文のまま残る**こと (git sync と 3-way merge のため)。
  */
 import { describe, it, expect } from 'vitest'
-import { readProperties, applyPropertyEdit, inferType, countPropertyKeys } from '../properties'
+import {
+  applyPropertyEdit, countPropertyKeys, inferType, needsDefinition, optionColor, parsePropertyDefs, readProperties,
+} from '../properties'
 
 const NOTE = [
   '---',
@@ -86,5 +88,80 @@ describe('vault のキー', () => {
       { key: 'done', type: 'boolean', count: 1 },
       { key: 'tags', type: 'tags', count: 1 },
     ])
+  })
+})
+
+describe('意味のある種類 (task #60)', () => {
+  const only = (yaml: string, defs = {}): unknown => readProperties(`---\n${yaml}\n---\n`, defs)[0]
+
+  it('キー名と値の両方が合うときだけ当てる', () => {
+    expect([inferType('rating', 4), inferType('rating', 80), inferType('rating', 4.5)]).toEqual(['star', 'number', 'number'])
+    expect([inferType('progress', 40), inferType('進捗', '前半')]).toEqual(['progress', 'text'])
+    expect([inferType('status', '進行中'), inferType('status', 1)]).toEqual(['select', 'number'])
+    expect([inferType('x', 'https://example.com/a'), inferType('x', 'https は安全')]).toEqual(['url', 'text'])
+    expect([inferType('x', '[[企画]]'), inferType('x', '[[企画]] を見る')]).toEqual(['note-link', 'text'])
+  })
+
+  it('引用符の無い [[ノート]] もリンクとして読む', () => {
+    expect(only('parent: [[企画]]')).toEqual({ key: 'parent', type: 'note-link', value: '[[企画]]' })
+    expect(only('rel:\n  - [[企画]]\n  - "[[案]]"')).toEqual({ key: 'rel', type: 'list', value: ['[[企画]]', '[[案]]'] })
+  })
+
+  it('定義が勝つ。値が合わないノートでは、その値の種類で見せる', () => {
+    const defs = parsePropertyDefs({ 面白さ: { type: 'star' }, when: { type: 'date' }, kind: { type: 'multi-select' } })
+    expect(only('面白さ: 3', defs)).toMatchObject({ type: 'star', value: 3 })
+    expect(only('面白さ: とても', defs)).toMatchObject({ type: 'text', value: 'とても' })
+    expect(only('面白さ: 80', defs)).toMatchObject({ type: 'number', value: 80 })
+    expect(only('面白さ:', defs)).toMatchObject({ type: 'star', value: null })
+    expect(only('when: 来週', defs)).toMatchObject({ type: 'text' })
+    // 1 つだけ書いてあるものは、カンマで割らずにそのまま 1 つと読む
+    expect(only('kind: a, b', defs)).toMatchObject({ type: 'multi-select', value: ['a, b'] })
+  })
+
+  it('書くのは普通の YAML。範囲を外れた数を丸めない', () => {
+    const write = (type: 'star' | 'note-link' | 'select' | 'multi-select', value: string | string[]): string =>
+      applyPropertyEdit('', { key: 'k', value: { type, value } })
+    expect(write('star', '80')).toContain('k: 80\n')
+    expect(write('note-link', '企画')).toContain('k: "[[企画]]"\n')
+    expect(write('note-link', '')).toContain('k: ""\n')
+    expect(write('select', '進行中')).toContain('k: 進行中\n')
+    expect(write('multi-select', ['a'])).toContain('k:\n  - a\n')
+  })
+
+  it('値から当たらない種類だけ、定義が要る', () => {
+    expect(needsDefinition('k', 'select', '進行中')).toBe(true)
+    expect(needsDefinition('status', 'select', '進行中')).toBe(false)
+    expect(needsDefinition('k', 'number', '3')).toBe(false)
+    expect(needsDefinition('rating', 'number', '3')).toBe(true)
+  })
+
+  it('壊れた定義は飛ばし、旧版の書き方 (checkbox) も読む', () => {
+    expect(parsePropertyDefs({
+      a: { type: 'checkbox' }, b: { type: '謎' }, c: 'select',
+      d: { type: 'select', options: ['x', { value: 'y', color: 'red' }, { value: 'z', color: '虹' }, 'x', { color: 'red' }, 2026] },
+    })).toEqual({
+      a: { type: 'boolean' },
+      d: { type: 'select', options: [{ value: 'x' }, { value: 'y', color: 'red' }, { value: 'z' }, { value: '2026' }] },
+    })
+    expect(parsePropertyDefs(['a'])).toEqual({})
+  })
+
+  it('色は決めたものが先。決めていなければ、いつも同じ色', () => {
+    expect(optionColor('x', [{ value: 'x', color: 'gray' }])).toBe('gray')
+    expect(optionColor('進行中')).toBe(optionColor('進行中', [{ value: '進行中' }]))
+  })
+
+  it('キーの一覧に、選べる値と、まだ使っていない定義も入れる', () => {
+    const notes = ['進行中', '完了', '完了'].map((status) => ({ content: `---\nstatus: ${status}\n---\n` }))
+    expect(countPropertyKeys(notes)).toEqual([{ key: 'status', type: 'select', count: 3, values: ['完了', '進行中'] }])
+    const defs = parsePropertyDefs({ status: { type: 'select', options: ['未着手'] }, 面白さ: { type: 'star' } })
+    expect(countPropertyKeys(notes, defs)).toEqual([
+      { key: 'status', type: 'select', count: 3, values: ['未着手', '完了', '進行中'] },
+      { key: '面白さ', type: 'star', count: 0 },
+    ])
+  })
+
+  it('constructor のような名前のキーでも壊れない', () => {
+    expect(only('constructor: 1')).toEqual({ key: 'constructor', type: 'number', value: 1 })
   })
 })

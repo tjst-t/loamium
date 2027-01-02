@@ -1,15 +1,20 @@
 import { useEffect, useMemo, useRef, useState, type JSX } from 'react'
 import {
-  Calendar, CheckSquare, ChevronDown, ChevronRight, Hash, List, Plus, SlidersHorizontal, Tags, Type, X, type LucideIcon,
+  Calendar, CheckSquare, ChevronDown, ChevronRight, CircleDot, FileText, Gauge, Hash, Link, List, ListChecks, Plus,
+  SlidersHorizontal, Star, Tags, Type, X, type LucideIcon,
 } from 'lucide-react'
+import { createPortal } from 'react-dom'
 import { ApiError, apiJson } from '@loamium/ui/src/api'
 import { PanelSection } from '@loamium/ui/src/components/PanelSection'
 import { defineUiFeature, useShell } from '@loamium/ui/src/feature'
 import {
-  applyPropertyEdit, readProperties,
+  applyPropertyEdit, defOf, isListType, needsDefinition, PROPERTY_TYPES, readProperties,
   type Property, type PropertyEdit, type PropertyType,
 } from '@loamium/shared'
 import { propertiesApi, type PropertyKeyCount } from './contract'
+import { saveDef, useDefs, useKnownDefs } from './defs'
+import { OptionsDialog } from './options-dialog'
+import { ListCell, LinkCell, ProgressCell, SelectCell, Shown, StarCell, textOf, toList, type CellProps } from './values'
 
 /**
  * frontmatter プロパティ (task #17)。
@@ -24,25 +29,29 @@ import { propertiesApi, type PropertyKeyCount } from './contract'
 
 const TYPE_LABEL: Record<PropertyType, string> = {
   text: 'テキスト', number: '数値', date: '日付', boolean: '真偽', list: 'リスト', tags: 'タグ',
+  select: '選択肢 (1 つ)', 'multi-select': '選択肢 (複数)', star: '星', progress: '進捗', url: 'URL', 'note-link': 'ノートリンク',
 }
 const TYPE_ICON: Record<PropertyType, LucideIcon> = {
   text: Type, number: Hash, date: Calendar, boolean: CheckSquare, list: List, tags: Tags,
+  select: CircleDot, 'multi-select': ListChecks, star: Star, progress: Gauge, url: Link, 'note-link': FileText,
 }
-const TYPES = Object.keys(TYPE_LABEL) as PropertyType[]
+/** 種類の欄で「決めた種類をやめる」を表す値 */
+const AUTO = 'auto'
 const OPEN_KEY = 'loamium.properties-open'
 
-const itemsOf = (value: Property['value']): string[] => (Array.isArray(value) ? value : [])
-const textOf = (value: Property['value']): string => (Array.isArray(value) ? value.join(', ') : String(value ?? ''))
-const toList = (text: string): string[] => text.split(',').map((s) => s.trim()).filter((s) => s !== '')
-
 /** 値の入力欄。種類に合ったものを出す */
-function ValueCell({ property, onEdit }: { property: Property; onEdit: (edit: PropertyEdit) => void }): JSX.Element {
+function ValueCell(props: CellProps): JSX.Element {
+  const { property, onEdit } = props
   const { key, type } = property
   const [draft, setDraft] = useState(() => textOf(property.value))
   // 外から (別の書き手やタイプ変更で) 値が変わったら追従する
   useEffect(() => { setDraft(textOf(property.value)) }, [property.value, type])
 
-  if (type === 'list' || type === 'tags') return <ListCell property={property} onEdit={onEdit} />
+  if (isListType(type)) return <ListCell {...props} />
+  if (type === 'select') return <SelectCell {...props} />
+  if (type === 'star') return <StarCell {...props} />
+  if (type === 'progress') return <ProgressCell {...props} />
+  if (type === 'url' || type === 'note-link') return <LinkCell {...props} />
   if (type === 'boolean') {
     return (
       <input
@@ -68,49 +77,8 @@ function ValueCell({ property, onEdit }: { property: Property; onEdit: (edit: Pr
   )
 }
 
-/** リストとタグ。1 つずつチップにする */
-function ListCell({ property, onEdit }: { property: Property; onEdit: (edit: PropertyEdit) => void }): JSX.Element {
-  const { key, type } = property
-  const { openTag } = useShell()
-  const [draft, setDraft] = useState('')
-  const items = itemsOf(property.value)
-  const save = (next: string[]): void => { onEdit({ key, value: { type, value: next } }) }
-  const add = (): void => {
-    const added = toList(draft).map((item) => (type === 'tags' ? item.replace(/^#/, '') : item))
-      .filter((item) => item !== '' && !items.includes(item))
-    setDraft('')
-    if (added.length > 0) save([...items, ...added])
-  }
-
-  return (
-    <>
-      {items.map((item) => (
-        <span key={item} className="property-chip">
-          {type === 'tags'
-            ? <button type="button" className="property-chip-label" title={`#${item} で絞り込む`} onClick={() => { openTag(item) }}>#{item}</button>
-            : <span className="property-chip-label">{item}</span>}
-          <button type="button" className="property-chip-remove" aria-label={`${item} を外す`} onClick={() => { save(items.filter((other) => other !== item)) }}>
-            <X size={11} />
-          </button>
-        </span>
-      ))}
-      <input
-        className="property-input is-adding"
-        value={draft}
-        placeholder="追加…"
-        aria-label={`${key} に追加`}
-        onChange={(e) => { setDraft(e.target.value) }}
-        onBlur={add}
-        onKeyDown={(e) => {
-          if (e.key === 'Enter' && !e.nativeEvent.isComposing) { e.preventDefault(); add() }
-          if (e.key === 'Backspace' && draft === '' && items.length > 0) save(items.slice(0, -1))
-        }}
-      />
-    </>
-  )
-}
-
-function Row({ property, onEdit }: { property: Property; onEdit: (edit: PropertyEdit) => void }): JSX.Element {
+function Row(props: CellProps & { onType: (type: PropertyType | null) => void }): JSX.Element {
+  const { property, onEdit, onType, def } = props
   const { key, type } = property
   const Icon = TYPE_ICON[type]
   // ⚠️ キー名は **1 文字ごとに送らない。** 送ると 1 打鍵で行が別のキーになり、
@@ -127,13 +95,10 @@ function Row({ property, onEdit }: { property: Property; onEdit: (edit: Property
           <select
             value={type}
             aria-label={`${key} の種類`}
-            onChange={(e) => {
-              const next = e.target.value as PropertyType
-              const text = textOf(property.value)
-              onEdit({ key, value: { type: next, value: next === 'list' || next === 'tags' ? toList(text) : text } })
-            }}
+            onChange={(e) => { onType(PROPERTY_TYPES.find((name) => name === e.target.value) ?? null) }}
           >
-            {TYPES.map((t) => <option key={t} value={t}>{TYPE_LABEL[t]}</option>)}
+            {PROPERTY_TYPES.map((name) => <option key={name} value={name}>{TYPE_LABEL[name]}</option>)}
+            {def !== undefined && <option value={AUTO}>自動 (値から決める)</option>}
           </select>
         </span>
         <input
@@ -150,7 +115,7 @@ function Row({ property, onEdit }: { property: Property; onEdit: (edit: Property
         />
       </div>
       <div className="property-value">
-        <ValueCell property={property} onEdit={onEdit} />
+        <ValueCell {...props} />
         <button
           type="button"
           className="property-remove"
@@ -221,9 +186,7 @@ function Summary({ properties }: { properties: Property[] }): JSX.Element {
     <>
       {filled.map((p) => (
         <span key={p.key} className="property-summary-item" title={p.key}>
-          {p.type === 'tags' ? itemsOf(p.value).map((tag) => <span key={tag} className="property-summary-tag">#{tag}</span>)
-            : p.type === 'boolean' ? `${p.key}: ${p.value === true ? 'はい' : 'いいえ'}`
-              : textOf(p.value)}
+          {p.type === 'boolean' && `${p.key}: `}<Shown property={p} />
         </span>
       ))}
     </>
@@ -237,11 +200,23 @@ function PropertyEditor({ path }: { path: string }): JSX.Element | null {
   const [open, setOpen] = useState(() => window.localStorage.getItem(OPEN_KEY) === 'true')
   const [adding, setAdding] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [options, setOptions] = useState<string | null>(null)
   const rows = useRef<HTMLDivElement>(null)
-  const properties = useMemo(() => (content === null ? [] : readProperties(content)), [content])
+  const defs = useDefs(path)
+  const properties = useMemo(() => (content === null ? [] : readProperties(content, defs)), [content, defs])
   if (content === null || (locked && properties.length === 0)) return null
 
+  const failed = (what: string) => (reason: unknown): void => {
+    setError(`${what}を保存できませんでした${reason instanceof ApiError ? `: ${reason.message}` : ''}`)
+  }
+  const define: CellProps['onDefine'] = (key, type, choices) => {
+    setError(null)
+    saveDef({ key, type, ...(choices === undefined ? {} : { options: choices }) }).catch(failed('種類'))
+  }
   const edit = (change: PropertyEdit): void => {
+    // 名前を変えても、決めた種類と選択肢は付いていく
+    const moved = change.renameTo === undefined || defOf(defs, change.renameTo) !== undefined ? undefined : defOf(defs, change.key)
+    if (moved !== undefined && change.renameTo !== undefined) define(change.renameTo, moved.type, moved.options)
     // 画面はローカルで先に合わせる (読み直すとエディタが作り直される)
     patchContent(applyPropertyEdit(content, change))
     setError(null)
@@ -249,7 +224,15 @@ function PropertyEditor({ path }: { path: string }): JSX.Element | null {
       method: 'PUT',
       headers: { 'content-type': 'application/json' },
       body: JSON.stringify({ path, ...change, ...(change.value ? { type: change.value.type, value: change.value.value } : {}) }),
-    }).catch((reason: unknown) => { setError(`プロパティを保存できませんでした${reason instanceof ApiError ? `: ${reason.message}` : ''}`) })
+    }).catch(failed('プロパティ'))
+  }
+  /** 種類を選ぶ。値の形から当たるものは、値を直すだけで定義を残さない */
+  const changeType = (property: Property, next: PropertyType | null): void => {
+    const { key } = property
+    if (next === null) { define(key, null); return }
+    const value = isListType(next) ? (Array.isArray(property.value) ? property.value : toList(textOf(property.value))) : textOf(property.value)
+    if (defOf(defs, key) !== undefined || needsDefinition(key, next, value)) define(key, next)
+    edit({ key, value: { type: next, value } })
   }
   const toggle = (): void => {
     setOpen(!open)
@@ -264,10 +247,10 @@ function PropertyEditor({ path }: { path: string }): JSX.Element | null {
       onAdd={(key, type) => {
         setAdding(false)
         setOpen(true)
-        edit({ key, value: { type, value: type === 'list' || type === 'tags' ? [] : '' } })
+        edit({ key, value: { type, value: isListType(type) ? [] : '' } })
         // 続けて値を打てるように、足した行へ移る
         window.setTimeout(() => {
-          rows.current?.querySelector<HTMLElement>('.property-row:last-child .property-value input')?.focus()
+          rows.current?.querySelector<HTMLElement>('.property-row:last-child .property-value :is(input, button)')?.focus()
         }, 0)
       }}
     />
@@ -294,7 +277,22 @@ function PropertyEditor({ path }: { path: string }): JSX.Element | null {
           {open && (
             <fieldset className="property-body" disabled={locked}>
               <div ref={rows}>
-                {properties.map((property) => <Row key={property.key} property={property} onEdit={edit} />)}
+                {properties.map((property) => (
+                  <Row
+                    key={property.key}
+                    property={property}
+                    def={defOf(defs, property.key)}
+                    path={path}
+                    onEdit={edit}
+                    onDefine={define}
+                    onEditOptions={() => {
+                      // 先に候補を閉じる。残すと、ダイアログを閉じたときにフォーカスが戻ってまた開く
+                      if (document.activeElement instanceof HTMLElement) document.activeElement.blur()
+                      setOptions(property.key)
+                    }}
+                    onType={(next) => { changeType(property, next) }}
+                  />
+                ))}
               </div>
               {locked ? null : adding ? addRow : (
                 <button type="button" className="property-more" onClick={() => { setAdding(true) }}>
@@ -305,6 +303,16 @@ function PropertyEditor({ path }: { path: string }): JSX.Element | null {
           )}
         </>
       )}
+      {options !== null && createPortal(
+        <OptionsDialog
+          name={options}
+          options={defOf(defs, options)?.options}
+          onSave={(next) => {
+            setOptions(null)
+            define(options, properties.find((p) => p.key === options)?.type ?? 'select', next)
+          }}
+          onClose={() => { setOptions(null) }}
+        />, document.body)}
       {error !== null && <p className="property-error" role="alert">{error}</p>}
     </section>
   )
@@ -312,9 +320,10 @@ function PropertyEditor({ path }: { path: string }): JSX.Element | null {
 
 /** 右の情報パネル。読むだけ (直すのは本文の上)。タグは別の節があるので出さない */
 function PropertyFacts(): JSX.Element | null {
-  const { content } = useShell()
+  const { content, currentPath } = useShell()
+  const defs = useKnownDefs()
   const properties = useMemo(
-    () => (content === null ? [] : readProperties(content).filter((p) => p.type !== 'tags')), [content])
+    () => (content === null ? [] : readProperties(content, defs).filter((p) => p.key !== 'tags' && p.key !== 'tag')), [content, defs])
   if (properties.length === 0) return null
   return (
     <PanelSection icon={<SlidersHorizontal size={13} />} title="プロパティ" count={properties.length}>
@@ -322,7 +331,7 @@ function PropertyFacts(): JSX.Element | null {
         {properties.map((p) => (
           <div key={p.key}>
             <dt title={p.key}>{p.key}</dt>
-            <dd>{p.type === 'boolean' ? (p.value === true ? 'はい' : 'いいえ') : textOf(p.value) === '' ? '—' : textOf(p.value)}</dd>
+            <dd>{textOf(p.value) === '' ? '—' : <Shown property={p} path={currentPath} />}</dd>
           </div>
         ))}
       </dl>

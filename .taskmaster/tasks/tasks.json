@@ -775,16 +775,16 @@
         "id": "60",
         "title": "プロパティの意味型 (選択肢・星・進捗・URL・ノートリンク) とタグ補完",
         "description": "プロパティを種類に合った見た目で表示・編集でき、キーごとの型と選択肢を定義できる。",
-        "details": "rebuild の型は text / number / date / boolean / list / tags の 6 つで、値の形から推測するだけ。タグ値もカンマ区切りの手入力で補完が無い。main: select / multi-select (色つき)・star・progress・url・note-link、キーごとの定義 (.loamium/property-types.json と GET/PUT /api/property-types)、タグのチップ + 候補補完。型は frontmatter に書かず定義側に置く (ピュア Markdown)。定義の置き場所は #58 で決めた system/ に寄せ、main の定義も読めるようにする。",
+        "details": "rebuild の型は text / number / date / boolean / list / tags の 6 つで、値の形から推測するだけ。タグ値もカンマ区切りの手入力で補完が無い。main: select / multi-select (色つき)・star・progress・url・note-link、キーごとの定義 (.loamium/property-types.json と GET/PUT /api/property-types)、タグのチップ + 候補補完。型は frontmatter に書かず定義側に置く (ピュア Markdown)。定義の置き場所は #58 で決めた system/ に寄せ、main の定義も読めるようにする。 【2027-01-02 完了】型を 6 つ足した (select / multi-select / star / progress / url / note-link)。定義は system/settings.yaml の properties (GET/PUT /api/property-types、CLI は prop types / prop type)。properties が無い間だけ旧版の .loamium/property-types.json を読み、初めて書くときに移す。値が合わないノートではその値の型で見せる。エージェントには定義を変えるツールを作らない。",
         "testStrategy": "select をピルから選べる / note-link を押すとノートが開く / tags に候補が出る / 値は普通の YAML のまま。",
         "priority": "medium",
         "dependencies": [
           "17",
           "58"
         ],
-        "status": "pending",
+        "status": "done",
         "subtasks": [],
-        "updatedAt": "2026-12-31T01:20:00.000Z"
+        "updatedAt": "2027-01-02T06:10:00.000Z"
       },
       {
         "id": "61",
