@@ -144,12 +144,12 @@ export function App(): JSX.Element {
   }, [refresh])
 
   /** ジャーナルを開く。遅延生成されたらツリーを引き直す */
-  const openJournal = useCallback((date?: string, options?: { replace?: boolean }) => {
+  const openJournal = useCallback((date?: string) => {
     void run(async () => {
       const journal = await fetchJournal(date)
       setFeatureView(null)
       setNavOpen(false)
-      navigate(journal.path, options)
+      navigate(journal.path)
       if (journal.created) await refresh()
     })
   }, [navigate, refresh, run])
@@ -160,8 +160,15 @@ export function App(): JSX.Element {
     fetchServerInfo().then((info) => { setServerFeatures(info.features); setMode(info.mode) })
       .catch(() => { setServerFeatures(null) })
     void run(refresh)
-    if (pathFromSearch(window.location.search) === null && searchParamsFromSearch(window.location.search) === null) {
-      openJournal(undefined, { replace: true })
+    const nowhere = (): boolean => (
+      pathFromSearch(window.location.search) === null && searchParamsFromSearch(window.location.search) === null)
+    if (nowhere()) {
+      void run(async () => {
+        const journal = await fetchJournal()
+        // 待っている間に人がノートや検索を開いていたら、そちらを残す
+        if (nowhere()) navigate(journal.path, { replace: true })
+        if (journal.created) await refresh()
+      })
     }
     // 起動時に一度だけ
     // eslint-disable-next-line react-hooks/exhaustive-deps

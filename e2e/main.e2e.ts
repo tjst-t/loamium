@@ -37,6 +37,22 @@ test.describe('編集と保存', () => {
     await expect(page.getByRole('button', { name: '情報パネルを閉じる' })).toBeInViewport({ ratio: 1 })
   })
 
+  test('開いた直後に選んだノートを、遅れて届いた今日のジャーナルが押しのけない', async ({ page }) => {
+    let arrive = (): void => undefined
+    const held = new Promise<void>((resolve) => { arrive = resolve })
+    await page.route('**/api/journal**', async (route) => { await held; await route.continue() })
+    await page.goto('/')
+    await page.getByRole('button', { name: 'メモ', exact: true }).first().click()
+    await expect(page.locator('.ProseMirror')).toContainText('はじめの段落')
+    const answered = page.waitForResponse('**/api/journal**')
+    arrive()
+    await answered
+    // 遅れて移っていないことは、少し待たないと分からない
+    await page.waitForTimeout(300)
+    await expect(page.locator('.ProseMirror')).toContainText('はじめの段落')
+    expect(new URL(page.url()).searchParams.get('path')).toBe('メモ.md')
+  })
+
   test('保存が済んでもカーソルは動かず、続けて打てる', async ({ page, vault, openNote }) => {
     const body = await openNote('メモ.md')
     await body.getByText('はじめの段落').click()
